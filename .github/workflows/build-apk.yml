@@ -45,7 +45,7 @@ jobs:
             echo "name=$CLEAN_VER" >> $GITHUB_OUTPUT
             echo "tag=$TAG_NAME" >> $GITHUB_OUTPUT
           else
-            echo "name=1.4.0-rc" >> $GITHUB_OUTPUT
+            echo "name=1.4.2-rc" >> $GITHUB_OUTPUT
             echo "tag=dev" >> $GITHUB_OUTPUT
           fi
 
@@ -57,9 +57,34 @@ jobs:
           RELEASE_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Rename APK for distribution
+      - name: Align, sign (v1+v2+v3), and verify release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk NotaBigDeal-${{ steps.version.outputs.tag }}.apk
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          OUT_APK="NotaBigDeal-${{ steps.version.outputs.tag }}.apk"
+
+          "$BUILD_TOOLS/zipalign" -p -f 4 app/build/outputs/apk/release/app-release.apk aligned-release.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.jks \
+            --ks-pass "env:RELEASE_STORE_PASSWORD" \
+            --ks-key-alias "${RELEASE_KEY_ALIAS:-notabigdeal}" \
+            --key-pass "env:RELEASE_KEY_PASSWORD" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$OUT_APK" \
+            aligned-release.apk
+
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$OUT_APK" >/dev/null
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT_APK")
+          echo "$VERIFY_OUT"
+          echo "$VERIFY_OUT" | grep -qE "v1 scheme.*: true"
+          echo "$VERIFY_OUT" | grep -qE "v2 scheme.*: true"
+          echo "$VERIFY_OUT" | grep -qE "v3 scheme.*: true"
 
       - name: Upload APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
