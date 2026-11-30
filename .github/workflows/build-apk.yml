@@ -79,8 +79,8 @@ jobs:
             --out "$OUT_APK" \
             aligned-release.apk
 
-          "$BUILD_TOOLS/zipalign" -c -v 4 "$OUT_APK" >/dev/null
-          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT_APK")
+          "$BUILD_TOOLS/zipalign" -c -p -v 4 "$OUT_APK" >/dev/null
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --min-sdk-version 21 --verbose --print-certs "$OUT_APK")
           echo "$VERIFY_OUT"
           echo "$VERIFY_OUT" | grep -qE "v1 scheme.*: true"
           echo "$VERIFY_OUT" | grep -qE "v2 scheme.*: true"
