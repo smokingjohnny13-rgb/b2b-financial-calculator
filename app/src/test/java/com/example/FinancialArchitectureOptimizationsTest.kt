@@ -580,4 +580,32 @@ class FinancialArchitectureOptimizationsTest {
         assertFalse(session3.isRememberDraftEnabled.value)
         assertEquals("Enterprise Platform & Support Agreement", session3.dealTitle.value)
     }
+
+    @Test
+    fun `test 4 tab navigation bounds and modular catalog registry`() {
+        val store = com.example.data.repository.InMemoryDraftStore()
+        val storage = com.example.data.repository.WorkspaceDraftStorage(store)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+
+        val session1 = com.example.ui.viewmodel.DealSessionState(scope)
+        val financing1 = com.example.ui.viewmodel.FinancingController(session1)
+        val pricing1 = com.example.ui.viewmodel.PricingMarginController(session1)
+        val workingCapital1 = com.example.ui.viewmodel.WorkingCapitalController(session1) { 5.0 }
+        session1.selectedTabIndex.value = 5 // legacy tab index from 6-tab layout
+        storage.saveSnapshot(session1, financing1, pricing1, workingCapital1)
+
+        val session2 = com.example.ui.viewmodel.DealSessionState(scope)
+        storage.restoreInto(
+            session2,
+            com.example.ui.viewmodel.FinancingController(session2),
+            com.example.ui.viewmodel.PricingMarginController(session2),
+            com.example.ui.viewmodel.WorkingCapitalController(session2) { 5.0 }
+        )
+        assertEquals(3, session2.selectedTabIndex.value)
+        assertEquals(17, com.example.ui.screens.AppModule.entries.size)
+        assertTrue(com.example.ui.screens.AppModule.entries.all {
+            it.titleEn.isNotBlank() && it.titleRu.isNotBlank() && it.subtitleEn.isNotBlank()
+        })
+        assertEquals(3, com.example.ui.screens.DealModuleCategory.entries.size)
+    }
 }

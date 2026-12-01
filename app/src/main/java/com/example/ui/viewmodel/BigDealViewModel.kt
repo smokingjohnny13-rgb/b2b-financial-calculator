@@ -413,7 +413,7 @@ class BigDealViewModel(
     }
 
     fun selectTab(index: Int) {
-        session.selectedTabIndex.value = index.coerceIn(0, 5)
+        session.selectedTabIndex.value = index.coerceIn(0, 3)
     }
 
     fun setRememberDraftEnabled(enabled: Boolean) {

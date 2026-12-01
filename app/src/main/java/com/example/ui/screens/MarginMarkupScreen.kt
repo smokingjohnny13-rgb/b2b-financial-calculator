@@ -86,7 +86,9 @@ import java.util.Locale
 @Composable
 fun MarginMarkupScreen(
     viewModel: BigDealViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialSubTab: Int = 0,
+    singleModuleOnly: Boolean = false
 ) {
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
@@ -95,7 +97,7 @@ fun MarginMarkupScreen(
     val marginPrice by viewModel.marginPriceInput.collectAsState()
     val marginState by viewModel.marginState.collectAsState()
 
-    var activeSubTab by remember { mutableIntStateOf(0) }
+    var activeSubTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
     var showFobLandedCostDialog by remember { mutableStateOf(false) }
 
     val tabs = listOf(
@@ -118,72 +120,74 @@ fun MarginMarkupScreen(
             .testTag("margin_markup_screen")
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = tr("COMMERCIAL PRICING & REVENUE SUITE", "КОММЕРЧЕСКИЙ РАСЧЕТ И ЦЕНООБРАЗОВАНИЕ"),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            letterSpacing = 1.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = tr(
-                "Price matrices, retail waterfall deductions, promo break-even analysis, and deferred terms cost.",
-                "Ценовые матрицы, водопад цен сети, расчет промо-скидок и цена отсрочки платежей."
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(10.dp))
+        if (!singleModuleOnly) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = tr("COMMERCIAL PRICING & REVENUE SUITE", "КОММЕРЧЕСКИЙ РАСЧЕТ И ЦЕНООБРАЗОВАНИЕ"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 1.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = tr(
+                    "Price matrices, retail waterfall deductions, promo break-even analysis, and deferred terms cost.",
+                    "Ценовые матрицы, водопад цен сети, расчет промо-скидок и цена отсрочки платежей."
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
 
-        // Pinned Sub-Navigation Tabs
-        ScrollableTabRow(
-            selectedTabIndex = activeSubTab,
-            containerColor = ExecutiveSurfaceVariant,
-            contentColor = MaterialTheme.colorScheme.primary,
-            edgePadding = 4.dp,
-            divider = {},
-            indicator = { tabPositions ->
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(tabPositions[activeSubTab]),
-                    color = EmeraldPrimary,
-                    height = 2.5.dp
-                )
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, ExecutiveBorder, RoundedCornerShape(12.dp))
-                .testTag("tab_commercial_selector")
-        ) {
-            tabs.forEachIndexed { index, (label, icon) ->
-                val isSelected = activeSubTab == index
-                Tab(
-                    selected = isSelected,
-                    onClick = { activeSubTab = index },
-                    modifier = Modifier
-                        .padding(vertical = 4.dp, horizontal = 2.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) EmeraldPrimary.copy(alpha = 0.12f) else Color.Transparent),
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                        ) {
-                            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = label,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            // Pinned Sub-Navigation Tabs
+            ScrollableTabRow(
+                selectedTabIndex = activeSubTab,
+                containerColor = ExecutiveSurfaceVariant,
+                contentColor = MaterialTheme.colorScheme.primary,
+                edgePadding = 4.dp,
+                divider = {},
+                indicator = { tabPositions ->
+                    TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(tabPositions[activeSubTab]),
+                        color = MaterialTheme.colorScheme.primary,
+                        height = 2.5.dp
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, ExecutiveBorder, RoundedCornerShape(12.dp))
+                    .testTag("tab_commercial_selector")
+            ) {
+                tabs.forEachIndexed { index, (label, icon) ->
+                    val isSelected = activeSubTab == index
+                    Tab(
+                        selected = isSelected,
+                        onClick = { activeSubTab = index },
+                        modifier = Modifier
+                            .padding(vertical = 4.dp, horizontal = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent),
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
+            Spacer(modifier = Modifier.height(12.dp))
         }
-        Spacer(modifier = Modifier.height(12.dp))
 
         LazyColumn(
             state = listState,

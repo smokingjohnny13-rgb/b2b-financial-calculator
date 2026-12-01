@@ -62,7 +62,8 @@ import java.util.Locale
 @Composable
 fun AnalyticsPnlScreen(
     viewModel: BigDealViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    singleModuleOnly: Boolean = false
 ) {
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
@@ -86,57 +87,59 @@ fun AnalyticsPnlScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = tr("BUSINESS PERFORMANCE & P&L", "ФИНАНСОВЫЙ РЕЗУЛЬТАТ И P&L"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = tr(
-                    "Evaluate deal profitability, net margins, EBITDA, ROI, payback horizon, and break-even volume.",
-                    "Оценка рентабельности сделки, чистой маржи, EBITDA, ROI, окупаемости и точки безубыточности."
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        // Subtab Switcher: P&L Model vs Plan-Fact Variance Bridge
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { activeSubTab = 0 },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (activeSubTab == 0) EmeraldPrimary else ExecutiveSurface,
-                        contentColor = if (activeSubTab == 0) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+        if (!singleModuleOnly) {
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = tr("BUSINESS PERFORMANCE & P&L", "ФИНАНСОВЫЙ РЕЗУЛЬТАТ И P&L"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = tr(
+                        "Evaluate deal profitability, net margins, EBITDA, ROI, payback horizon, and break-even volume.",
+                        "Оценка рентабельности сделки, чистой маржи, EBITDA, ROI, окупаемости и точки безубыточности."
                     ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).testTag("tab_pnl_model")
-                ) {
-                    Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(tr("P&L & Breakeven", "P&L и Окупаемость"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-                Button(
-                    onClick = { activeSubTab = 1 },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (activeSubTab == 1) ElectricCyan else ExecutiveSurface,
-                        contentColor = if (activeSubTab == 1) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).testTag("tab_plan_fact_bridge")
+            // Subtab Switcher: P&L Model vs Plan-Fact Variance Bridge
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(tr("Plan-Fact Bridge", "План-Факт мост"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = { activeSubTab = 0 },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (activeSubTab == 0) EmeraldPrimary else ExecutiveSurface,
+                            contentColor = if (activeSubTab == 0) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).testTag("tab_pnl_model")
+                    ) {
+                        Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(tr("P&L & Breakeven", "P&L и Окупаемость"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Button(
+                        onClick = { activeSubTab = 1 },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (activeSubTab == 1) ElectricCyan else ExecutiveSurface,
+                            contentColor = if (activeSubTab == 1) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f).testTag("tab_plan_fact_bridge")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.CompareArrows, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(tr("Plan-Fact Bridge", "План-Факт мост"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -182,18 +185,20 @@ fun AnalyticsPnlScreen(
         }
 
         // 2. 12-Month Cohort ROI & PnL Modeler (CAC, LTV, Churn)
-        item {
-            RoiPnlModeler(
-                initialCac = viewModel.cac.value.toDoubleOrNull() ?: 4000.0,
-                initialLtv = viewModel.ltvMetrics.value.ltv,
-                initialChurnRatePct = viewModel.churnRatePct.value.toDoubleOrNull() ?: 2.5,
-                initialGrossMarginPct = viewModel.grossMarginPct.value.toDoubleOrNull() ?: 75.0,
-                currencySymbol = currencySym,
-                onApplyForecastToPnl = { forecast ->
-                    viewModel.applyRoiPnlForecast(forecast)
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+        if (!singleModuleOnly) {
+            item {
+                RoiPnlModeler(
+                    initialCac = viewModel.cac.value.toDoubleOrNull() ?: 4000.0,
+                    initialLtv = viewModel.ltvMetrics.value.ltv,
+                    initialChurnRatePct = viewModel.churnRatePct.value.toDoubleOrNull() ?: 2.5,
+                    initialGrossMarginPct = viewModel.grossMarginPct.value.toDoubleOrNull() ?: 75.0,
+                    currencySymbol = currencySym,
+                    onApplyForecastToPnl = { forecast ->
+                        viewModel.applyRoiPnlForecast(forecast)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         // 3. Comprehensive PnL Income Statement Breakdown
@@ -261,15 +266,17 @@ fun AnalyticsPnlScreen(
         }
 
         // 3b. Tornado Profit Leverage & Sensitivity Analysis (McKinsey / DuPont)
-        item {
-            TornadoSensitivityCard(
-                tornadoResult = tornadoResult,
-                currencySymbol = currencySym,
-                onSelectDeltaPct = { pct ->
-                    viewModel.setTornadoDeltaPct(pct)
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+        if (!singleModuleOnly) {
+            item {
+                TornadoSensitivityCard(
+                    tornadoResult = tornadoResult,
+                    currencySymbol = currencySym,
+                    onSelectDeltaPct = { pct ->
+                        viewModel.setTornadoDeltaPct(pct)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         // 4. PnL & Investment Input Modeler

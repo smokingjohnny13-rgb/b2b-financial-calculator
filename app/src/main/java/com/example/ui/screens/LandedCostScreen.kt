@@ -90,7 +90,8 @@ fun LandedCostScreen(
     viewModel: BigDealViewModel,
     modifier: Modifier = Modifier,
     onNavigateToMargin: (() -> Unit)? = null,
-    onNavigateToDeal: (() -> Unit)? = null
+    onNavigateToDeal: (() -> Unit)? = null,
+    singleModuleOnly: Boolean = false
 ) {
     val currentLang = LocalAppLanguage.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
@@ -144,18 +145,27 @@ fun LandedCostScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                if (!singleModuleOnly) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("EXPRESS COEFFICIENTS & LANDED COST", "ЭКСПРЕСС-КОЭФФИЦИЕНТЫ И СЕБЕСТОИМОСТЬ"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 1.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = tr("Instant Landed Cost (warehouse) and reverse FOB target pricing", "Мгновенный расчет Landed Cost (склад) и реверсивная цена FOB"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
                     Text(
-                        text = tr("EXPRESS COEFFICIENTS & LANDED COST", "ЭКСПРЕСС-КОЭФФИЦИЕНТЫ И СЕБЕСТОИМОСТЬ"),
+                        text = tr("Import Country Profile", "Профиль страны импорта"),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 1.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = tr("Instant Landed Cost (warehouse) and reverse FOB target pricing", "Мгновенный расчет Landed Cost (склад) и реверсивная цена FOB"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 

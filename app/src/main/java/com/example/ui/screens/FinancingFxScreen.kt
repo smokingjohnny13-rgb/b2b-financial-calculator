@@ -111,7 +111,10 @@ enum class FinancingSubTab {
 @Composable
 fun FinancingFxScreen(
     viewModel: BigDealViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialSubTab: FinancingSubTab = FinancingSubTab.LOAN,
+    singleModuleOnly: Boolean = false,
+    fxConverterOnly: Boolean = false
 ) {
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
@@ -148,7 +151,7 @@ fun FinancingFxScreen(
     var showScheduleTable by remember { mutableStateOf(false) }
     var targetCurrencyDropdownExpanded by remember { mutableStateOf(false) }
     var showFxSourcesPanel by remember { mutableStateOf(false) }
-    var activeSubTab by remember { mutableStateOf(FinancingSubTab.ALL) }
+    var activeSubTab by remember(initialSubTab) { mutableStateOf(initialSubTab) }
 
     val listState = rememberLazyListState()
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -177,6 +180,16 @@ fun FinancingFxScreen(
             .testTag("financing_fx_screen")
     ) {
         // Pinned Header & Sub-Navigation Tabs
+        if (!singleModuleOnly) {
+        val visibleTabs = remember {
+            listOf(
+                FinancingSubTab.LOAN,
+                FinancingSubTab.FX_BASKET,
+                FinancingSubTab.WORKING_CAP,
+                FinancingSubTab.RISK_ROIC
+            )
+        }
+        val selectedIndex = visibleTabs.indexOf(activeSubTab).coerceAtLeast(0)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -200,15 +213,15 @@ fun FinancingFxScreen(
             )
 
             ScrollableTabRow(
-                selectedTabIndex = activeSubTab.ordinal,
+                selectedTabIndex = selectedIndex,
                 containerColor = ExecutiveSurfaceVariant,
                 contentColor = MaterialTheme.colorScheme.primary,
                 edgePadding = 4.dp,
                 divider = {},
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabPositions[activeSubTab.ordinal]),
-                        color = EmeraldPrimary,
+                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedIndex]),
+                        color = MaterialTheme.colorScheme.primary,
                         height = 2.5.dp
                     )
                 },
@@ -217,7 +230,7 @@ fun FinancingFxScreen(
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, ExecutiveBorder, RoundedCornerShape(12.dp))
             ) {
-                FinancingSubTab.values().forEach { tab ->
+                visibleTabs.forEach { tab ->
                     val selected = activeSubTab == tab
                     val tabText = when (tab) {
                         FinancingSubTab.ALL -> tr("All Modules", "Все модули")
@@ -232,19 +245,20 @@ fun FinancingFxScreen(
                         modifier = Modifier
                             .padding(vertical = 4.dp, horizontal = 2.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) EmeraldPrimary.copy(alpha = 0.12f) else Color.Transparent),
+                            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent),
                         text = {
                             Text(
                                 text = tabText,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
                         }
                     )
                 }
             }
+        }
         }
 
         LazyColumn(
@@ -1745,11 +1759,13 @@ fun FinancingFxScreen(
                 }
 
                 // Multi-Currency Credit Money & Hedging (up to 4 currencies)
-                item {
-                    MultiCurrencyCreditCard(
-                        viewModel = viewModel,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                if (!fxConverterOnly) {
+                    item {
+                        MultiCurrencyCreditCard(
+                            viewModel = viewModel,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 

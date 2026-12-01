@@ -307,7 +307,7 @@ class WorkspaceDraftStorage(
         if (p.isEmpty) return false
 
         // Session & FX
-        p.getProperty("session.tab")?.toIntOrNull()?.let { session.selectedTabIndex.value = it.coerceIn(0, 5) }
+        p.getProperty("session.tab")?.toIntOrNull()?.let { session.selectedTabIndex.value = it.coerceIn(0, 3) }
         p.getProperty("session.dealTitle")?.let { session.dealTitle.value = it }
         p.getProperty("session.clientName")?.let { session.clientName.value = it }
         p.getProperty("session.language")?.let { name ->

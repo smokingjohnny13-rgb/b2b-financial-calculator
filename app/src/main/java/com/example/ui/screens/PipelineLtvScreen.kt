@@ -59,7 +59,8 @@ import java.util.Locale
 @Composable
 fun PipelineLtvScreen(
     viewModel: BigDealViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    singleModuleOnly: Boolean = false
 ) {
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
@@ -105,23 +106,25 @@ fun PipelineLtvScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = tr("SAAS & PIPELINE ECONOMICS", "SAAS И ЭКОНОМИКА ВОРОНКИ"),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = tr(
-                    "Calculate Lifetime Value, churn dynamics, CAC efficiency, and full-funnel conversion velocity.",
-                    "Расчет LTV, динамики оттока клиентов, эффективности CAC и конверсии воронки."
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (!singleModuleOnly) {
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = tr("SAAS & PIPELINE ECONOMICS", "SAAS И ЭКОНОМИКА ВОРОНКИ"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = tr(
+                        "Calculate Lifetime Value, churn dynamics, CAC efficiency, and full-funnel conversion velocity.",
+                        "Расчет LTV, динамики оттока клиентов, эффективности CAC и конверсии воронки."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         // 1. Two Primary KPI Cards (LTV and LTV:CAC Ratio)

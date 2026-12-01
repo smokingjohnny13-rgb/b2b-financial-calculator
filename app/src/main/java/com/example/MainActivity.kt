@@ -29,19 +29,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Translate
 import com.example.ui.components.AiAuditUiState
 import com.example.ui.components.AiDealAuditDialog
 import com.example.ui.components.CommercialOcrDialog
@@ -52,6 +51,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,19 +72,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Surface
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
-import com.example.ui.theme.ElectricCyan
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -98,28 +97,26 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.di.AppContainer
 import com.example.ui.components.CurrencySelectionDialog
 import com.example.ui.components.KamOnePagerDialog
-import com.example.ui.screens.AnalyticsPnlScreen
+import com.example.ui.screens.AppModule
+import com.example.ui.screens.DealModuleCategory
 import com.example.ui.screens.DealVaultScreen
-import com.example.ui.screens.FinancingFxScreen
-import com.example.ui.screens.LandedCostScreen
-import com.example.ui.screens.MarginMarkupScreen
-import com.example.ui.screens.PipelineLtvScreen
+import com.example.ui.screens.ModulesHubScreen
 import com.example.ui.theme.BigDealTheme
+import com.example.ui.theme.CyanInk
+import com.example.ui.theme.EmeraldInk
 import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.GoldLight
-import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.ExecutiveBorder
 import com.example.ui.theme.ExecutiveMidnight
 import com.example.ui.theme.ExecutiveSurface
 import com.example.ui.theme.ExecutiveSurfaceVariant
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldInk
 import com.example.ui.viewmodel.BigDealViewModel
 
 enum class NavigationTab(val label: String, val icon: ImageVector) {
-    FINANCING("Finance", Icons.Default.Payments),
-    LANDED("Landed", Icons.Default.LocalShipping),
-    MARGIN("Margin", Icons.Default.Percent),
-    PIPELINE("Pipeline", Icons.Default.FilterAlt),
-    ANALYTICS("Analytics", Icons.Default.Assessment),
+    PRICING("Pricing", Icons.Default.Percent),
+    FINANCE("Finance", Icons.Default.Payments),
+    ANALYTICS("Import & P&L", Icons.Default.Assessment),
     VAULT("Vault", Icons.Default.PictureAsPdf)
 }
 
@@ -172,10 +169,15 @@ fun BigDealAppRoot(
     snackbarHostState: SnackbarHostState
 ) {
     val selectedTab by viewModel.selectedTabIndex.collectAsState()
+    var activeModuleName by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeModule = remember(activeModuleName) {
+        activeModuleName?.let { name -> AppModule.entries.find { it.name == name } }
+    }
     var showCurrencyDialog by remember { mutableStateOf(false) }
     var showAiAuditDialog by remember { mutableStateOf(false) }
     var showFormulaGlossary by remember { mutableStateOf(false) }
     var showPdfExportMenu by remember { mutableStateOf(false) }
+    var showMoreToolsMenu by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -274,424 +276,484 @@ fun BigDealAppRoot(
                                 }
 
                                 Column {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = "NotaBigDeal",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Spacer(modifier = Modifier.size(4.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(EmeraldPrimary.copy(alpha = 0.2f))
-                                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(
-                                                text = "PRO",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = EmeraldPrimary
-                                            )
-                                        }
-                                    }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = tr("B2B Commercial Deal Desk", "B2B Калькулятор сделок"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 10.sp
+                                        text = "NotaBigDeal",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                }
-                            }
-                        },
-                        actions = {
-                            // AI Express Risk Audit Button (Gemini 3.8 Flash)
-                            Button(
-                                onClick = {
-                                    showAiAuditDialog = true
-                                    if (aiAuditState is AiAuditUiState.Idle) {
-                                        viewModel.runExpressAudit()
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(EmeraldPrimary.copy(alpha = 0.16f))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = "PRO",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = EmeraldInk
+                                        )
                                     }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = GoldAccent.copy(alpha = 0.22f)),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("action_express_audit")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = GoldAccent,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = tr("AI Audit", "AI Риски"),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = GoldAccent
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(3.dp))
-
-                            // Local Offline Formulas & Playbook Button (∑)
-                            IconButton(
-                                onClick = { showFormulaGlossary = true },
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .testTag("action_open_formulas")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Functions,
-                                    contentDescription = tr("Formulas & Playbook", "Формулы и подсказки"),
-                                    tint = ElectricCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            // Commercial Document OCR Scanner Button
-                            IconButton(
-                                onClick = { viewModel.openOcrDialog() },
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .testTag("action_open_ocr")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DocumentScanner,
-                                    contentDescription = tr("Scan Commercial Document", "Скан накладной/спецификации"),
-                                    tint = ElectricCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(3.dp))
-
-                            // Quick KAM One-Pager Button
-                            Button(
-                                onClick = { viewModel.toggleKamOnePager(true) },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary.copy(alpha = 0.18f)),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("action_kam_one_pager")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Bolt,
-                                    contentDescription = null,
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = tr("KAM", "КАМ"),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldPrimary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(3.dp))
-
-                            // Language Selector Button (EN / RU)
-                            Button(
-                                onClick = { viewModel.toggleLanguage() },
-                                colors = ButtonDefaults.buttonColors(containerColor = ExecutiveSurfaceVariant),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("action_toggle_language")
-                            ) {
-                                Text(
-                                    text = if (currentLanguage == AppLanguage.EN) "EN" else "RU",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ElectricCyan
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(3.dp))
-
-                            // Theme Toggle Button (Obsidian Dark vs Nordic Light)
-                            IconButton(
-                                onClick = { viewModel.toggleTheme() },
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .testTag("action_toggle_theme")
-                            ) {
-                                Icon(
-                                    imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                    contentDescription = tr("Toggle Light / Dark Theme", "Переключить тему оформления"),
-                                    tint = if (isDarkTheme) GoldLight else Color(0xFF475569),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(3.dp))
-
-                            // Currency Selector Button
-                            Button(
-                                onClick = { showCurrencyDialog = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = ExecutiveSurfaceVariant),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("action_select_currency")
-                            ) {
-                                Text(
-                                    text = "${activeCurrency.symbol} ${activeCurrency.code} ▾",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EmeraldPrimary
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(2.dp))
-
-                            // Quick PDF Export menu (Executive Proposal vs LinkedIn Flyer)
-                            Box {
-                                IconButton(
-                                    onClick = { showPdfExportMenu = true },
-                                    modifier = Modifier.testTag("action_export_pdf")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PictureAsPdf,
-                                        contentDescription = tr("Export PDF Documents", "Экспорт документов в PDF"),
-                                        tint = EmeraldPrimary
-                                    )
                                 }
-
-                                DropdownMenu(
-                                    expanded = showPdfExportMenu,
-                                    onDismissRequest = { showPdfExportMenu = false },
-                                    modifier = Modifier.background(ExecutiveSurface)
-                                ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.PictureAsPdf,
-                                                    contentDescription = null,
-                                                    tint = EmeraldPrimary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Column {
-                                                    Text(
-                                                        text = tr("Executive Proposal (PDF)", "Коммерческое предложение (PDF)"),
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 13.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        text = tr("Deal financial model & metrics", "Финансовая модель текущей сделки"),
-                                                        fontSize = 10.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showPdfExportMenu = false
-                                            viewModel.exportPdf(context)
-                                        }
-                                    )
-
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Campaign,
-                                                    contentDescription = null,
-                                                    tint = ElectricCyan,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Column {
-                                                    Text(
-                                                        text = tr("LinkedIn Product Flyer (PDF)", "Рекламная листовка LinkedIn (PDF)"),
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 13.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        text = tr("Killer features & 6 modules overview", "Обзор 6 модулей и киллер-фичи"),
-                                                        fontSize = 10.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showPdfExportMenu = false
-                                            viewModel.exportProductFlyerPdf(context)
-                                        }
-                                    )
-
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.TableChart,
-                                                    contentDescription = null,
-                                                    tint = ElectricCyan,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Column {
-                                                    Text(
-                                                        text = tr("Financial Model (CSV / Excel)", "Финансовая модель (CSV / Excel)"),
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 13.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        text = tr("Compatible with MS Excel & Sheets", "Открывается в MS Excel и Таблицах"),
-                                                        fontSize = 10.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            showPdfExportMenu = false
-                                            viewModel.exportDealCsv(context)
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = ExecutiveMidnight
-                        )
-                    )
-
-                    // Active Deal Context Banner Strip
-                    val activeDeal = activeDealTitle.ifBlank { tr("Commercial Contract Proposal", "Коммерческое предложение") }
-                    val activeClient = activeClientName.ifBlank { tr("Enterprise Client", "Корпоративный клиент") }
-
-                    Surface(
-                        color = ExecutiveSurface.copy(alpha = 0.85f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(width = 0.5.dp, color = ExecutiveBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Payments,
-                                    contentDescription = null,
-                                    tint = ElectricCyan,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "$activeDeal • $activeClient",
+                                    text = tr("B2B Commercial Deal Desk", "B2B Калькулятор сделок"),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 10.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(ExecutiveSurfaceVariant)
-                                    .clickable { viewModel.selectTab(5) }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                        }
+                    },
+                    actions = {
+                        // AI Express Risk Audit Button
+                        Button(
+                            onClick = {
+                                showAiAuditDialog = true
+                                if (aiAuditState is AiAuditUiState.Idle) {
+                                    viewModel.runExpressAudit()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent.copy(alpha = 0.16f)),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("action_express_audit")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = GoldInk,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = tr("AI", "AI"),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = GoldInk
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        // Currency Selector Button
+                        Button(
+                            onClick = { showCurrencyDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = ExecutiveSurfaceVariant),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("action_select_currency")
+                        ) {
+                            Text(
+                                text = "${activeCurrency.symbol} ${activeCurrency.code}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldInk
+                            )
+                        }
+
+                        // Quick PDF / CSV Export Menu
+                        Box {
+                            IconButton(
+                                onClick = { showPdfExportMenu = true },
+                                modifier = Modifier.testTag("action_export_pdf")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = tr("Export PDF Documents", "Экспорт документов в PDF"),
+                                    tint = EmeraldInk
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = showPdfExportMenu,
+                                onDismissRequest = { showPdfExportMenu = false },
+                                modifier = Modifier.background(ExecutiveSurface)
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.PictureAsPdf,
+                                                contentDescription = null,
+                                                tint = EmeraldInk,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column {
+                                                Text(
+                                                    text = tr("Executive Proposal (PDF)", "Коммерческое предложение (PDF)"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = tr("Deal financial model & metrics", "Финансовая модель текущей сделки"),
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        showPdfExportMenu = false
+                                        viewModel.exportPdf(context)
+                                    }
+                                )
+
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.Campaign,
+                                                contentDescription = null,
+                                                tint = CyanInk,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column {
+                                                Text(
+                                                    text = tr("LinkedIn Product Flyer (PDF)", "Рекламная листовка LinkedIn (PDF)"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = tr("Executive modules & capabilities overview", "Обзор модулей и возможностей"),
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        showPdfExportMenu = false
+                                        viewModel.exportProductFlyerPdf(context)
+                                    }
+                                )
+
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.TableChart,
+                                                contentDescription = null,
+                                                tint = CyanInk,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column {
+                                                Text(
+                                                    text = tr("Financial Model (CSV / Excel)", "Финансовая модель (CSV / Excel)"),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = tr("Compatible with MS Excel & Sheets", "Открывается в MS Excel и Таблицах"),
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        showPdfExportMenu = false
+                                        viewModel.exportDealCsv(context)
+                                    }
+                                )
+                            }
+                        }
+
+                        // Overflow Tools Menu (48dp accessible touch target)
+                        Box {
+                            IconButton(
+                                onClick = { showMoreToolsMenu = true },
+                                modifier = Modifier.testTag("action_more_tools")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = tr("Workspace tools & settings", "Инструменты и настройки"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = showMoreToolsMenu,
+                                onDismissRequest = { showMoreToolsMenu = false },
+                                modifier = Modifier.background(ExecutiveSurface)
+                            ) {
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Bolt, contentDescription = null, tint = EmeraldInk)
+                                    },
+                                    text = {
+                                        Text(tr("KAM One-Pager", "КАМ-шпаргалка (One-Pager)"), fontWeight = FontWeight.SemiBold)
+                                    },
+                                    onClick = {
+                                        showMoreToolsMenu = false
+                                        viewModel.toggleKamOnePager(true)
+                                    },
+                                    modifier = Modifier.testTag("action_kam_one_pager")
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(Icons.Default.DocumentScanner, contentDescription = null, tint = CyanInk)
+                                    },
+                                    text = {
+                                        Text(tr("OCR Document Scanner", "OCR Скан накладной"), fontWeight = FontWeight.SemiBold)
+                                    },
+                                    onClick = {
+                                        showMoreToolsMenu = false
+                                        viewModel.openOcrDialog()
+                                    },
+                                    modifier = Modifier.testTag("action_open_ocr")
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Functions, contentDescription = null, tint = CyanInk)
+                                    },
+                                    text = {
+                                        Text(tr("Formulas & Playbook (∑)", "Справочник формул (∑)"), fontWeight = FontWeight.SemiBold)
+                                    },
+                                    onClick = {
+                                        showMoreToolsMenu = false
+                                        showFormulaGlossary = true
+                                    },
+                                    modifier = Modifier.testTag("action_open_formulas")
+                                )
+
+                                HorizontalDivider(color = ExecutiveBorder)
+
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Translate, contentDescription = null, tint = CyanInk)
+                                    },
+                                    text = {
+                                        Text(
+                                            tr(
+                                                "Language: ${if (currentLanguage == AppLanguage.EN) "English" else "Русский"}",
+                                                "Язык: ${if (currentLanguage == AppLanguage.EN) "English" else "Русский"}"
+                                            ),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreToolsMenu = false
+                                        viewModel.toggleLanguage()
+                                    },
+                                    modifier = Modifier.testTag("action_toggle_language")
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                            contentDescription = null,
+                                            tint = GoldInk
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            if (isDarkTheme) {
+                                                tr("Switch to Daylight Paper", "Светлая тема (Alabaster)")
+                                            } else {
+                                                tr("Switch to Obsidian Dark", "Тёмная тема (Obsidian)")
+                                            },
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    },
+                                    onClick = {
+                                        showMoreToolsMenu = false
+                                        viewModel.toggleTheme()
+                                    },
+                                    modifier = Modifier.testTag("action_toggle_theme")
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = ExecutiveMidnight
+                    )
+                )
+
+                // Active Deal Context Banner Strip
+                val activeDeal = activeDealTitle.ifBlank { tr("Commercial Contract Proposal", "Коммерческое предложение") }
+                val activeClient = activeClientName.ifBlank { tr("Enterprise Client", "Корпоративный клиент") }
+
+                Surface(
+                    color = ExecutiveSurface.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(width = 0.5.dp, color = ExecutiveBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Payments,
+                                contentDescription = null,
+                                tint = CyanInk,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "$activeDeal • $activeClient",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = { viewModel.toggleKamOnePager(true) },
+                                color = EmeraldPrimary.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.testTag("strip_kam_one_pager")
+                            ) {
+                                Text(
+                                    text = "⚡ ${tr("KAM", "КАМ")}",
+                                    fontSize = 10.sp,
+                                    color = EmeraldInk,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = { viewModel.selectTab(3) },
+                                color = ExecutiveSurfaceVariant,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.testTag("strip_open_vault")
                             ) {
                                 Text(
                                     text = tr("Vault ➔", "Сделки ➔"),
                                     fontSize = 10.sp,
-                                    color = EmeraldPrimary,
-                                    fontWeight = FontWeight.Bold
+                                    color = EmeraldInk,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
                         }
                     }
                 }
-            },
-            bottomBar = {
-                NavigationBar(
-                    containerColor = ExecutiveSurface,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    tonalElevation = 8.dp,
-                    modifier = Modifier
-                        .border(width = 0.5.dp, color = ExecutiveBorder)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .testTag("main_navigation_bar")
-                ) {
-                    tabs.forEachIndexed { index, tab ->
-                        val selected = selectedTab == index
-                        val tabLabel = when (tab) {
-                            NavigationTab.FINANCING -> tr("Finance", "Финансы")
-                            NavigationTab.LANDED -> tr("Landed", "Себест.")
-                            NavigationTab.MARGIN -> tr("Margin", "Маржа")
-                            NavigationTab.PIPELINE -> tr("Pipeline", "Воронка")
-                            NavigationTab.ANALYTICS -> tr("Analytics", "P&L / ROI")
-                            NavigationTab.VAULT -> tr("Vault", "Сделки")
-                        }
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { viewModel.selectTab(index) },
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tabLabel
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = tabLabel,
-                                    fontSize = 9.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color.Black,
-                                selectedTextColor = EmeraldPrimary,
-                                indicatorColor = EmeraldPrimary,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
-                        )
-                    }
-                }
             }
-        ) { innerPadding ->
-            Box(
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = ExecutiveSurface,
+                contentColor = MaterialTheme.colorScheme.primary,
+                tonalElevation = 8.dp,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
+                    .border(width = 0.5.dp, color = ExecutiveBorder)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .testTag("main_navigation_bar")
             ) {
-                Crossfade(targetState = selectedTab, label = "ScreenTransition") { tabIndex ->
-                    when (tabIndex) {
-                        0 -> FinancingFxScreen(viewModel = viewModel)
-                        1 -> LandedCostScreen(
-                            viewModel = viewModel,
-                            onNavigateToMargin = { viewModel.selectTab(2) },
-                            onNavigateToDeal = { viewModel.selectTab(5) }
-                        )
-                        2 -> MarginMarkupScreen(viewModel = viewModel)
-                        3 -> PipelineLtvScreen(viewModel = viewModel)
-                        4 -> AnalyticsPnlScreen(viewModel = viewModel)
-                        5 -> DealVaultScreen(viewModel = viewModel)
+                tabs.forEachIndexed { index, tab ->
+                    val selected = selectedTab == index
+                    val tabLabel = when (tab) {
+                        NavigationTab.PRICING -> tr("Pricing", "Цены")
+                        NavigationTab.FINANCE -> tr("Finance", "Финансы")
+                        NavigationTab.ANALYTICS -> tr("P&L & FOB", "Импорт/P&L")
+                        NavigationTab.VAULT -> tr("Vault", "Сделки")
                     }
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            activeModuleName = null
+                            if (selectedTab != index) {
+                                viewModel.selectTab(index)
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tabLabel
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = tabLabel,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = if (isDarkTheme) Color(0xFF052419) else Color.White,
+                            selectedTextColor = EmeraldInk,
+                            indicatorColor = EmeraldPrimary,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                    )
                 }
             }
         }
+    ) { innerPadding ->
+        val jumpToModule: (AppModule) -> Unit = { target ->
+            val targetTab = when (target.category) {
+                DealModuleCategory.PRICING -> 0
+                DealModuleCategory.FINANCE -> 1
+                DealModuleCategory.ANALYTICS -> 2
+            }
+            activeModuleName = target.name
+            viewModel.selectTab(targetTab)
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Crossfade(targetState = selectedTab, label = "ScreenTransition") { tabIndex ->
+                when (tabIndex) {
+                    0 -> ModulesHubScreen(
+                        domainCategory = DealModuleCategory.PRICING,
+                        viewModel = viewModel,
+                        activeModule = activeModule,
+                        onSelectModule = { activeModuleName = it?.name },
+                        onJumpToModule = jumpToModule,
+                        onNavigateToVault = { viewModel.selectTab(3) }
+                    )
+                    1 -> ModulesHubScreen(
+                        domainCategory = DealModuleCategory.FINANCE,
+                        viewModel = viewModel,
+                        activeModule = activeModule,
+                        onSelectModule = { activeModuleName = it?.name },
+                        onJumpToModule = jumpToModule,
+                        onNavigateToVault = { viewModel.selectTab(3) }
+                    )
+                    2 -> ModulesHubScreen(
+                        domainCategory = DealModuleCategory.ANALYTICS,
+                        viewModel = viewModel,
+                        activeModule = activeModule,
+                        onSelectModule = { activeModuleName = it?.name },
+                        onJumpToModule = jumpToModule,
+                        onNavigateToVault = { viewModel.selectTab(3) }
+                    )
+                    3 -> DealVaultScreen(viewModel = viewModel)
+                }
+            }
+        }
+    }
     }
 }
 
