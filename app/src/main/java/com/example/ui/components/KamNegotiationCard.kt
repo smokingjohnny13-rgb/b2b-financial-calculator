@@ -548,17 +548,17 @@ fun KamNegotiationCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${tr("Expected Fill-Rate", "Ожидаемый Fill-Rate")}: ${fillRateInput}%",
+                            text = "${tr("Expected Fill-Rate", "Ожидаемый Fill-Rate")}: ${fillRateInput.ifBlank { "0" }}%",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
-                            color = if ((fillRateInput.toDoubleOrNull() ?: 95.0) >= 95.0) EmeraldPrimary else GoldAccent,
+                            color = if ((fillRateInput.replace(',', '.').toDoubleOrNull() ?: 0.0) >= 95.0) EmeraldPrimary else GoldAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${tr("SLA Penalty Rate", "Штраф за недопоставку")}: ${penaltyRateInput}%",
+                            text = "${tr("SLA Penalty Rate", "Штраф за недопоставку")}: ${penaltyRateInput.ifBlank { "0" }}%",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             softWrap = false,
@@ -567,7 +567,7 @@ fun KamNegotiationCard(
                     }
 
                     Slider(
-                        value = (fillRateInput.toFloatOrNull() ?: 95f).coerceIn(80f, 100f),
+                        value = (fillRateInput.replace(',', '.').toFloatOrNull() ?: 80f).coerceIn(80f, 100f),
                         onValueChange = {
                             viewModel.kamFillRatePct.value = String.format(Locale.US, "%.0f", it)
                             viewModel.updateKamSla()

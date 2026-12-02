@@ -19,16 +19,61 @@ object DealScoringEngine {
     fun calculate(
         sellingPrice: Double,
         costPrice: Double,
-        volumeUnits: Int = 1000,
-        onInvoiceDiscountPct: Double = 5.0,
-        offInvoiceBonusPct: Double = 8.0,
-        paymentTermsDays: Int = 30,
-        financingAnnualRatePct: Double = 18.0,
-        languageRu: Boolean = true
+        volumeUnits: Int = 0,
+        onInvoiceDiscountPct: Double = 0.0,
+        offInvoiceBonusPct: Double = 0.0,
+        paymentTermsDays: Int = 0,
+        financingAnnualRatePct: Double = 0.0,
+        languageRu: Boolean = true,
+        logisticsCostPerUnit: Double = 0.0,
+        isPriceAlreadyNpvAdjusted: Boolean = false
     ): DealScoringResult {
-        val safePrice = max(0.01, sellingPrice)
+        if (sellingPrice <= 0.0 || volumeUnits <= 0) {
+            val emptySummaryRu = "Введите цену продажи, себестоимость и объём для расчёта сделки"
+            val emptySummaryEn = "Enter selling price, COGS, and volume to score the deal"
+            val emptyGuidanceRu = "Укажите параметры сделки или перенесите расчёт из Водопада цен / КАМ-коридора"
+            val emptyGuidanceEn = "Enter deal parameters or transfer metrics from Price Waterfall / KAM Corridor"
+            val emptyVerdictRu = "ОЖИДАНИЕ ДАННЫХ: Заполните параметры контракта"
+            val emptyVerdictEn = "AWAITING INPUT: Enter contract parameters"
+            return DealScoringResult(
+                scoringLevel = DealScoringLevel.BORDERLINE,
+                sellingPrice = r2(max(0.0, sellingPrice)),
+                costPrice = r2(max(0.0, costPrice)),
+                volumeUnits = max(0, volumeUnits),
+                onInvoiceDiscountPct = r2(onInvoiceDiscountPct.coerceIn(0.0, 100.0)),
+                offInvoiceBonusPct = r2(offInvoiceBonusPct.coerceIn(0.0, 100.0)),
+                paymentTermsDays = max(0, paymentTermsDays),
+                financingAnnualRatePct = r2(max(0.0, financingAnnualRatePct)),
+                netNetPrice = 0.0,
+                grossMarginPct = 0.0,
+                netNetMarginPct = 0.0,
+                marginErosionPts = 0.0,
+                costOfDeferralAmount = 0.0,
+                costOfDeferralPct = 0.0,
+                totalRevenue = 0.0,
+                totalGrossProfit = 0.0,
+                totalNetNetProfit = 0.0,
+                profitAfterCostOfCapital = 0.0,
+                riskScore = 0,
+                riskVerdict = if (languageRu) emptyVerdictRu else emptyVerdictEn,
+                riskVerdictEn = emptyVerdictEn,
+                riskVerdictRu = emptyVerdictRu,
+                trafficLightSummary = if (languageRu) emptySummaryRu else emptySummaryEn,
+                trafficLightSummaryEn = emptySummaryEn,
+                trafficLightSummaryRu = emptySummaryRu,
+                actionableGuidance = if (languageRu) emptyGuidanceRu else emptyGuidanceEn,
+                actionableGuidanceEn = emptyGuidanceEn,
+                actionableGuidanceRu = emptyGuidanceRu,
+                canAutoApprove = false,
+                logisticsCostPerUnit = r2(max(0.0, logisticsCostPerUnit)),
+                isNpvAdjusted = isPriceAlreadyNpvAdjusted
+            )
+        }
+
+        val safePrice = max(0.0, sellingPrice)
         val safeCost = max(0.0, costPrice)
-        val safeVolume = max(1, volumeUnits)
+        val safeVolume = max(0, volumeUnits)
+        val safeLogistics = max(0.0, logisticsCostPerUnit)
         val safeDiscountPct = onInvoiceDiscountPct.coerceIn(0.0, 100.0)
         val safeBonusPct = offInvoiceBonusPct.coerceIn(0.0, 100.0)
         val safeRatePct = max(0.0, financingAnnualRatePct)
@@ -37,19 +82,27 @@ object DealScoringEngine {
         val safeDays = max(0, paymentTermsDays)
         val safeRate = safeRatePct / 100.0
 
-        // 1. Net-Net
+        // 1. Net-Net (including unit logistics cost)
         val invoicePrice = max(0.0, safePrice * (1.0 - safeDiscount))
-        val netNetPrice = max(0.0, invoicePrice * (1.0 - safeBonus))
+        val netNetPrice = max(0.0, invoicePrice * (1.0 - safeBonus) - safeLogistics)
 
         // 2. Margin
         val grossMarginPct = if (safePrice > 0) ((safePrice - safeCost) / safePrice) * 100.0 else 0.0
         val netNetMarginPct = if (netNetPrice > 0) ((netNetPrice - safeCost) / netNetPrice) * 100.0 else 0.0
         val marginErosionPts = grossMarginPct - netNetMarginPct
 
-        // 3. Cost of Deferral (Стоимость отсрочки)
+        // 3. Cost of Deferral (avoid double-discounting if sellingPrice already includes NPV adjustment)
         val totalRevenue = netNetPrice * safeVolume
-        val costOfDeferralAmount = totalRevenue * safeRate * (safeDays.toDouble() / 365.0)
-        val costOfDeferralPct = (safeRate * (safeDays.toDouble() / 365.0)) * 100.0
+        val costOfDeferralAmount = if (isPriceAlreadyNpvAdjusted) {
+            0.0
+        } else {
+            totalRevenue * safeRate * (safeDays.toDouble() / 365.0)
+        }
+        val costOfDeferralPct = if (isPriceAlreadyNpvAdjusted) {
+            0.0
+        } else {
+            (safeRate * (safeDays.toDouble() / 365.0)) * 100.0
+        }
 
         // Profits
         val totalGrossProfit = (safePrice - safeCost) * safeVolume
@@ -57,13 +110,11 @@ object DealScoringEngine {
         val profitAfterCostOfCapital = totalNetNetProfit - costOfDeferralAmount
 
         // 4. Deal Risk & Traffic Light Scoring (Светофор)
-        // Red: Net-Net below cost, Net-Net margin < 10%, profit after deferral <= 0, or erosion > 20 pts
         val isMarginDestroyer = netNetPrice <= safeCost ||
                 netNetMarginPct < 10.0 ||
                 profitAfterCostOfCapital <= 0.0 ||
                 marginErosionPts > 20.0
 
-        // Yellow: Net-Net margin 10%..22%, deferral > 45 days, or cost of deferral eats > 25% of net profit
         val isBorderline = !isMarginDestroyer && (
                 netNetMarginPct < 22.0 ||
                         safeDays > 45 ||
@@ -148,7 +199,9 @@ object DealScoringEngine {
             actionableGuidance = actionableGuidance,
             actionableGuidanceEn = actionableGuidanceEn,
             actionableGuidanceRu = actionableGuidanceRu,
-            canAutoApprove = scoringLevel == DealScoringLevel.PROFITABLE
+            canAutoApprove = scoringLevel == DealScoringLevel.PROFITABLE,
+            logisticsCostPerUnit = r2(safeLogistics),
+            isNpvAdjusted = isPriceAlreadyNpvAdjusted
         )
     }
 }

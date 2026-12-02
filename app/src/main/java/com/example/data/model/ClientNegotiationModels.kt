@@ -69,7 +69,9 @@ data class DealScoringResult(
     val actionableGuidance: String,
     val actionableGuidanceEn: String = actionableGuidance,
     val actionableGuidanceRu: String = actionableGuidance,
-    val canAutoApprove: Boolean
+    val canAutoApprove: Boolean,
+    val logisticsCostPerUnit: Double = 0.0,
+    val isNpvAdjusted: Boolean = false
 )
 
 /**
@@ -94,16 +96,16 @@ data class ClientNegotiationProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val industry: String,
-    val creditLimit: Double,
+    val creditLimit: Double = 0.0,
     // Условия:
-    val agreedPaymentTermsDays: Int = 30,
+    val agreedPaymentTermsDays: Int = 0,
     val standardCurrency: String = "USD",
     // Скидки:
-    val standardOnInvoiceDiscountPct: Double = 5.0,
-    val maxAllowedDiscountPct: Double = 12.0,
+    val standardOnInvoiceDiscountPct: Double = 0.0,
+    val maxAllowedDiscountPct: Double = 0.0,
     // Бонусы:
-    val standardOffInvoiceBonusPct: Double = 6.0,
-    val annualVolumeRebatePct: Double = 3.0,
+    val standardOffInvoiceBonusPct: Double = 0.0,
+    val annualVolumeRebatePct: Double = 0.0,
     val notes: String = "",
     // Предыдущие сделки:
     val pastDeals: List<SavedDeal> = emptyList(),

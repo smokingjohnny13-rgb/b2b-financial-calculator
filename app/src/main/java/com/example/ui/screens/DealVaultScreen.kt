@@ -52,7 +52,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +74,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.runtime.mutableIntStateOf
 import com.example.ui.components.ClientNegotiationCard
 import com.example.ui.components.DealApprovalScoringCard
 import com.example.data.model.PaymentFrequency
@@ -114,7 +112,7 @@ fun DealVaultScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     var saveTitleInput by remember { mutableStateOf(currentTitle) }
     var saveClientInput by remember { mutableStateOf(currentClient) }
-    var vaultSubTab by rememberSaveable { mutableIntStateOf(0) } // 0: Deal Approval & Scoring, 1: Client History, 2: Vault & PDF
+    val vaultSubTab by viewModel.vaultSubTabIndex.collectAsState() // 0: Deal Approval & Scoring, 1: Client History, 2: Vault & PDF
     val listState = rememberLazyListState()
     LaunchedEffect(vaultSubTab) {
         listState.scrollToItem(0)
@@ -167,7 +165,7 @@ fun DealVaultScreen(
                     selected = vaultSubTab == 0,
                     label = tr("Approval &\nScoring", "Согласование\nи скоринг"),
                     icon = Icons.Default.Gavel,
-                    onClick = { vaultSubTab = 0 },
+                    onClick = { viewModel.selectVaultSubTab(0) },
                     modifier = Modifier
                         .weight(1.05f)
                         .testTag("vault_subtab_0")
@@ -176,7 +174,7 @@ fun DealVaultScreen(
                     selected = vaultSubTab == 1,
                     label = tr("Client\nHistory", "История\nклиентов"),
                     icon = Icons.Default.Business,
-                    onClick = { vaultSubTab = 1 },
+                    onClick = { viewModel.selectVaultSubTab(1) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("vault_subtab_1")
@@ -185,7 +183,7 @@ fun DealVaultScreen(
                     selected = vaultSubTab == 2,
                     label = tr("Vault &\nPDF", "Хранилище\nи PDF"),
                     icon = Icons.Default.PictureAsPdf,
-                    onClick = { vaultSubTab = 2 },
+                    onClick = { viewModel.selectVaultSubTab(2) },
                     modifier = Modifier
                         .weight(0.95f)
                         .testTag("vault_subtab_2")

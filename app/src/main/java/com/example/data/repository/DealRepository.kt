@@ -51,68 +51,8 @@ class DealRepository(
 
     private val idRegex = Regex("^[a-zA-Z0-9_\\-]{1,128}$")
 
-    private val defaultPresets: List<SavedDeal> = listOf(
-        SavedDeal(
-            id = "deal-enterprise-saas-01",
-            title = "Global Enterprise Platform License",
-            clientName = "OmniTech Solutions Inc.",
-            currencyCode = "USD",
-            dealValue = 180000.0,
-            interestRatePct = 5.5,
-            tenureMonths = 36,
-            frequency = PaymentFrequency.MONTHLY,
-            periodicPayment = 5437.42,
-            ltv = 240000.0,
-            ltvCacRatio = 4.8,
-            marginPct = 52.0,
-            markupPct = 108.3,
-            roiPct = 168.0,
-            paybackMonths = 7.1,
-            updatedAt = System.currentTimeMillis() - 86400000,
-            createdBy = "local_executive"
-        ),
-        SavedDeal(
-            id = "deal-emea-expansion-02",
-            title = "EMEA Multi-Region Cloud Migration",
-            clientName = "Vanguard Financial AG",
-            currencyCode = "EUR",
-            dealValue = 95000.0,
-            interestRatePct = 4.8,
-            tenureMonths = 24,
-            frequency = PaymentFrequency.QUARTERLY,
-            periodicPayment = 12510.35,
-            ltv = 150000.0,
-            ltvCacRatio = 3.6,
-            marginPct = 44.5,
-            markupPct = 80.2,
-            roiPct = 132.5,
-            paybackMonths = 9.2,
-            updatedAt = System.currentTimeMillis() - 172800000,
-            createdBy = "local_executive"
-        ),
-        SavedDeal(
-            id = "deal-apac-retail-03",
-            title = "APAC Retail Core Transformation",
-            clientName = "Aegis Retail Network",
-            currencyCode = "GBP",
-            dealValue = 240000.0,
-            interestRatePct = 6.2,
-            tenureMonths = 48,
-            frequency = PaymentFrequency.ANNUALLY,
-            periodicPayment = 69820.10,
-            ltv = 360000.0,
-            ltvCacRatio = 5.4,
-            marginPct = 58.0,
-            markupPct = 138.1,
-            roiPct = 210.0,
-            paybackMonths = 5.8,
-            updatedAt = System.currentTimeMillis() - 259200000,
-            createdBy = "local_executive"
-        )
-    )
-
     init {
-        _deals.value = defaultPresets
+        _deals.value = emptyList()
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -138,12 +78,12 @@ class DealRepository(
                                 .firstOrNull { it.name == rawFrequency } ?: PaymentFrequency.MONTHLY
                             SavedDeal(
                                 id = doc.getString("id") ?: doc.id,
-                                title = doc.getString("title") ?: "Untitled Deal",
-                                clientName = doc.getString("clientName") ?: "Client",
+                                title = doc.getString("title") ?: "",
+                                clientName = doc.getString("clientName") ?: "",
                                 currencyCode = doc.getString("currencyCode") ?: "USD",
                                 dealValue = doc.getDouble("dealValue") ?: 0.0,
                                 interestRatePct = doc.getDouble("interestRatePct") ?: 0.0,
-                                tenureMonths = (doc.getLong("tenureMonths") ?: 12L).toInt(),
+                                tenureMonths = (doc.getLong("tenureMonths") ?: 0L).toInt(),
                                 frequency = parsedFrequency,
                                 periodicPayment = doc.getDouble("periodicPayment") ?: 0.0,
                                 ltv = doc.getDouble("ltv") ?: 0.0,
@@ -155,24 +95,23 @@ class DealRepository(
                                 updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis(),
                                 createdBy = uid,
                                 hasPlanFactData = doc.getBoolean("hasPlanFactData") ?: false,
-                                planFactPlanPrice = doc.getDouble("planFactPlanPrice") ?: 100.0,
-                                planFactPlanVolume = (doc.getLong("planFactPlanVolume") ?: 1000L).toInt(),
-                                planFactPlanCost = doc.getDouble("planFactPlanCost") ?: 60.0,
-                                planFactPlanDays = (doc.getLong("planFactPlanDays") ?: 30L).toInt(),
-                                planFactActualPrice = doc.getDouble("planFactActualPrice") ?: 96.0,
-                                planFactActualVolume = (doc.getLong("planFactActualVolume") ?: 1050L).toInt(),
-                                planFactActualCost = doc.getDouble("planFactActualCost") ?: 63.0,
-                                planFactActualDays = (doc.getLong("planFactActualDays") ?: 48L).toInt(),
+                                planFactPlanPrice = doc.getDouble("planFactPlanPrice") ?: 0.0,
+                                planFactPlanVolume = (doc.getLong("planFactPlanVolume") ?: 0L).toInt(),
+                                planFactPlanCost = doc.getDouble("planFactPlanCost") ?: 0.0,
+                                planFactPlanDays = (doc.getLong("planFactPlanDays") ?: 0L).toInt(),
+                                planFactActualPrice = doc.getDouble("planFactActualPrice") ?: 0.0,
+                                planFactActualVolume = (doc.getLong("planFactActualVolume") ?: 0L).toInt(),
+                                planFactActualCost = doc.getDouble("planFactActualCost") ?: 0.0,
+                                planFactActualDays = (doc.getLong("planFactActualDays") ?: 0L).toInt(),
                                 planFactActualPenalties = doc.getDouble("planFactActualPenalties") ?: 0.0,
-                                planFactCapitalRate = doc.getDouble("planFactCapitalRate") ?: 18.0
+                                planFactCapitalRate = doc.getDouble("planFactCapitalRate") ?: 0.0
                             )
                         } catch (_: Exception) {
                             null
                         }
                     }
                     // Always reconcile remote deals (including empty list when last cloud deal is deleted)
-                    val merged = (remoteDeals + defaultPresets).distinctBy { it.id }
-                    _deals.value = merged.sortedByDescending { it.updatedAt }
+                    _deals.value = remoteDeals.distinctBy { it.id }.sortedByDescending { it.updatedAt }
                 }
             }
     }
@@ -184,7 +123,7 @@ class DealRepository(
 
     suspend fun resetForSignOut() {
         stopFirestoreSync()
-        _deals.value = defaultPresets
+        _deals.value = emptyList()
         _isSyncing.value = false
         try {
             firestore.terminate().await()

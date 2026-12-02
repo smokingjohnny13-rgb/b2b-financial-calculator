@@ -20,72 +20,48 @@ import kotlinx.coroutines.flow.asStateFlow
 class FinancingController(
     private val session: DealSessionState
 ) {
-    val principalAmount = MutableStateFlow("120000")
-    val downPayment = MutableStateFlow("15000")
-    val annualInterestRate = MutableStateFlow("6.5")
-    val tenureMonths = MutableStateFlow("24")
+    val principalAmount = MutableStateFlow("")
+    val downPayment = MutableStateFlow("")
+    val annualInterestRate = MutableStateFlow("")
+    val tenureMonths = MutableStateFlow("")
     val paymentFrequency = MutableStateFlow(PaymentFrequency.MONTHLY)
 
     val isGracePeriodEnabled = MutableStateFlow(false)
-    val graceTenureMonths = MutableStateFlow("6")
-    val graceInterestRate = MutableStateFlow("0.0")
-    val postGraceInterestRate = MutableStateFlow("12.0")
+    val graceTenureMonths = MutableStateFlow("")
+    val graceInterestRate = MutableStateFlow("")
+    val postGraceInterestRate = MutableStateFlow("")
     val customMonthlyPayment = MutableStateFlow("")
     val amortizationScheme = MutableStateFlow(AmortizationScheme.ANNUITY)
 
     private val _amortization = MutableStateFlow(
         AmortizationEngine.calculate(
-            principal = 120000.0,
-            annualInterestRatePct = 6.5,
-            tenureMonths = 24,
-            downPayment = 15000.0,
-            frequency = PaymentFrequency.MONTHLY,
-            hasGracePeriod = false,
-            graceTenureMonths = 6,
-            graceInterestRatePct = 0.0,
-            postGraceInterestRatePct = 12.0
+            principal = 0.0,
+            annualInterestRatePct = 0.0,
+            tenureMonths = 0,
+            downPayment = 0.0,
+            frequency = PaymentFrequency.MONTHLY
         )
     )
     val amortization: StateFlow<AmortizationSummary> = _amortization.asStateFlow()
 
-    val creditPrincipal = MutableStateFlow("100000")
-    val creditTenureMonths = MutableStateFlow("12")
+    val creditPrincipal = MutableStateFlow("")
+    val creditTenureMonths = MutableStateFlow("")
     val creditSelectedCurrencies = MutableStateFlow(listOf("USD", "EUR", "RUB", "CNY"))
     val creditHedgeEnabled = MutableStateFlow(true)
-    val creditHedgeCostPct = MutableStateFlow("2.5")
-    val creditExpectedFxShiftPct = MutableStateFlow("8.0")
-    val creditCurrencyRates = MutableStateFlow(
-        mapOf(
-            "USD" to 7.5,
-            "EUR" to 5.5,
-            "RUB" to 18.5,
-            "CNY" to 4.2,
-            "BYN" to 11.5,
-            "KZT" to 14.5,
-            "AED" to 6.0,
-            "TRY" to 42.0
-        )
-    )
-    val creditAllocations = MutableStateFlow(
-        mapOf(
-            "USD" to 25.0,
-            "EUR" to 25.0,
-            "RUB" to 25.0,
-            "CNY" to 25.0
-        )
-    )
+    val creditHedgeCostPct = MutableStateFlow("")
+    val creditExpectedFxShiftPct = MutableStateFlow("")
+    val creditCurrencyRates = MutableStateFlow<Map<String, Double>>(emptyMap())
+    val creditAllocations = MutableStateFlow<Map<String, Double>>(emptyMap())
 
     private val _multiCreditResult = MutableStateFlow(
         MultiCurrencyCreditEngine.calculate(
-            dealAmount = 100000.0,
-            baseCurrencyCode = "USD",
-            tenureMonths = 12,
-            legsInput = listOf(
-                CurrencyCreditLegInput("USD", 7.5, 25.0, 2.5, 8.0, true),
-                CurrencyCreditLegInput("EUR", 5.5, 25.0, 2.5, 8.0, true),
-                CurrencyCreditLegInput("RUB", 18.5, 25.0, 2.5, 8.0, true),
-                CurrencyCreditLegInput("CNY", 4.2, 25.0, 2.5, 8.0, true)
-            )
+            dealAmount = 0.0,
+            baseCurrencyCode = session.activeCurrency.value.code,
+            tenureMonths = 0,
+            legsInput = listOf("USD", "EUR", "RUB", "CNY").map {
+                CurrencyCreditLegInput(it, 0.0, 25.0, 0.0, 0.0, true)
+            },
+            rates = session.currencyRates.value
         )
     )
     val multiCreditResult: StateFlow<MultiCurrencyCreditResult> = _multiCreditResult.asStateFlow()
@@ -94,7 +70,7 @@ class FinancingController(
         val p = principalAmount.value.toCleanDouble() ?: 0.0
         val down = downPayment.value.toCleanDouble() ?: 0.0
         val r = annualInterestRate.value.toCleanDouble() ?: 0.0
-        val tenure = tenureMonths.value.toCleanInt() ?: 12
+        val tenure = tenureMonths.value.toCleanInt() ?: 0
         val hasGrace = isGracePeriodEnabled.value
         val graceTenure = graceTenureMonths.value.toCleanInt() ?: 0
         val graceRate = graceInterestRate.value.toCleanDouble() ?: 0.0
@@ -196,16 +172,16 @@ class FinancingController(
     }
 
     fun updateMultiCreditCalculations() {
-        val amt = creditPrincipal.value.toCleanDouble() ?: 100000.0
-        val tenure = creditTenureMonths.value.toCleanInt() ?: 12
-        val hedgeRate = creditHedgeCostPct.value.toCleanDouble() ?: 2.5
-        val fxShift = creditExpectedFxShiftPct.value.toCleanDouble() ?: 8.0
+        val amt = creditPrincipal.value.toCleanDouble() ?: 0.0
+        val tenure = creditTenureMonths.value.toCleanInt() ?: 0
+        val hedgeRate = creditHedgeCostPct.value.toCleanDouble() ?: 0.0
+        val fxShift = creditExpectedFxShiftPct.value.toCleanDouble() ?: 0.0
         val isHedged = creditHedgeEnabled.value
         val currs = creditSelectedCurrencies.value
 
         val legs = currs.map { c ->
-            val rate = creditCurrencyRates.value[c] ?: MultiCurrencyCreditEngine.getDefaultRate(c)
-            val alloc = creditAllocations.value[c] ?: (100.0 / currs.size)
+            val rate = creditCurrencyRates.value[c] ?: 0.0
+            val alloc = creditAllocations.value[c] ?: (if (currs.isNotEmpty()) 100.0 / currs.size else 0.0)
             CurrencyCreditLegInput(
                 currencyCode = c,
                 annualRatePct = rate,

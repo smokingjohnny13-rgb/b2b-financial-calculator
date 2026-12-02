@@ -200,6 +200,9 @@ fun DealApprovalScoringCard(
             letterSpacing = 1.sp
         )
 
+        val isAwaitingInput = scoringResult.sellingPrice <= 0.0 || scoringResult.volumeUnits <= 0
+        val neutralAccent = MaterialTheme.colorScheme.onSurfaceVariant
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -210,7 +213,7 @@ fun DealApprovalScoringCard(
                 primaryValue = "$sym ${"%.2f".format(scoringResult.netNetPrice)}",
                 subtitle = "${tr("Gross", "Базовая")}: $sym ${"%.2f".format(scoringResult.sellingPrice)}",
                 icon = Icons.Default.Payments,
-                accentColor = ElectricCyan,
+                accentColor = if (isAwaitingInput) neutralAccent else ElectricCyan,
                 modifier = Modifier.weight(1f)
             )
 
@@ -220,7 +223,7 @@ fun DealApprovalScoringCard(
                 primaryValue = "${"%.1f".format(scoringResult.netNetMarginPct)}%",
                 subtitle = "${tr("Gross", "Гросс")}: ${"%.1f".format(scoringResult.grossMarginPct)}% (-${"%.1f".format(scoringResult.marginErosionPts)} п.п.)",
                 icon = Icons.Default.Percent,
-                accentColor = if (scoringResult.netNetMarginPct >= 20.0) EmeraldPrimary else GoldAccent,
+                accentColor = if (isAwaitingInput) neutralAccent else if (scoringResult.netNetMarginPct >= 20.0) EmeraldPrimary else GoldAccent,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -235,17 +238,17 @@ fun DealApprovalScoringCard(
                 primaryValue = "-$sym ${"%.2f".format(scoringResult.costOfDeferralAmount)}",
                 subtitle = "${scoringResult.paymentTermsDays} ${tr("days", "дн.")} (${"%.1f".format(scoringResult.costOfDeferralPct)}%)",
                 icon = Icons.AutoMirrored.Filled.TrendingDown,
-                accentColor = Color(0xFFF59E0B),
+                accentColor = if (isAwaitingInput) neutralAccent else Color(0xFFF59E0B),
                 modifier = Modifier.weight(1f)
             )
 
             // Pillar 4: Риск
             MetricBox(
                 title = tr("4. RISK SCORE", "4. ОЦЕНКА РИСКА"),
-                primaryValue = "${scoringResult.riskScore}/100",
+                primaryValue = if (isAwaitingInput) "—/100" else "${scoringResult.riskScore}/100",
                 subtitle = "$sym ${"%.2f".format(scoringResult.profitAfterCostOfCapital)} ${tr("net profit", "чистая приб.")}",
                 icon = Icons.Default.Shield,
-                accentColor = Color(scoringResult.scoringLevel.colorHex),
+                accentColor = if (isAwaitingInput) neutralAccent else Color(scoringResult.scoringLevel.colorHex),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -389,6 +392,18 @@ fun DealApprovalScoringCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                FinancialInputField(
+                    value = viewModel.dealApprovalLogisticsCost.collectAsState().value,
+                    onValueChange = {
+                        viewModel.dealApprovalLogisticsCost.value = it
+                        viewModel.recalculateDealScoring()
+                    },
+                    label = tr("Unit Logistics Cost", "Логистика / доставка за ед."),
+                    prefix = sym,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "input_deal_logistics"
+                )
             }
         }
 
@@ -592,11 +607,16 @@ private fun DealTrafficLightBanner(
     onToggleDetails: () -> Unit,
     showDetails: Boolean
 ) {
-    val activeColor = Color(scoring.scoringLevel.colorHex)
+    val isAwaitingInput = scoring.sellingPrice <= 0.0 || scoring.volumeUnits <= 0
+    val activeColor = if (isAwaitingInput) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        Color(scoring.scoringLevel.colorHex)
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = activeColor.copy(alpha = 0.12f)),
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, activeColor.copy(alpha = 0.5f)),
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, activeColor.copy(alpha = if (isAwaitingInput) 0.25f else 0.5f)),
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -615,25 +635,29 @@ private fun DealTrafficLightBanner(
                     // Traffic Light visually showing 3 dots with active glowing
                     TrafficLightBulb(
                         color = Color(0xFF10B981),
-                        isActive = scoring.scoringLevel == DealScoringLevel.PROFITABLE,
+                        isActive = !isAwaitingInput && scoring.scoringLevel == DealScoringLevel.PROFITABLE,
                         label = "🟢"
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     TrafficLightBulb(
                         color = Color(0xFFF59E0B),
-                        isActive = scoring.scoringLevel == DealScoringLevel.BORDERLINE,
+                        isActive = !isAwaitingInput && scoring.scoringLevel == DealScoringLevel.BORDERLINE,
                         label = "🟡"
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     TrafficLightBulb(
                         color = Color(0xFFEF4444),
-                        isActive = scoring.scoringLevel == DealScoringLevel.MARGIN_DESTROYER,
+                        isActive = !isAwaitingInput && scoring.scoringLevel == DealScoringLevel.MARGIN_DESTROYER,
                         label = "🔴"
                     )
 
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = tr(scoring.scoringLevel.titleEn, scoring.scoringLevel.titleRu),
+                        text = if (isAwaitingInput) {
+                            tr("AWAITING DATA", "ОЖИДАНИЕ ДАННЫХ")
+                        } else {
+                            tr(scoring.scoringLevel.titleEn, scoring.scoringLevel.titleRu)
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Black,
                         color = activeColor,
@@ -649,7 +673,7 @@ private fun DealTrafficLightBanner(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = "${tr("Score", "Балл")}: ${scoring.riskScore}",
+                        text = if (isAwaitingInput) "${tr("Score", "Балл")}: —" else "${tr("Score", "Балл")}: ${scoring.riskScore}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = activeColor,

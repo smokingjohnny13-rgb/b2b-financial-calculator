@@ -91,7 +91,7 @@ class BigDealViewModel(
     val pricing = PricingMarginController(session)
     val workingCapital = WorkingCapitalController(
         session = session,
-        dealDiscountPctProvider = { kamVault.dealApprovalDiscountPct.value.toCleanDouble() ?: 5.0 }
+        dealDiscountPctProvider = { kamVault.dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0 }
     )
     val kamVault: KamAndVaultController = KamAndVaultController(
         scope = viewModelScope,
@@ -100,7 +100,7 @@ class BigDealViewModel(
         clientRepository = clientRepository,
         fxStressProvider = { workingCapital.fxStressResult.value },
         cashGapProvider = { workingCapital.cashGapResult.value },
-        hurdleRateProvider = { workingCapital.hurdleCorporateRate.value.toCleanDouble() ?: 20.0 }
+        hurdleRateProvider = { workingCapital.hurdleCorporateRate.value.toCleanDouble() ?: 0.0 }
     )
     val aiExport = AiAndExportDelegate(
         scope = viewModelScope,
@@ -124,6 +124,7 @@ class BigDealViewModel(
     val isDarkTheme: MutableStateFlow<Boolean> get() = session.isDarkTheme
     val isPrivacyModeEnabled: MutableStateFlow<Boolean> get() = session.isPrivacyModeEnabled
     val selectedTabIndex: MutableStateFlow<Int> get() = session.selectedTabIndex
+    val vaultSubTabIndex: MutableStateFlow<Int> get() = session.vaultSubTabIndex
     val isRememberDraftEnabled: MutableStateFlow<Boolean> get() = session.isRememberDraftEnabled
     val activeCurrency: MutableStateFlow<CurrencyRate> get() = session.activeCurrency
     val customCurrencies: MutableStateFlow<List<CurrencyRate>> get() = session.customCurrencies
@@ -312,6 +313,7 @@ class BigDealViewModel(
     val dealApprovalVolumeUnits get() = kamVault.dealApprovalVolumeUnits
     val dealApprovalDiscountPct get() = kamVault.dealApprovalDiscountPct
     val dealApprovalBonusPct get() = kamVault.dealApprovalBonusPct
+    val dealApprovalLogisticsCost get() = kamVault.dealApprovalLogisticsCost
     val dealApprovalPaymentDays get() = kamVault.dealApprovalPaymentDays
     val dealApprovalFinancingRate get() = kamVault.dealApprovalFinancingRate
     val dealApprovalStatus get() = kamVault.dealApprovalStatus
@@ -397,8 +399,8 @@ class BigDealViewModel(
             tradeOffDealAmount, tradeOffDiscountPct, tradeOffDeferralDays, tradeOffAnnualRate,
             basketItems, rebateActualVolume, rebateBaseMarginPct, selectedClientId,
             dealApprovalSellingPrice, dealApprovalCostPrice, dealApprovalVolumeUnits,
-            dealApprovalDiscountPct, dealApprovalBonusPct, dealApprovalPaymentDays,
-            dealApprovalFinancingRate, dealApprovalStatus
+            dealApprovalDiscountPct, dealApprovalBonusPct, dealApprovalLogisticsCost,
+            dealApprovalPaymentDays, dealApprovalFinancingRate, dealApprovalStatus
         ).map { it.drop(1) }.toTypedArray()
     )
 
@@ -414,6 +416,34 @@ class BigDealViewModel(
 
     fun selectTab(index: Int) {
         session.selectedTabIndex.value = index.coerceIn(0, 3)
+    }
+
+    fun selectVaultSubTab(index: Int) {
+        session.vaultSubTabIndex.value = index.coerceIn(0, 2)
+    }
+
+    fun navigateToDealScoring() {
+        session.vaultSubTabIndex.value = 0
+        selectTab(3)
+    }
+
+    fun updateBatchVolume(rawUnits: String) {
+        if (rawUnits.isBlank()) {
+            dealApprovalVolumeUnits.value = ""
+            recalculateDealScoring()
+            updateKamCorridor()
+            return
+        }
+        val vol = rawUnits.toCleanInt()?.coerceAtLeast(0) ?: return
+        dealApprovalVolumeUnits.value = vol.toString()
+        recalculateDealScoring()
+        updateKamCorridor()
+        if (vol > 0) {
+            session.emitLocalized(
+                "Batch volume updated: $vol pcs",
+                "Объем партии обновлен: $vol шт"
+            )
+        }
     }
 
     fun setRememberDraftEnabled(enabled: Boolean) {
@@ -590,12 +620,17 @@ class BigDealViewModel(
     fun updateMultiCreditCalculations() = financing.updateMultiCreditCalculations()
 
     fun importDealToMultiCredit() {
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0
-        val p = if (sp > 0 && vol > 0) sp * vol else (principalAmount.value.toCleanDouble() ?: 120000.0)
-        val t = tenureMonths.value.toCleanInt() ?: 12
-        creditPrincipal.value = session.formatCleanNum(p)
-        creditTenureMonths.value = t.toString()
+        val scoring = dealScoringResult.value
+        val p = if (scoring.totalRevenue > 0.0) {
+            scoring.totalRevenue
+        } else {
+            val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+            val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
+            if (sp > 0.0 && vol > 0) sp * vol else (principalAmount.value.toCleanDouble() ?: 0.0)
+        }
+        val t = tenureMonths.value.toCleanInt() ?: 0
+        creditPrincipal.value = if (p > 0.0) session.formatCleanNum(p) else ""
+        creditTenureMonths.value = if (t > 0) t.toString() else ""
         updateMultiCreditCalculations()
         session.emitLocalized(
             "Deal data imported to multi-currency credit calculator: ${formatCurrency(p)}",
@@ -628,26 +663,28 @@ class BigDealViewModel(
 
     fun transferLandedCostToDeal() {
         val landed = landedCostResult.value.landedCost
-        val costStr = session.formatCleanNum(landed)
+        val costStr = if (landed > 0.0) session.formatCleanNum(landed) else ""
         dealApprovalCostPrice.value = costStr
 
-        val currentPrice = dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0
-        if (currentPrice <= landed) {
+        val currentPrice = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
+        if (landed > 0.0 && currentPrice <= landed) {
             val suggestedPrice = landed / (1.0 - 0.35)
             dealApprovalSellingPrice.value = session.formatCleanNum(suggestedPrice)
         }
+        clearNominalNpvTracking()
         recalculateDealScoring()
 
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: (landed * 1.54)
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
         val totalDealValue = sp * vol
-        principalAmount.value = session.formatCleanNum(totalDealValue)
-        updateFinancing()
-
+        if (totalDealValue > 0.0) {
+            principalAmount.value = session.formatCleanNum(totalDealValue)
+            updateFinancing()
+            pnlCogs.value = session.formatCleanNum(landed * vol)
+            pnlRevenue.value = session.formatCleanNum(totalDealValue)
+        }
         unitCost.value = costStr
         unitPrice.value = dealApprovalSellingPrice.value
-        pnlCogs.value = session.formatCleanNum(landed * vol)
-        pnlRevenue.value = session.formatCleanNum(totalDealValue)
         updatePnlCalculations()
 
         marginCostInput.value = costStr
@@ -655,8 +692,8 @@ class BigDealViewModel(
         onMarginCostOrPriceChanged()
 
         session.emitLocalized(
-            "Deal COGS updated with Landed Cost: ${formatCurrency(landed)}",
-            "Себестоимость сделки (COGS) обновлена из Landed Cost: ${formatCurrency(landed)}"
+            "Deal COGS updated from Landed Cost (${formatCurrency(landed)} × $vol pcs)",
+            "Себестоимость сделки обновлена из FOB (${formatCurrency(landed)} × $vol шт)"
         )
     }
 
@@ -669,15 +706,26 @@ class BigDealViewModel(
     fun importCogsFromLandedCost() = pricing.importCogsFromLandedCost()
 
     fun applyWaterfallToMarginSolver() {
-        val net = waterfallResult.value.netNetPrice
-        val cogs = waterfallResult.value.supplierCogs
-        val costStr = session.formatCleanNum(cogs)
-        val netStr = session.formatCleanNum(net)
+        val wf = waterfallResult.value
+        val net = wf.netNetPrice
+        val cogs = wf.supplierCogs
+        val costStr = if (cogs > 0.0) session.formatCleanNum(cogs) else ""
+        val netStr = if (net > 0.0) session.formatCleanNum(net) else ""
         onMarginCostOrPriceChanged(newCost = costStr, newPrice = netStr)
         dealApprovalCostPrice.value = costStr
-        dealApprovalSellingPrice.value = if (waterfallRsp.value.isNotBlank()) waterfallRsp.value else netStr
+        dealApprovalSellingPrice.value = if (wf.retailerPurchasePrice > 0.0) {
+            session.formatCleanNum(wf.retailerPurchasePrice)
+        } else {
+            netStr
+        }
         dealApprovalDiscountPct.value = waterfallFrontDiscount.value
         dealApprovalBonusPct.value = waterfallBackBonus.value
+        dealApprovalLogisticsCost.value = if (wf.logisticsCostPerUnit > 0.0) {
+            session.formatCleanNum(wf.logisticsCostPerUnit)
+        } else {
+            waterfallLogistics.value
+        }
+        clearNominalNpvTracking()
         recalculateDealScoring()
         session.emitLocalized(
             "Net-Net price (${formatCurrency(net)}) transferred to margin solver and deal desk",
@@ -688,15 +736,17 @@ class BigDealViewModel(
     fun applyWaterfallToPnl() {
         val net = waterfallResult.value.netNetPrice
         val cogs = waterfallResult.value.supplierCogs
-        unitPrice.value = session.formatCleanNum(net)
-        unitCost.value = session.formatCleanNum(cogs)
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        pnlRevenue.value = session.formatCleanNum(net * vol)
-        pnlCogs.value = session.formatCleanNum(cogs * vol)
+        unitPrice.value = if (net > 0.0) session.formatCleanNum(net) else ""
+        unitCost.value = if (cogs > 0.0) session.formatCleanNum(cogs) else ""
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        if (vol > 0) {
+            pnlRevenue.value = session.formatCleanNum(net * vol)
+            pnlCogs.value = session.formatCleanNum(cogs * vol)
+        }
         updatePnlCalculations()
         session.emitLocalized(
-            "Net-Net price and cost transferred to P&L / Break-Even",
-            "Net-Net цена и себестоимость переданы в P&L / Точку безубыточности"
+            "Net-Net price and cost transferred to P&L (× $vol pcs)",
+            "Net-Net цена и себестоимость переданы в P&L (× $vol шт)"
         )
     }
 
@@ -713,28 +763,57 @@ class BigDealViewModel(
 
     fun updatePaymentTermsCalculations() = workingCapital.updatePaymentTermsCalculations()
 
+    private fun clearNominalNpvTracking() = session.clearNominalNpvTracking()
+
+    private fun resolveNominalSellingPriceBeforeNpv(): Double =
+        session.resolveNominalSellingPriceBeforeNpv(dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0)
+
     fun importTermsFromDeal() {
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0
-        val dealTotal = if (sp > 0 && vol > 0) sp * vol else (principalAmount.value.toCleanDouble() ?: 120000.0)
-        termsDealAmount.value = session.formatCleanNum(dealTotal)
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        val nominalSp = resolveNominalSellingPriceBeforeNpv()
+        val d = (dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
+        val b = (dealApprovalBonusPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
+        val logistics = (dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0).coerceAtLeast(0.0)
+        val nominalUnitNetNet = kotlin.math.max(0.0, nominalSp * (1.0 - d) * (1.0 - b) - logistics)
+        val dealTotal = if (nominalSp > 0.0 && vol > 0) {
+            nominalUnitNetNet * vol
+        } else {
+            principalAmount.value.toCleanDouble() ?: 0.0
+        }
+        termsDealAmount.value = if (dealTotal > 0.0) session.formatCleanNum(dealTotal) else ""
         termsDays.value = dealApprovalPaymentDays.value
         termsAnnualRate.value = dealApprovalFinancingRate.value
         updatePaymentTermsCalculations()
         session.emitLocalized(
-            "Deal terms imported (Amount: ${formatCurrency(dealTotal)}, Days: ${termsDays.value}, Rate: ${termsAnnualRate.value}%)",
-            "Условия сделки импортированы (Сумма: ${formatCurrency(dealTotal)}, Отсрочка: ${termsDays.value} дн., Ставка: ${termsAnnualRate.value}%)"
+            "Deal terms imported (Nominal: ${formatCurrency(dealTotal)} × $vol pcs, Days: ${termsDays.value})",
+            "Условия сделки импортированы (База: ${formatCurrency(dealTotal)} × $vol шт, Отсрочка: ${termsDays.value} дн.)"
         )
     }
 
     fun applyEffectiveNetToDeal() {
+        val nominalSp = resolveNominalSellingPriceBeforeNpv()
         val npv = paymentTermsResult.value.netPresentValue
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        if (vol > 0) {
-            dealApprovalSellingPrice.value = session.formatCleanNum(npv / vol)
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        if (vol > 0 && npv > 0.0) {
+            val effectiveUnitNetNet = npv / vol
+            val d = (dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
+            val b = (dealApprovalBonusPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
+            val logistics = (dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0).coerceAtLeast(0.0)
+            val effFactor = (1.0 - d) * (1.0 - b)
+            val adjustedListPrice = if (effFactor > 0.0) {
+                (effectiveUnitNetNet + logistics) / effFactor
+            } else {
+                effectiveUnitNetNet
+            }
+            session.nominalBaseUnitPriceBeforeNpv = nominalSp
+            val formattedEffectiveSp = session.formatCleanNum(adjustedListPrice)
+            dealApprovalSellingPrice.value = formattedEffectiveSp
+            session.lastAppliedNpvUnitPrice = formattedEffectiveSp.toCleanDouble()
+            session.lastNpvVolumeUnits = vol
+            session.isDealPriceNpvAdjusted = true
             recalculateDealScoring()
         }
-        val npvStr = session.formatCleanNum(npv)
+        val npvStr = if (npv > 0.0) session.formatCleanNum(npv) else ""
         principalAmount.value = npvStr
         updateFinancing()
         pnlRevenue.value = npvStr
@@ -748,14 +827,22 @@ class BigDealViewModel(
     fun updateCashGapCalculations() = workingCapital.updateCashGapCalculations()
 
     fun importDealToCashGap() {
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0
-        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 55.0
-        val rev = if (sp > 0 && vol > 0) sp * vol else (principalAmount.value.toCleanDouble() ?: 100000.0)
-        val realCogs = if (cp > 0 && vol > 0) cp * vol else (rev * (1.0 - (marginState.value.marginPct / 100.0)))
+        val scoring = dealScoringResult.value
+        val rev = if (scoring.totalRevenue > 0.0) {
+            scoring.totalRevenue
+        } else {
+            principalAmount.value.toCleanDouble() ?: 0.0
+        }
+        val realCogs = if (scoring.costPrice > 0.0 && scoring.volumeUnits > 0) {
+            scoring.costPrice * scoring.volumeUnits
+        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
+            rev * (1.0 - (marginState.value.marginPct / 100.0))
+        } else {
+            0.0
+        }
 
-        cashGapRevenue.value = session.formatCleanNum(rev)
-        cashGapCogs.value = session.formatCleanNum(realCogs)
+        cashGapRevenue.value = if (rev > 0.0) session.formatCleanNum(rev) else ""
+        cashGapCogs.value = if (realCogs > 0.0) session.formatCleanNum(realCogs) else ""
         cashGapCustomerDays.value = dealApprovalPaymentDays.value
         cashGapOverdraftRate.value = dealApprovalFinancingRate.value
         updateCashGapCalculations()
@@ -770,17 +857,30 @@ class BigDealViewModel(
     fun updateHurdleRoicCalculations() = workingCapital.updateHurdleRoicCalculations()
 
     fun importDealToHurdleRoic() {
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0
-        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 55.0
-        val rev = if (sp > 0 && vol > 0) sp * vol else (principalAmount.value.toCleanDouble() ?: 100000.0)
-        val tiedUp = if (cp > 0 && vol > 0) cp * vol else (rev * 0.65)
-        val scoringProfit = dealScoringResult.value.totalNetNetProfit
-        val netProfit = if (scoringProfit > 0.0) scoringProfit else (rev * (marginState.value.marginPct / 100.0))
+        val scoring = dealScoringResult.value
+        val rev = if (scoring.totalRevenue > 0.0) {
+            scoring.totalRevenue
+        } else {
+            principalAmount.value.toCleanDouble() ?: 0.0
+        }
+        val tiedUp = if (scoring.costPrice > 0.0 && scoring.volumeUnits > 0) {
+            scoring.costPrice * scoring.volumeUnits
+        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
+            rev * (1.0 - (marginState.value.marginPct / 100.0))
+        } else {
+            0.0
+        }
+        val netProfit = if (scoring.totalRevenue > 0.0) {
+            scoring.profitAfterCostOfCapital
+        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
+            rev * (marginState.value.marginPct / 100.0)
+        } else {
+            0.0
+        }
 
-        hurdleDealRevenue.value = session.formatCleanNum(rev)
-        hurdleNetProfit.value = session.formatCleanNum(netProfit)
-        hurdleTiedUpCapital.value = session.formatCleanNum(tiedUp)
+        hurdleDealRevenue.value = if (rev > 0.0) session.formatCleanNum(rev) else ""
+        hurdleNetProfit.value = if (netProfit != 0.0) session.formatCleanNum(netProfit) else ""
+        hurdleTiedUpCapital.value = if (tiedUp > 0.0) session.formatCleanNum(tiedUp) else ""
         hurdleCycleDays.value = dealApprovalPaymentDays.value
         updateHurdleRoicCalculations()
         session.emitLocalized(
@@ -793,19 +893,20 @@ class BigDealViewModel(
     fun updatePlanFactCalculations() = kamVault.updatePlanFactCalculations()
 
     fun importPlanFromCurrentDeal() {
-        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 60.0
-        val days = dealApprovalPaymentDays.value.toCleanInt() ?: 30
-        val rate = dealApprovalFinancingRate.value.toCleanDouble() ?: 18.0
+        val scoring = dealScoringResult.value
+        val sp = if (scoring.netNetPrice > 0.0) scoring.netNetPrice else (dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0)
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 0.0
+        val days = dealApprovalPaymentDays.value.toCleanInt() ?: 0
+        val rate = dealApprovalFinancingRate.value.toCleanDouble() ?: 0.0
 
-        planFactPlanPrice.value = session.formatCleanNum(sp)
-        planFactPlanVolume.value = vol.toString()
-        planFactPlanCost.value = session.formatCleanNum(cp)
-        planFactPlanDays.value = days.toString()
-        planFactCapitalRate.value = rate.toString()
+        planFactPlanPrice.value = if (sp > 0.0) session.formatCleanNum(sp) else ""
+        planFactPlanVolume.value = if (vol > 0) vol.toString() else ""
+        planFactPlanCost.value = if (cp > 0.0) session.formatCleanNum(cp) else ""
+        planFactPlanDays.value = if (days > 0) days.toString() else ""
+        planFactCapitalRate.value = if (rate > 0.0) session.formatCleanNum(rate) else ""
 
-        if ((planFactActualPrice.value.toCleanDouble() ?: 0.0) <= 0.0) {
+        if ((planFactActualPrice.value.toCleanDouble() ?: 0.0) <= 0.0 && sp > 0.0) {
             planFactActualPrice.value = planFactPlanPrice.value
             planFactActualVolume.value = planFactPlanVolume.value
             planFactActualCost.value = planFactPlanCost.value
@@ -820,16 +921,16 @@ class BigDealViewModel(
     }
 
     fun applyFactToPnl() {
-        val ap = planFactActualPrice.value.toCleanDouble() ?: 100.0
-        val av = planFactActualVolume.value.toCleanInt() ?: 1000
-        val ac = planFactActualCost.value.toCleanDouble() ?: 60.0
+        val ap = planFactActualPrice.value.toCleanDouble() ?: 0.0
+        val av = planFactActualVolume.value.toCleanInt() ?: 0
+        val ac = planFactActualCost.value.toCleanDouble() ?: 0.0
         val totalRev = ap * av
         val totalCogs = ac * av
 
-        pnlRevenue.value = session.formatCleanNum(totalRev)
-        pnlCogs.value = session.formatCleanNum(totalCogs)
-        unitPrice.value = session.formatCleanNum(ap)
-        unitCost.value = session.formatCleanNum(ac)
+        pnlRevenue.value = if (totalRev > 0.0) session.formatCleanNum(totalRev) else ""
+        pnlCogs.value = if (totalCogs > 0.0) session.formatCleanNum(totalCogs) else ""
+        unitPrice.value = if (ap > 0.0) session.formatCleanNum(ap) else ""
+        unitCost.value = if (ac > 0.0) session.formatCleanNum(ac) else ""
         updatePnlCalculations()
         session.emitLocalized(
             "Actual performance (${formatCurrency(totalRev)}) transferred to main P&L model",
@@ -845,21 +946,25 @@ class BigDealViewModel(
 
     fun applyKamScenarioToDeal() {
         val scenario = kamCorridorResult.value.activeScenario
-        val costStr = session.formatCleanNum(scenario.cogs)
-        val netStr = session.formatCleanNum(scenario.netNetPrice)
-        val shelfStr = session.formatCleanNum(scenario.shelfPrice)
+        val costStr = if (scenario.cogs > 0.0) session.formatCleanNum(scenario.cogs) else ""
+        val netStr = if (scenario.netNetPrice > 0.0) session.formatCleanNum(scenario.netNetPrice) else ""
+        val shelfStr = if (scenario.shelfPrice > 0.0) session.formatCleanNum(scenario.shelfPrice) else ""
         onMarginCostOrPriceChanged(newCost = costStr, newPrice = netStr)
 
         dealApprovalCostPrice.value = costStr
         dealApprovalSellingPrice.value = shelfStr
-        dealApprovalDiscountPct.value = scenario.frontDiscountPct.toString()
-        dealApprovalBonusPct.value = scenario.backBonusPct.toString()
+        dealApprovalDiscountPct.value = session.formatCleanNum(scenario.frontDiscountPct)
+        dealApprovalBonusPct.value = session.formatCleanNum(scenario.backBonusPct)
+        dealApprovalLogisticsCost.value = session.formatCleanNum(scenario.logisticsCost)
         dealApprovalPaymentDays.value = scenario.paymentDays.toString()
+        clearNominalNpvTracking()
         recalculateDealScoring()
 
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        principalAmount.value = session.formatCleanNum(scenario.netNetPrice * vol)
-        updateFinancing()
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        if (vol > 0 && scenario.netNetPrice > 0.0) {
+            principalAmount.value = session.formatCleanNum(scenario.netNetPrice * vol)
+            updateFinancing()
+        }
 
         session.emitLocalized(
             "Applied '${scenario.nameEn}' scenario to deal pricing & desk",
@@ -874,20 +979,23 @@ class BigDealViewModel(
     fun updateTradeOff() = kamVault.updateTradeOff()
     fun updateBasketItem(id: String, newVolume: Double, newPrice: Double, newCogs: Double) =
         kamVault.updateBasketItem(id, newVolume, newPrice, newCogs)
+    fun addBasketItem(name: String, volume: Double, unitPrice: Double, unitCogs: Double, isKvi: Boolean) =
+        kamVault.addBasketItem(name, volume, unitPrice, unitCogs, isKvi)
+    fun removeBasketItem(id: String) = kamVault.removeBasketItem(id)
     fun resetBasketToDefaults() = kamVault.resetBasketToDefaults()
     fun updateRebateSimulation() = kamVault.updateRebateSimulation()
 
     fun applyTradeOffToTerms() {
-        val days = tradeOffDeferralDays.value.toCleanInt() ?: 30
-        val deal = tradeOffDealAmount.value.toCleanDouble() ?: 100000.0
-        val rate = tradeOffAnnualRate.value.toCleanDouble() ?: 20.0
-        termsDays.value = days.toString()
-        termsDealAmount.value = session.formatCleanNum(deal)
-        termsAnnualRate.value = rate.toString()
+        val days = tradeOffDeferralDays.value.toCleanInt() ?: 0
+        val deal = tradeOffDealAmount.value.toCleanDouble() ?: 0.0
+        val rate = tradeOffAnnualRate.value.toCleanDouble() ?: 0.0
+        termsDays.value = if (days > 0) days.toString() else ""
+        termsDealAmount.value = if (deal > 0.0) session.formatCleanNum(deal) else ""
+        termsAnnualRate.value = if (rate > 0.0) session.formatCleanNum(rate) else ""
         updatePaymentTermsCalculations()
 
-        dealApprovalPaymentDays.value = days.toString()
-        dealApprovalFinancingRate.value = rate.toString()
+        dealApprovalPaymentDays.value = termsDays.value
+        dealApprovalFinancingRate.value = termsAnnualRate.value
         recalculateDealScoring()
         session.emitLocalized(
             "Trade-off terms transferred to Payment Terms and Deal (Days: $days, Rate: $rate%)",
@@ -899,10 +1007,20 @@ class BigDealViewModel(
         val blendedMargin = blendedBasketResult.value.blendedMarginPct
         applyMarginPercentPreset(blendedMargin)
 
-        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 55.0
-        if (blendedMargin in 0.01..99.99) {
-            val newPrice = cp / (1.0 - blendedMargin / 100.0)
+        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 0.0
+        if (cp > 0.0 && blendedMargin in 0.01..99.99) {
+            val targetNetNet = cp / (1.0 - blendedMargin / 100.0)
+            val d = (dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
+            val b = (dealApprovalBonusPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
+            val logistics = (dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0).coerceAtLeast(0.0)
+            val effFactor = (1.0 - d) * (1.0 - b)
+            val newPrice = if (effFactor > 0.0) {
+                (targetNetNet + logistics) / effFactor
+            } else {
+                targetNetNet
+            }
             dealApprovalSellingPrice.value = session.formatCleanNum(newPrice)
+            clearNominalNpvTracking()
             recalculateDealScoring()
         }
         val pctLabel = String.format(Locale.US, "%.1f", blendedMargin)
@@ -932,9 +1050,9 @@ class BigDealViewModel(
 
     fun saveCurrentDeal() {
         kamVault.saveDealScenario(
-            principal = principalAmount.value.toCleanDouble() ?: 120000.0,
-            interestRatePct = annualInterestRate.value.toCleanDouble() ?: 6.5,
-            tenureMonths = tenureMonths.value.toCleanInt() ?: 24,
+            principal = principalAmount.value.toCleanDouble() ?: 0.0,
+            interestRatePct = annualInterestRate.value.toCleanDouble() ?: 0.0,
+            tenureMonths = tenureMonths.value.toCleanInt() ?: 0,
             frequency = paymentFrequency.value,
             periodicPayment = amortization.value.periodicPayment,
             ltv = ltvMetrics.value.ltv,
@@ -951,46 +1069,48 @@ class BigDealViewModel(
         clientName.value = deal.clientName
         selectedCurrency.value = deal.currencyCode
         activeCurrency.value = CurrencyEngine.findByCode(deal.currencyCode, customCurrencies.value)
-        principalAmount.value = session.formatCleanNum(deal.dealValue)
-        annualInterestRate.value = deal.interestRatePct.toString()
-        tenureMonths.value = deal.tenureMonths.toString()
+        principalAmount.value = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
+        annualInterestRate.value = if (deal.interestRatePct > 0.0) session.formatCleanNum(deal.interestRatePct) else ""
+        tenureMonths.value = if (deal.tenureMonths > 0) deal.tenureMonths.toString() else ""
         paymentFrequency.value = deal.frequency
 
         updateFinancing()
         updateMultiCreditCalculations()
         onMarginCostOrPriceChanged(
-            newCost = session.formatCleanNum(deal.dealValue * (1.0 - deal.marginPct / 100.0)),
-            newPrice = session.formatCleanNum(deal.dealValue)
+            newCost = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue * (1.0 - deal.marginPct / 100.0)) else "",
+            newPrice = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
         )
-        pnlRevenue.value = session.formatCleanNum(deal.dealValue)
+        pnlRevenue.value = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
         updatePnlCalculations()
 
-        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000
-        val unitP = if (vol > 0 && deal.dealValue > 0) deal.dealValue / vol else deal.dealValue
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        val unitP = if (vol > 0 && deal.dealValue > 0.0) deal.dealValue / vol else deal.dealValue
         val unitC = unitP * (1.0 - deal.marginPct / 100.0)
-        dealApprovalSellingPrice.value = session.formatCleanNum(unitP)
-        dealApprovalCostPrice.value = session.formatCleanNum(unitC)
+        dealApprovalSellingPrice.value = if (unitP > 0.0) session.formatCleanNum(unitP) else ""
+        dealApprovalCostPrice.value = if (unitC > 0.0) session.formatCleanNum(unitC) else ""
+        dealApprovalLogisticsCost.value = ""
+        clearNominalNpvTracking()
         recalculateDealScoring()
 
         if (deal.hasPlanFactData) {
-            planFactPlanPrice.value = session.formatCleanNum(deal.planFactPlanPrice)
-            planFactPlanVolume.value = deal.planFactPlanVolume.toString()
-            planFactPlanCost.value = session.formatCleanNum(deal.planFactPlanCost)
-            planFactPlanDays.value = deal.planFactPlanDays.toString()
-            planFactActualPrice.value = session.formatCleanNum(deal.planFactActualPrice)
-            planFactActualVolume.value = deal.planFactActualVolume.toString()
-            planFactActualCost.value = session.formatCleanNum(deal.planFactActualCost)
-            planFactActualDays.value = deal.planFactActualDays.toString()
-            planFactActualPenalties.value = session.formatCleanNum(deal.planFactActualPenalties)
-            planFactCapitalRate.value = session.formatCleanNum(deal.planFactCapitalRate)
+            planFactPlanPrice.value = if (deal.planFactPlanPrice > 0.0) session.formatCleanNum(deal.planFactPlanPrice) else ""
+            planFactPlanVolume.value = if (deal.planFactPlanVolume > 0) deal.planFactPlanVolume.toString() else ""
+            planFactPlanCost.value = if (deal.planFactPlanCost > 0.0) session.formatCleanNum(deal.planFactPlanCost) else ""
+            planFactPlanDays.value = if (deal.planFactPlanDays > 0) deal.planFactPlanDays.toString() else ""
+            planFactActualPrice.value = if (deal.planFactActualPrice > 0.0) session.formatCleanNum(deal.planFactActualPrice) else ""
+            planFactActualVolume.value = if (deal.planFactActualVolume > 0) deal.planFactActualVolume.toString() else ""
+            planFactActualCost.value = if (deal.planFactActualCost > 0.0) session.formatCleanNum(deal.planFactActualCost) else ""
+            planFactActualDays.value = if (deal.planFactActualDays > 0) deal.planFactActualDays.toString() else ""
+            planFactActualPenalties.value = if (deal.planFactActualPenalties > 0.0) session.formatCleanNum(deal.planFactActualPenalties) else ""
+            planFactCapitalRate.value = if (deal.planFactCapitalRate > 0.0) session.formatCleanNum(deal.planFactCapitalRate) else ""
         } else {
-            val priceStr = session.formatCleanNum(unitP)
-            val costStr = session.formatCleanNum(unitC)
+            val priceStr = if (unitP > 0.0) session.formatCleanNum(unitP) else ""
+            val costStr = if (unitC > 0.0) session.formatCleanNum(unitC) else ""
             planFactPlanPrice.value = priceStr
-            planFactPlanVolume.value = vol.toString()
+            planFactPlanVolume.value = if (vol > 0) vol.toString() else ""
             planFactPlanCost.value = costStr
             planFactActualPrice.value = priceStr
-            planFactActualVolume.value = vol.toString()
+            planFactActualVolume.value = if (vol > 0) vol.toString() else ""
             planFactActualCost.value = costStr
             planFactActualPenalties.value = "0"
         }
@@ -1006,15 +1126,20 @@ class BigDealViewModel(
 
     // --- Export, Auth & AI / OCR ---
     private fun buildActiveSavedDeal(): SavedDeal {
-        val currentDealValue = (dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0) *
-            (dealApprovalVolumeUnits.value.toCleanInt() ?: 1000)
+        val scoringRevenue = dealScoringResult.value.totalRevenue
+        val currentDealValue = if (scoringRevenue > 0.0) {
+            scoringRevenue
+        } else {
+            (dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0) *
+                (dealApprovalVolumeUnits.value.toCleanInt() ?: 0)
+        }
         return SavedDeal(
             title = dealTitle.value,
             clientName = clientName.value,
             currencyCode = activeCurrency.value.code,
-            dealValue = if (currentDealValue > 0.0) currentDealValue else (principalAmount.value.toCleanDouble() ?: 120000.0),
-            interestRatePct = annualInterestRate.value.toCleanDouble() ?: 6.5,
-            tenureMonths = tenureMonths.value.toCleanInt() ?: 24,
+            dealValue = if (currentDealValue > 0.0) currentDealValue else (principalAmount.value.toCleanDouble() ?: 0.0),
+            interestRatePct = annualInterestRate.value.toCleanDouble() ?: 0.0,
+            tenureMonths = tenureMonths.value.toCleanInt() ?: 0,
             frequency = paymentFrequency.value,
             periodicPayment = amortization.value.periodicPayment,
             ltv = ltvMetrics.value.ltv,
@@ -1123,6 +1248,7 @@ class BigDealViewModel(
             val s = session.formatCleanNum(it)
             waterfallRsp.value = s
             dealApprovalSellingPrice.value = s
+            clearNominalNpvTracking()
         }
         data.vatRatePct?.let {
             waterfallVat.value = if (it % 1.0 == 0.0) it.toInt().toString() else String.format(Locale.US, "%.1f", it)
@@ -1141,7 +1267,9 @@ class BigDealViewModel(
             dealApprovalBonusPct.value = s
         }
         data.logisticsCostPerUnit?.let {
-            waterfallLogistics.value = session.formatCleanNum(it)
+            val s = session.formatCleanNum(it)
+            waterfallLogistics.value = s
+            dealApprovalLogisticsCost.value = s
         }
         data.supplierCogs?.let {
             val s = session.formatCleanNum(it)

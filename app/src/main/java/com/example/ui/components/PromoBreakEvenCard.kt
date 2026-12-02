@@ -141,7 +141,25 @@ fun PromoBreakEvenCard(
             }
 
             // Key Break-Even Metric Callout Banner
-            if (result.isFeasible) {
+            if (result.regularPrice <= 0.0 || result.baseVolume <= 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ExecutiveCard)
+                        .border(1.dp, ExecutiveBorder, RoundedCornerShape(12.dp))
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        text = tr(
+                            "Enter regular price, COGS, promo discount, and base volume (or import from Waterfall) to calculate break-even lift.",
+                            "Введите регулярную цену, себестоимость, промо-скидку и базовый объём (или импортируйте из Водопада) для расчёта."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else if (result.isFeasible) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -358,7 +376,7 @@ fun PromoBreakEvenCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${tr("Expected Lift", "Ожидаемый рост")}: +${simLiftInput}%",
+                            text = "${tr("Expected Lift", "Ожидаемый рост")}: +${simLiftInput.ifBlank { "0" }}%",
                             style = MaterialTheme.typography.bodySmall,
                             color = ElectricCyan,
                             fontWeight = FontWeight.Bold,
@@ -369,7 +387,7 @@ fun PromoBreakEvenCard(
                     }
 
                     Slider(
-                        value = (simLiftInput.toFloatOrNull() ?: 50f).coerceIn(0f, 250f),
+                        value = (simLiftInput.toFloatOrNull() ?: 0f).coerceIn(0f, 250f),
                         onValueChange = { newVal ->
                             viewModel.promoSimulatedLift.value = newVal.toInt().toString()
                             viewModel.updatePromoCalculations()

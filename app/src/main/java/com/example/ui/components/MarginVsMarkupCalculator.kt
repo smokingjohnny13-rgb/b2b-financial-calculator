@@ -79,8 +79,8 @@ data class PricingStrategyPreset(
 @Composable
 fun MarginVsMarkupCalculator(
     modifier: Modifier = Modifier,
-    initialMarginPct: Double = 35.0,
-    sampleBaseCost: Double = 1000.0,
+    initialMarginPct: Double = 0.0,
+    sampleBaseCost: Double = 0.0,
     currencySymbol: String = "$",
     onCostChanged: ((cost: Double) -> Unit)? = null,
     onStrategySelected: ((marginPct: Double, markupPct: Double, multiplier: Double) -> Unit)? = null,
@@ -90,28 +90,39 @@ fun MarginVsMarkupCalculator(
     // 1 = Input Markup -> Output Margin & Multiplier
     var activeInputMode by remember { mutableIntStateOf(0) }
 
-    var marginInput by remember { mutableStateOf(initialMarginPct.toString()) }
-    var markupInput by remember {
-        mutableStateOf(String.format(Locale.US, "%.1f", MarginMarkupSolver.marginToMarkup(initialMarginPct)))
+    val formatClean: (Double) -> String = { v ->
+        if (!v.isFinite() || v <= 0.0) ""
+        else if (v % 1.0 == 0.0) v.toLong().toString()
+        else String.format(Locale.US, "%.2f", v)
     }
-    var baseCostInput by remember { mutableStateOf(sampleBaseCost.toInt().toString()) }
+
+    var marginInput by remember { mutableStateOf(formatClean(initialMarginPct)) }
+    var markupInput by remember {
+        mutableStateOf(
+            if (initialMarginPct > 0.0) String.format(Locale.US, "%.1f", MarginMarkupSolver.marginToMarkup(initialMarginPct))
+            else ""
+        )
+    }
+    var baseCostInput by remember { mutableStateOf(formatClean(sampleBaseCost)) }
 
     var marginValue by remember { mutableDoubleStateOf(initialMarginPct) }
-    var markupValue by remember { mutableDoubleStateOf(MarginMarkupSolver.marginToMarkup(initialMarginPct)) }
+    var markupValue by remember {
+        mutableDoubleStateOf(if (initialMarginPct > 0.0) MarginMarkupSolver.marginToMarkup(initialMarginPct) else 0.0)
+    }
 
     LaunchedEffect(initialMarginPct) {
         if (Math.abs(marginValue - initialMarginPct) > 0.05) {
             marginValue = initialMarginPct
-            marginInput = if (initialMarginPct % 1.0 == 0.0) initialMarginPct.toInt().toString() else String.format(Locale.US, "%.1f", initialMarginPct)
-            markupValue = MarginMarkupSolver.marginToMarkup(initialMarginPct)
-            markupInput = String.format(Locale.US, "%.1f", markupValue)
+            marginInput = formatClean(initialMarginPct)
+            markupValue = if (initialMarginPct > 0.0) MarginMarkupSolver.marginToMarkup(initialMarginPct) else 0.0
+            markupInput = if (markupValue > 0.0) String.format(Locale.US, "%.1f", markupValue) else ""
         }
     }
 
     LaunchedEffect(sampleBaseCost) {
         val currentCost = baseCostInput.toDoubleOrNull() ?: 0.0
-        if (Math.abs(currentCost - sampleBaseCost) > 0.5) {
-            baseCostInput = if (sampleBaseCost % 1.0 == 0.0) sampleBaseCost.toInt().toString() else String.format(Locale.US, "%.2f", sampleBaseCost)
+        if (Math.abs(currentCost - sampleBaseCost) > 0.01) {
+            baseCostInput = formatClean(sampleBaseCost)
         }
     }
 
@@ -133,7 +144,7 @@ fun MarginVsMarkupCalculator(
     }
 
     val currentMultiplier = 1.0 + (markupValue / 100.0)
-    val baseCost = baseCostInput.toDoubleOrNull() ?: sampleBaseCost
+    val baseCost = baseCostInput.replace(',', '.').toDoubleOrNull() ?: 0.0
     val calculatedPrice = baseCost * currentMultiplier
     val calculatedProfit = calculatedPrice - baseCost
 

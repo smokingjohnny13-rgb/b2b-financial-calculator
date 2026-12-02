@@ -77,22 +77,23 @@ import java.util.Locale
 @Composable
 fun RoiPnlModeler(
     modifier: Modifier = Modifier,
-    initialCac: Double = 4000.0,
-    initialLtv: Double = 25000.0,
-    initialChurnRatePct: Double = 2.5,
-    initialCohortSize: Int = 25,
-    initialGrossMarginPct: Double = 75.0,
-    initialMonthlyOpex: Double = 2500.0,
+    initialCac: Double = 0.0,
+    initialLtv: Double = 0.0,
+    initialChurnRatePct: Double = 0.0,
+    initialCohortSize: Int = 0,
+    initialGrossMarginPct: Double = 0.0,
+    initialMonthlyOpex: Double = 0.0,
     currencySymbol: String = "$",
     onApplyForecastToPnl: ((RoiPnlForecast) -> Unit)? = null,
     testTag: String = "roi_pnl_modeler"
 ) {
-    var cacInput by remember { mutableStateOf(initialCac.toInt().toString()) }
-    var ltvInput by remember { mutableStateOf(initialLtv.toInt().toString()) }
-    var churnInput by remember { mutableStateOf(initialChurnRatePct.toString()) }
-    var cohortInput by remember { mutableStateOf(initialCohortSize.toString()) }
-    var grossMarginInput by remember { mutableStateOf(initialGrossMarginPct.toString()) }
-    var opexInput by remember { mutableStateOf(initialMonthlyOpex.toInt().toString()) }
+    fun fmtClean(v: Double): String = if (v <= 0.0) "" else if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+    var cacInput by remember { mutableStateOf(fmtClean(initialCac)) }
+    var ltvInput by remember { mutableStateOf(fmtClean(initialLtv)) }
+    var churnInput by remember { mutableStateOf(fmtClean(initialChurnRatePct)) }
+    var cohortInput by remember { mutableStateOf(if (initialCohortSize > 0) initialCohortSize.toString() else "") }
+    var grossMarginInput by remember { mutableStateOf(fmtClean(initialGrossMarginPct)) }
+    var opexInput by remember { mutableStateOf(fmtClean(initialMonthlyOpex)) }
 
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 1 } }
     val moneyFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 0 } }
@@ -105,12 +106,12 @@ fun RoiPnlModeler(
         else "$sign$currencySymbol $formattedNum"
     }
 
-    val currentCac = cacInput.replace(',', '.').toDoubleOrNull() ?: initialCac
-    val currentLtv = ltvInput.replace(',', '.').toDoubleOrNull() ?: initialLtv
-    val currentChurn = churnInput.replace(',', '.').toDoubleOrNull() ?: initialChurnRatePct
-    val currentCohort = cohortInput.replace(',', '.').toIntOrNull() ?: initialCohortSize
-    val currentMargin = grossMarginInput.replace(',', '.').toDoubleOrNull() ?: initialGrossMarginPct
-    val currentOpex = opexInput.replace(',', '.').toDoubleOrNull() ?: initialMonthlyOpex
+    val currentCac = cacInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentLtv = ltvInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentChurn = churnInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentCohort = cohortInput.replace(',', '.').toIntOrNull() ?: 0
+    val currentMargin = grossMarginInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentOpex = opexInput.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     val forecast = remember(currentCac, currentLtv, currentChurn, currentCohort, currentMargin, currentOpex) {
         RoiForecastEngine.calculate12MonthForecast(
@@ -200,6 +201,7 @@ fun RoiPnlModeler(
                 }
             }
 
+            val hasInputs = currentCac > 0.0 || currentLtv > 0.0 || currentCohort > 0
             // 1. Hero 4-Grid Outcome Cards
             Row(
                 modifier = Modifier
@@ -211,8 +213,16 @@ fun RoiPnlModeler(
                     title = tr("12-Mo Net Profit", "Чистая прибыль 12м"),
                     value = formatMoney(forecast.total12MonthNetProfit),
                     subtitle = tr("After Initial CAC", "После вычета CAC"),
-                    badgeText = if (forecast.total12MonthNetProfit >= 0) tr("Profitable", "В плюсе") else tr("Deficit", "Дефицит"),
-                    badgeColor = if (forecast.total12MonthNetProfit >= 0) EmeraldPrimary else MaterialTheme.colorScheme.error,
+                    badgeText = when {
+                        !hasInputs -> "—"
+                        forecast.total12MonthNetProfit >= 0 -> tr("Profitable", "В плюсе")
+                        else -> tr("Deficit", "Дефицит")
+                    },
+                    badgeColor = when {
+                        !hasInputs -> MaterialTheme.colorScheme.onSurfaceVariant
+                        forecast.total12MonthNetProfit >= 0 -> EmeraldPrimary
+                        else -> MaterialTheme.colorScheme.error
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
@@ -222,8 +232,13 @@ fun RoiPnlModeler(
                     title = tr("12-Month Net ROI", "Чистый ROI 12м"),
                     value = "${numberFmt.format(forecast.roi12MonthPct)}%",
                     subtitle = tr("On CAC Capital", "На вложенный CAC"),
-                    badgeText = if (forecast.roi12MonthPct >= 100) tr("2x+ Return", "Доходность 2x+") else tr("Growth", "Рост"),
-                    badgeColor = EmeraldPrimary,
+                    badgeText = when {
+                        !hasInputs -> "—"
+                        forecast.roi12MonthPct >= 100 -> tr("2x+ Return", "Доходность 2x+")
+                        forecast.roi12MonthPct >= 0 -> tr("Growth", "Рост")
+                        else -> tr("Negative", "Убыток")
+                    },
+                    badgeColor = if (!hasInputs) MaterialTheme.colorScheme.onSurfaceVariant else if (forecast.roi12MonthPct >= 0) EmeraldPrimary else MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
@@ -239,10 +254,20 @@ fun RoiPnlModeler(
             ) {
                 MetricCard(
                     title = tr("CAC Payback Horizon", "Срок окупаемости CAC"),
-                    value = if (forecast.paybackMonth > 0.0) "${forecast.paybackMonth} ${tr("mo", "мес")}" else "> 12 ${tr("mo", "мес")}",
+                    value = if (!hasInputs) "—" else if (forecast.paybackMonth > 0.0) "${forecast.paybackMonth} ${tr("mo", "мес")}" else "> 12 ${tr("mo", "мес")}",
                     subtitle = tr("Break-Even Point", "Точка безубыточности"),
-                    badgeText = if (forecast.paybackMonth <= 8.0) tr("Fast Recovery", "Быстрый возврат") else tr("Standard", "Стандарт"),
-                    badgeColor = if (forecast.paybackMonth <= 8.0) EmeraldPrimary else GoldAccent,
+                    badgeText = when {
+                        !hasInputs -> "—"
+                        forecast.paybackMonth in 0.01..8.0 -> tr("Fast Recovery", "Быстрый возврат")
+                        forecast.paybackMonth > 8.0 -> tr("Standard", "Стандарт")
+                        else -> tr("> 12 mo", "> 12 мес")
+                    },
+                    badgeColor = when {
+                        !hasInputs -> MaterialTheme.colorScheme.onSurfaceVariant
+                        forecast.paybackMonth in 0.01..8.0 -> EmeraldPrimary
+                        forecast.paybackMonth > 8.0 -> GoldAccent
+                        else -> MaterialTheme.colorScheme.error
+                    },
                     icon = Icons.Default.Timelapse,
                     modifier = Modifier
                         .weight(1f)

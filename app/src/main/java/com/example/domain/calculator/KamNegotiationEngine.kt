@@ -82,8 +82,21 @@ object KamNegotiationEngine {
         baseCogs: Double,
         activeType: KamScenarioType = KamScenarioType.TARGET
     ): KamCorridorResult {
-        val safePrice = max(1.0, baseShelfPrice)
-        val safeCogs = max(0.1, baseCogs)
+        if (baseShelfPrice <= 0.0 && baseCogs <= 0.0) {
+            val zeroTarget = buildScenario(KamScenarioType.TARGET, "Target Plan", "Цель (План продаж)", "Enter shelf price & COGS.", "Введите цену полки и себестоимость.", 0.0, 0.0, 0.0, 0.0, 0.0, 0, false)
+            val zeroComp = buildScenario(KamScenarioType.COMPROMISE, "Compromise", "Рабочий компромисс", "Enter shelf price & COGS.", "Введите цену полки и себестоимость.", 0.0, 0.0, 0.0, 0.0, 0.0, 0, false)
+            val zeroWalk = buildScenario(KamScenarioType.WALK_AWAY, "Walk-Away (BATNA)", "Красная черта (BATNA)", "Enter shelf price & COGS.", "Введите цену полки и себестоимость.", 0.0, 0.0, 0.0, 0.0, 0.0, 0, true)
+            val zeros = listOf(zeroTarget, zeroComp, zeroWalk)
+            return KamCorridorResult(
+                scenarios = zeros,
+                activeScenario = zeros.firstOrNull { it.type == activeType } ?: zeroTarget,
+                maxDiscountCapPct = 0.0,
+                minShelfPriceFloor = 0.0,
+                marginSpreadPct = 0.0
+            )
+        }
+        val safePrice = max(0.0, baseShelfPrice)
+        val safeCogs = max(0.0, baseCogs)
 
         val target = buildScenario(
             type = KamScenarioType.TARGET,
@@ -186,13 +199,31 @@ object KamNegotiationEngine {
 
     fun calculateRetailSlaPenalty(
         dealAmount: Double,
-        plannedFillRatePct: Double = 95.0,
-        penaltyRatePct: Double = 12.0,
-        timeSlotPenaltyAmount: Double = 1500.0,
-        baseGrossMarginPct: Double = 30.0
+        plannedFillRatePct: Double = 0.0,
+        penaltyRatePct: Double = 0.0,
+        timeSlotPenaltyAmount: Double = 0.0,
+        baseGrossMarginPct: Double = 0.0
     ): RetailSlaPenaltyResult {
-        val safeDeal = max(1.0, dealAmount)
-        val safeFillRate = plannedFillRatePct.coerceIn(50.0, 100.0)
+        if (dealAmount <= 0.0) {
+            return RetailSlaPenaltyResult(
+                dealAmount = 0.0,
+                plannedFillRatePct = plannedFillRatePct.coerceIn(0.0, 100.0),
+                penaltyRatePct = penaltyRatePct.coerceIn(0.0, 50.0),
+                timeSlotPenaltyAmount = 0.0,
+                deliveredAmount = 0.0,
+                underdeliveredAmount = 0.0,
+                fillRatePenaltyAmount = 0.0,
+                totalPenaltyAmount = 0.0,
+                baseGrossMarginPct = baseGrossMarginPct,
+                baseNetProfit = 0.0,
+                pocketNetProfit = 0.0,
+                pocketMarginPct = 0.0,
+                marginErosionPp = 0.0,
+                riskLevel = SlaRiskLevel.SAFE
+            )
+        }
+        val safeDeal = max(0.0, dealAmount)
+        val safeFillRate = plannedFillRatePct.coerceIn(0.0, 100.0)
         val safePenaltyRate = penaltyRatePct.coerceIn(0.0, 50.0)
         val safeSlotPenalty = max(0.0, timeSlotPenaltyAmount)
 
@@ -234,11 +265,11 @@ object KamNegotiationEngine {
     fun buildOnePagerSummary(
         corridorResult: KamCorridorResult,
         slaResult: RetailSlaPenaltyResult,
-        criticalFxRate: Double = 112.5,
+        criticalFxRate: Double = 0.0,
         fxCurrencyCode: String = "USD",
-        fxSafetyBufferPoints: Double = 17.5,
-        peakCashGapAmount: Double = 70000.0,
-        corporateWaccRatePct: Double = 18.0
+        fxSafetyBufferPoints: Double = 0.0,
+        peakCashGapAmount: Double = 0.0,
+        corporateWaccRatePct: Double = 0.0
     ): KamOnePagerSummary {
         val walkAway = corridorResult.scenarios.firstOrNull { it.type == KamScenarioType.WALK_AWAY }
             ?: corridorResult.activeScenario
@@ -251,11 +282,11 @@ object KamNegotiationEngine {
 
         // Calculate max allowable deferral: daily interest = WACC / 365. Max days = walkAway margin in % / daily rate
         val dailyCostPct = (corporateWaccRatePct / 100.0) / 365.0
-        val maxPaymentDeferralDays = if (dailyCostPct > 0.0) {
+        val maxPaymentDeferralDays = if (dailyCostPct > 0.0 && walkAway.marginPct > 0.0) {
             val allowableDays = (walkAway.marginPct / (dailyCostPct * 100.0)).toInt()
-            allowableDays.coerceIn(30, 120)
+            allowableDays.coerceIn(0, 120)
         } else {
-            60
+            0
         }
 
         val talkingPoints = listOf(
@@ -264,16 +295,16 @@ object KamNegotiationEngine {
                 "Пол цены полки: Снижение ниже ${String.format(Locale.US, "%.2f", floorShelfPrice)} разрушает акционерную стоимость и запрещено комитетом."
             ),
             Pair(
-                "Payment Terms: Deferrals beyond 45 days incur a working capital surcharge reflecting our ${corporateWaccRatePct.toInt()}% WACC.",
-                "Отсрочка платежа: При отсрочке свыше 45 дней цена индексируется на стоимость оборотного капитала (${corporateWaccRatePct.toInt()}% годовых)."
+                "Payment Terms: Deferrals beyond ${maxPaymentDeferralDays} days incur a working capital surcharge reflecting our ${String.format(Locale.US, "%.1f", corporateWaccRatePct)}% WACC.",
+                "Отсрочка платежа: При отсрочке свыше ${maxPaymentDeferralDays} дней цена индексируется на стоимость оборотного капитала (${String.format(Locale.US, "%.1f", corporateWaccRatePct)}% годовых)."
             ),
             Pair(
-                "SLA & Fill-Rate: 12% underdelivery penalties are budgeted up to 95% fill-rate, requiring strict pallet quantum adherence.",
-                "Штрафы SLA: Штрафы 12% заложены с буфером до 95% Fill-Rate, но требуют соблюдения квантов поставок со стороны РЦ."
+                "SLA & Fill-Rate: ${String.format(Locale.US, "%.1f", slaResult.penaltyRatePct)}% underdelivery penalties are modeled at ${String.format(Locale.US, "%.1f", slaResult.plannedFillRatePct)}% fill-rate.",
+                "Штрафы SLA: Штраф ${String.format(Locale.US, "%.1f", slaResult.penaltyRatePct)}% заложен при целевом Fill-Rate ${String.format(Locale.US, "%.1f", slaResult.plannedFillRatePct)}%."
             ),
             Pair(
-                "Give-Get Rule: Any concession (+days or extra discount) requires compensatory volume lift (+5–15%) or retro-bonus clawback to protect EBITDA.",
-                "Правило Give-Get: Любая уступка (отсрочка или доп. скидка) требует встречного объема (+5–15%) или сокращения ретро-бонусов для защиты EBITDA."
+                "Give-Get Rule: Any concession (+days or extra discount) requires compensatory volume lift or retro-bonus clawback to protect EBITDA.",
+                "Правило Give-Get: Любая уступка (отсрочка или доп. скидка) требует встречного объема или сокращения ретро-бонусов для защиты EBITDA."
             )
         )
 

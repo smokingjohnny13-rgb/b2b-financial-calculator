@@ -54,23 +54,46 @@ object GiveGetEngine {
      * and derives 4 mathematical counter-trades ("THE GETS") to keep deal EBITDA neutral.
      */
     fun calculate(
-        sellingPrice: Double = 100.0,
-        cogs: Double = 60.0,
-        baseVolume: Int = 1000,
-        currentDiscountPct: Double = 5.0,
-        currentBonusPct: Double = 5.0,
-        currentPaymentDays: Int = 30,
-        waccRatePct: Double = 18.0,
+        sellingPrice: Double = 0.0,
+        cogs: Double = 0.0,
+        baseVolume: Int = 0,
+        currentDiscountPct: Double = 0.0,
+        currentBonusPct: Double = 0.0,
+        currentPaymentDays: Int = 0,
+        waccRatePct: Double = 0.0,
         concessionType: GiveConcessionType = GiveConcessionType.PAYMENT_DEFERRAL,
-        concessionValue: Double = 30.0
+        concessionValue: Double = 0.0
     ): GiveGetResult {
-        val safePrice = max(1.0, sellingPrice)
+        if (sellingPrice <= 0.0 || baseVolume <= 0) {
+            return GiveGetResult(
+                concessionType = concessionType,
+                concessionValue = r2(max(0.0, concessionValue)),
+                baseRevenue = 0.0,
+                baseVolume = max(0, baseVolume),
+                baseNetNetPrice = 0.0,
+                unitContributionMargin = 0.0,
+                baseMarginPct = 0.0,
+                concessionFinancialCost = 0.0,
+                postConcessionMarginPct = 0.0,
+                marginErosionPp = 0.0,
+                requiredVolumeLiftUnits = 0,
+                requiredVolumeLiftPct = 0.0,
+                newTargetVolumeUnits = max(0, baseVolume),
+                requiredPriceCompensationPct = 0.0,
+                requiredBonusCutPct = 0.0,
+                requiredPaymentTermsReductionDays = 0,
+                counterTrades = emptyList(),
+                negotiationScriptEn = "Enter selling price, COGS, and volume in Deal Desk to compute Give-Get counter-trades.",
+                negotiationScriptRu = "Заполните цену, себестоимость и объём в сделке для расчёта размена Give-Get."
+            )
+        }
+        val safePrice = max(0.0, sellingPrice)
         val safeCogs = max(0.0, cogs)
-        val safeVolume = max(1, baseVolume)
+        val safeVolume = max(0, baseVolume)
         val safeDisc = currentDiscountPct.coerceIn(0.0, 50.0) / 100.0
         val safeBonus = currentBonusPct.coerceIn(0.0, 50.0) / 100.0
         val safeDays = max(0, currentPaymentDays)
-        val safeWacc = max(1.0, waccRatePct) / 100.0
+        val safeWacc = max(0.0, waccRatePct) / 100.0
         val safeVal = max(0.0, concessionValue)
 
         val netNetPrice = safePrice * (1.0 - safeDisc) * (1.0 - safeBonus)

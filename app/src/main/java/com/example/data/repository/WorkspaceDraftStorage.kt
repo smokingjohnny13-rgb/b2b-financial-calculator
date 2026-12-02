@@ -113,6 +113,10 @@ class WorkspaceDraftStorage(
         // Session & FX
         p["session.tab"] = session.selectedTabIndex.value.toString()
         p["session.dealTitle"] = session.dealTitle.value
+        session.nominalBaseUnitPriceBeforeNpv?.let { p["deal.nomSp"] = it.toString() }
+        session.lastAppliedNpvUnitPrice?.let { p["deal.npvSp"] = it.toString() }
+        session.lastNpvVolumeUnits?.let { p["deal.npvVol"] = it.toString() }
+        p["deal.npvAdjusted"] = session.isDealPriceNpvAdjusted.toString()
         p["session.clientName"] = session.clientName.value
         p["session.selectedCurrency"] = session.selectedCurrency.value
         p["session.targetCurrency"] = session.targetCurrency.value
@@ -273,6 +277,7 @@ class WorkspaceDraftStorage(
             p["deal.vol"] = kamVault.dealApprovalVolumeUnits.value
             p["deal.disc"] = kamVault.dealApprovalDiscountPct.value
             p["deal.bonus"] = kamVault.dealApprovalBonusPct.value
+            p["deal.logistics"] = kamVault.dealApprovalLogisticsCost.value
             p["deal.days"] = kamVault.dealApprovalPaymentDays.value
             p["deal.rate"] = kamVault.dealApprovalFinancingRate.value
             p["deal.status"] = kamVault.dealApprovalStatus.value.name
@@ -308,6 +313,11 @@ class WorkspaceDraftStorage(
 
         // Session & FX
         p.getProperty("session.tab")?.toIntOrNull()?.let { session.selectedTabIndex.value = it.coerceIn(0, 3) }
+        session.nominalBaseUnitPriceBeforeNpv = p.getProperty("deal.nomSp")?.toDoubleOrNull()
+        session.lastAppliedNpvUnitPrice = p.getProperty("deal.npvSp")?.toDoubleOrNull()
+        session.lastNpvVolumeUnits = p.getProperty("deal.npvVol")?.toIntOrNull()
+        session.isDealPriceNpvAdjusted = p.getProperty("deal.npvAdjusted")?.toBooleanStrictOrNull()
+            ?: (session.nominalBaseUnitPriceBeforeNpv != null && session.lastAppliedNpvUnitPrice != null)
         p.getProperty("session.dealTitle")?.let { session.dealTitle.value = it }
         p.getProperty("session.clientName")?.let { session.clientName.value = it }
         p.getProperty("session.language")?.let { name ->
@@ -500,8 +510,7 @@ class WorkspaceDraftStorage(
             p.getProperty("to.rate")?.let { kamVault.tradeOffAnnualRate.value = it }
 
             p.getProperty("ca.basket")?.let { encoded ->
-                val basket = decodeBasket(encoded)
-                if (basket.isNotEmpty()) kamVault.restoreBasketItems(basket)
+                kamVault.restoreBasketItems(decodeBasket(encoded))
             }
             p.getProperty("ca.rebVol")?.let { kamVault.rebateActualVolume.value = it }
             p.getProperty("ca.rebMargin")?.let { kamVault.rebateBaseMarginPct.value = it }
@@ -512,6 +521,7 @@ class WorkspaceDraftStorage(
             p.getProperty("deal.vol")?.let { kamVault.dealApprovalVolumeUnits.value = it }
             p.getProperty("deal.disc")?.let { kamVault.dealApprovalDiscountPct.value = it }
             p.getProperty("deal.bonus")?.let { kamVault.dealApprovalBonusPct.value = it }
+            p.getProperty("deal.logistics")?.let { kamVault.dealApprovalLogisticsCost.value = it }
             p.getProperty("deal.days")?.let { kamVault.dealApprovalPaymentDays.value = it }
             p.getProperty("deal.rate")?.let { kamVault.dealApprovalFinancingRate.value = it }
             p.getProperty("deal.status")?.let { name ->
@@ -559,17 +569,18 @@ class WorkspaceDraftStorage(
     }
 
     private fun encodeBasket(items: List<BasketSkuItem>): String =
-        items.joinToString("\n") { "${enc(it.id)}|${enc(it.name)}|${it.volume}|${it.unitPrice}|${it.unitCogs}" }
+        items.joinToString("\n") { "${enc(it.id)}|${enc(it.name)}|${it.volume}|${it.unitPrice}|${it.unitCogs}|${it.isKvi}" }
 
     private fun decodeBasket(raw: String): List<BasketSkuItem> {
         if (raw.isBlank()) return emptyList()
         return raw.lineSequence().mapNotNull { line ->
             val parts = line.split("|")
-            if (parts.size == 5) {
+            if (parts.size >= 5) {
                 val vol = parts[2].toDoubleOrNull() ?: return@mapNotNull null
                 val price = parts[3].toDoubleOrNull() ?: return@mapNotNull null
                 val cogs = parts[4].toDoubleOrNull() ?: return@mapNotNull null
-                BasketSkuItem(dec(parts[0]), dec(parts[1]), vol, price, cogs)
+                val isKvi = parts.getOrNull(5)?.toBooleanStrictOrNull() ?: false
+                BasketSkuItem(dec(parts[0]), dec(parts[1]), vol, price, cogs, isKvi)
             } else null
         }.toList()
     }

@@ -40,18 +40,37 @@ object RoiForecastEngine {
      * Forecasts cohort net profit and ROI over a 12-month period based on CAC, LTV, and Churn rates.
      */
     fun calculate12MonthForecast(
-        cohortSize: Int = 25,
-        cac: Double = 4000.0,
-        ltv: Double = 25000.0,
-        churnRatePct: Double = 2.5,
-        grossMarginPct: Double = 75.0,
-        monthlyOpex: Double = 2500.0
+        cohortSize: Int = 0,
+        cac: Double = 0.0,
+        ltv: Double = 0.0,
+        churnRatePct: Double = 0.0,
+        grossMarginPct: Double = 0.0,
+        monthlyOpex: Double = 0.0
     ): RoiPnlForecast {
+        if (cohortSize <= 0 || (ltv <= 0.0 && cac <= 0.0 && monthlyOpex <= 0.0)) {
+            return RoiPnlForecast(
+                cohortSize = max(0, cohortSize),
+                cac = r2(max(0.0, cac)),
+                ltv = r2(max(0.0, ltv)),
+                churnRatePct = r2(max(0.0, churnRatePct)),
+                arpu = 0.0,
+                grossMarginPct = r2(max(0.0, grossMarginPct)),
+                totalCacInvestment = 0.0,
+                total12MonthRevenue = 0.0,
+                total12MonthGrossProfit = 0.0,
+                total12MonthOpex = 0.0,
+                total12MonthNetProfit = 0.0,
+                roi12MonthPct = 0.0,
+                paybackMonth = 0.0,
+                customerRetention12MoPct = 0.0,
+                monthlyPoints = emptyList()
+            )
+        }
         val safeCohort = max(1, cohortSize)
         val safeCac = max(0.0, cac)
         val safeLtv = max(0.0, ltv)
-        val safeChurn = max(0.1, churnRatePct) / 100.0
-        val safeMargin = max(1.0, grossMarginPct) / 100.0
+        val safeChurn = max(0.0, churnRatePct) / 100.0
+        val safeMargin = max(0.0, grossMarginPct) / 100.0
         val safeOpex = max(0.0, monthlyOpex)
 
         // Derive monthly ARPU from LTV formula: LTV = (ARPU * GrossMargin) / Churn

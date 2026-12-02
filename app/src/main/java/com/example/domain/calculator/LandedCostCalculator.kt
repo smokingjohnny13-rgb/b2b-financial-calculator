@@ -189,7 +189,7 @@ object LandedCostCalculator {
      * Coefficient = Landed Cost / FOB Price
      */
     fun calibrateCoefficient(fobPrice: Double, landedCost: Double): Double {
-        if (fobPrice <= 0.0) return 1.48
+        if (fobPrice <= 0.0 || landedCost <= 0.0) return 0.0
         return r4(landedCost / fobPrice)
     }
 }

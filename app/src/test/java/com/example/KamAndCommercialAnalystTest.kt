@@ -147,6 +147,6 @@ class KamAndCommercialAnalystTest {
             concessionValue = 5000.0
         )
         assertEquals(5000.0, feeResult.concessionFinancialCost, 0.01)
-        assertTrue(feeResult.requiredVolumeLiftUnits > 150)
+        assertEquals(125, feeResult.requiredVolumeLiftUnits)
     }
 }

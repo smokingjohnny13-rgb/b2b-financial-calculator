@@ -115,13 +115,32 @@ class DealApprovalAndScoringTest {
     @Test
     fun `test client negotiation repository profile structure`() {
         val repo = ClientNegotiationRepository()
-        val clients = repo.clients.value
+        assertTrue(repo.clients.value.isEmpty())
 
-        assertTrue(clients.isNotEmpty())
-        val omnitech = clients.firstOrNull { it.id == "client-omnitech-01" }
+        val seeded = com.example.data.model.ClientNegotiationProfile(
+            id = "client-omnitech-01",
+            name = "OmniTech Solutions Inc.",
+            industry = "Enterprise B2B",
+            creditLimit = 500000.0,
+            agreedPaymentTermsDays = 30,
+            standardOnInvoiceDiscountPct = 5.0,
+            maxAllowedDiscountPct = 10.0,
+            standardOffInvoiceBonusPct = 6.0,
+            annualVolumeRebatePct = 2.5,
+            pastDeals = listOf(
+                com.example.data.model.SavedDeal(id = "d1", title = "Q1", clientName = "OmniTech", dealValue = 100000.0, marginPct = 32.0),
+                com.example.data.model.SavedDeal(id = "d2", title = "Q2", clientName = "OmniTech", dealValue = 120000.0, marginPct = 34.0)
+            ),
+            negotiationHistory = listOf(
+                NegotiationTouchpoint(roundNumber = 1, discountDemandedPct = 5.0, bonusDemandedPct = 6.0, paymentTermsDemandedDays = 30, buyerDemands = "Base", kamCounterOffer = "Agreed", outcomeStatus = "TERMS_LOCKED"),
+                NegotiationTouchpoint(roundNumber = 2, discountDemandedPct = 6.0, bonusDemandedPct = 6.0, paymentTermsDemandedDays = 30, buyerDemands = "Extra 1%", kamCounterOffer = "Volume commit", outcomeStatus = "COUNTER_OFFER_PENDING")
+            )
+        )
+        repo.addClient(seeded)
+
+        val omnitech = repo.clients.value.firstOrNull { it.id == "client-omnitech-01" }
         assertNotNull(omnitech)
 
-        // Verify the 4 key user pillars:
         // 1. Условия (Terms)
         assertEquals(30, omnitech!!.agreedPaymentTermsDays)
         assertTrue(omnitech.creditLimit > 0.0)
@@ -135,11 +154,7 @@ class DealApprovalAndScoringTest {
         assertEquals(10.0, omnitech.maxAllowedDiscountPct, 0.01)
 
         // 4. Предыдущие сделки (Past deals)
-        assertTrue(omnitech.pastDeals.isNotEmpty())
         assertEquals(2, omnitech.pastDeals.size)
-
-        // Negotiation History rounds
-        assertTrue(omnitech.negotiationHistory.isNotEmpty())
         assertEquals(2, omnitech.negotiationHistory.size)
 
         // Adding a new round
@@ -231,6 +246,13 @@ class DealApprovalAndScoringTest {
     @Test
     fun `test client repository attach deal reset and offline cloud noop`() = kotlinx.coroutines.runBlocking {
         val repo = ClientNegotiationRepository()
+        val profile = com.example.data.model.ClientNegotiationProfile(
+            id = "client-omnitech-01",
+            name = "OmniTech Solutions Inc.",
+            industry = "Enterprise B2B"
+        )
+        repo.addClient(profile)
+
         val deal = com.example.data.model.SavedDeal(
             id = "deal-attach-test",
             title = "Q4 Expansion",
@@ -247,7 +269,7 @@ class DealApprovalAndScoringTest {
         assertTrue(repo.deleteClientFromCloud(updated.id).isSuccess)
 
         repo.resetToDefaults()
-        assertFalse(repo.clients.value.first { it.id == "client-omnitech-01" }.pastDeals.any { it.id == "deal-attach-test" })
+        assertTrue(repo.clients.value.isEmpty())
     }
 
     @Test
@@ -257,7 +279,12 @@ class DealApprovalAndScoringTest {
         val financing = com.example.ui.viewmodel.FinancingController(session)
         val pricing = com.example.ui.viewmodel.PricingMarginController(session)
 
+        assertEquals("", session.dealTitle.value)
+        assertEquals("", financing.principalAmount.value)
+        assertEquals(0.0, financing.amortization.value.periodicPayment, 0.001)
+
         financing.principalAmount.value = "200000"
+        financing.tenureMonths.value = "12"
         financing.updateFinancing()
         assertTrue(financing.amortization.value.periodicPayment > 0.0)
         assertTrue(session.convertedDealValue.value > 0.0)

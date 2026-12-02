@@ -39,19 +39,39 @@ object FxStressTestEngine {
      * and safety buffer cushion.
      */
     fun calculate(
-        contractPrice: Double = 1000000.0,
-        cogsForeignAmount: Double = 8000.0,
+        contractPrice: Double = 0.0,
+        cogsForeignAmount: Double = 0.0,
         foreignCurrencyCode: String = "USD",
-        spotRate: Double = 95.0,
-        hedgedPct: Double = 30.0,
-        hedgeRate: Double = 96.0,
-        domesticCost: Double = 50000.0
+        spotRate: Double = 0.0,
+        hedgedPct: Double = 0.0,
+        hedgeRate: Double = 0.0,
+        domesticCost: Double = 0.0
     ): FxStressTestResult {
         val safePrice = max(0.0, contractPrice)
         val safeForeignCost = max(0.0, cogsForeignAmount)
+        if ((safePrice <= 0.0 && safeForeignCost <= 0.0) || spotRate <= 0.0) {
+            return FxStressTestResult(
+                contractPrice = r2(safePrice),
+                cogsForeignAmount = r2(safeForeignCost),
+                foreignCurrencyCode = foreignCurrencyCode,
+                spotRate = r2(max(0.0, spotRate)),
+                hedgedPct = r2(hedgedPct.coerceIn(0.0, 100.0)),
+                hedgeRate = r2(max(0.0, hedgeRate)),
+                domesticCost = r2(max(0.0, domesticCost)),
+                baseEffectiveCogs = r2(max(0.0, domesticCost)),
+                baseMarginPct = 0.0,
+                baseProfit = r2(safePrice - max(0.0, domesticCost)),
+                unhedgedForeignCost = 0.0,
+                marginWipeoutRate = 0.0,
+                safetyBufferPoints = 0.0,
+                safetyBufferPct = 0.0,
+                isAlreadyNegative = false,
+                scenarios = emptyList()
+            )
+        }
         val safeSpot = max(0.0001, spotRate)
         val safeHedgePct = hedgedPct.coerceIn(0.0, 100.0)
-        val safeHedgeRate = max(0.0001, hedgeRate)
+        val safeHedgeRate = if (hedgeRate > 0.0) hedgeRate else safeSpot
         val safeDomestic = max(0.0, domesticCost)
 
         val hedgedPart = safeForeignCost * (safeHedgePct / 100.0)
@@ -73,8 +93,8 @@ object FxStressTestEngine {
             Double.POSITIVE_INFINITY
         }
 
-        val safetyBufferPoints = if (wipeoutRate.isFinite()) wipeoutRate - safeSpot else 999.0
-        val safetyBufferPct = if (wipeoutRate.isFinite() && safeSpot > 0) ((wipeoutRate / safeSpot) - 1.0) * 100.0 else 999.0
+        val safetyBufferPoints = if (wipeoutRate.isFinite()) wipeoutRate - safeSpot else 0.0
+        val safetyBufferPct = if (wipeoutRate.isFinite() && safeSpot > 0) ((wipeoutRate / safeSpot) - 1.0) * 100.0 else 0.0
 
         val scenarioShifts = listOf(-10.0, -5.0, 0.0, +5.0, +10.0, +15.0, +20.0)
         val scenarios = scenarioShifts.map { shift ->

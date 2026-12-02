@@ -456,7 +456,7 @@ fun MarginMarkupScreen(
                         sampleBaseCost = marginState.cost,
                         currencySymbol = currencySym,
                         onCostChanged = { newCost ->
-                            val costStr = if (newCost % 1.0 == 0.0) newCost.toInt().toString() else String.format(Locale.US, "%.2f", newCost)
+                            val costStr = if (newCost <= 0.0) "" else if (newCost % 1.0 == 0.0) newCost.toLong().toString() else String.format(Locale.US, "%.2f", newCost).trimEnd('0').trimEnd('.')
                             viewModel.onMarginCostOrPriceChanged(newCost = costStr)
                         },
                         onStrategySelected = { selectedMargin, selectedMarkup, multiplier ->
@@ -525,7 +525,7 @@ fun MarginMarkupScreen(
 }
 
     if (showFobLandedCostDialog) {
-        val fobPrice = marginCost.toDoubleOrNull() ?: 1000.0
+        val fobPrice = marginCost.replace(',', '.').toDoubleOrNull() ?: 0.0
         FobLandedCostDialog(
             initialFobPrice = fobPrice,
             currencySymbol = currencySym,

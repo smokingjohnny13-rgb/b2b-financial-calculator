@@ -86,7 +86,7 @@ import java.util.Locale
 @Composable
 fun LandedCostModeler(
     modifier: Modifier = Modifier,
-    initialFobPrice: Double = 10000.0,
+    initialFobPrice: Double = 0.0,
     currencySymbol: String = "$",
     initialCategory: CargoCategory = CargoCategory.INDUSTRIAL,
     onLandedCostCalculated: ((Double) -> Unit)? = null,
@@ -94,19 +94,25 @@ fun LandedCostModeler(
     testTag: String = "landed_cost_modeler"
 ) {
     val currentLang = LocalAppLanguage.current
+    val formatClean: (Double) -> String = { v ->
+        if (!v.isFinite() || v <= 0.0) ""
+        else if (v % 1.0 == 0.0) v.toLong().toString()
+        else String.format(Locale.US, "%.2f", v)
+    }
+
     var selectedCategory by remember { mutableStateOf(initialCategory) }
-    var fobPriceInput by remember { mutableStateOf(initialFobPrice.toInt().toString()) }
-    var targetLandedCostInput by remember { mutableStateOf((initialFobPrice * initialCategory.defaultCoeff).toInt().toString()) }
+    var fobPriceInput by remember { mutableStateOf(formatClean(initialFobPrice)) }
+    var targetLandedCostInput by remember { mutableStateOf(formatClean(initialFobPrice * initialCategory.defaultCoeff)) }
     var isReverseMode by remember { mutableStateOf(false) }
 
-    var expressCoeff by remember { mutableDoubleStateOf(initialCategory.defaultCoeff) }
+    var expressCoeff by remember { mutableDoubleStateOf(1.0) }
 
     // Manual Overrides
     var showManualOverrides by remember { mutableStateOf(false) }
-    var overrideLogisticsPct by remember { mutableStateOf(selectedCategory.avgLogisticsPct.toString()) }
-    var overrideDutyPct by remember { mutableStateOf(selectedCategory.avgDutyPct.toString()) }
-    var overrideVatPct by remember { mutableStateOf("20.0") }
-    var overrideBrokerPct by remember { mutableStateOf("2.5") }
+    var overrideLogisticsPct by remember { mutableStateOf("") }
+    var overrideDutyPct by remember { mutableStateOf("") }
+    var overrideVatPct by remember { mutableStateOf("") }
+    var overrideBrokerPct by remember { mutableStateOf("") }
 
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 } }
     val formatMoney = remember(currencySymbol) {
@@ -129,12 +135,12 @@ fun LandedCostModeler(
     )
 
     // Calculation result
-    val currentFob = fobPriceInput.toDoubleOrNull() ?: 0.0
-    val currentTargetLanded = targetLandedCostInput.toDoubleOrNull() ?: 0.0
-    val currentLogistics = overrideLogisticsPct.toDoubleOrNull() ?: 15.0
-    val currentDuty = overrideDutyPct.toDoubleOrNull() ?: 7.5
-    val currentVat = overrideVatPct.toDoubleOrNull() ?: 20.0
-    val currentBroker = overrideBrokerPct.toDoubleOrNull() ?: 2.5
+    val currentFob = fobPriceInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentTargetLanded = targetLandedCostInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentLogistics = overrideLogisticsPct.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentDuty = overrideDutyPct.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentVat = overrideVatPct.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentBroker = overrideBrokerPct.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     val result = if (isReverseMode) {
         LandedCostCalculator.calculateReverse(
@@ -199,9 +205,9 @@ fun LandedCostModeler(
                     onClick = {
                         isReverseMode = !isReverseMode
                         if (isReverseMode) {
-                            targetLandedCostInput = result.landedCost.toInt().toString()
+                            targetLandedCostInput = formatClean(result.landedCost)
                         } else {
-                            fobPriceInput = result.fobPrice.toInt().toString()
+                            fobPriceInput = formatClean(result.fobPrice)
                         }
                     },
                     shape = RoundedCornerShape(8.dp),
@@ -242,9 +248,9 @@ fun LandedCostModeler(
                                 overrideLogisticsPct = cat.avgLogisticsPct.toString()
                                 overrideDutyPct = cat.avgDutyPct.toString()
                                 if (!isReverseMode) {
-                                    targetLandedCostInput = (currentFob * expressCoeff).toInt().toString()
+                                    targetLandedCostInput = formatClean(currentFob * expressCoeff)
                                 } else {
-                                    fobPriceInput = (currentTargetLanded / expressCoeff).toInt().toString()
+                                    fobPriceInput = formatClean(currentTargetLanded / expressCoeff)
                                 }
                             },
                             label = {
@@ -323,8 +329,8 @@ fun LandedCostModeler(
                         value = fobPriceInput,
                         onValueChange = {
                             fobPriceInput = it
-                            val fob = it.toDoubleOrNull() ?: 0.0
-                            targetLandedCostInput = (fob * expressCoeff).toInt().toString()
+                            val fob = it.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            targetLandedCostInput = if (it.isBlank() && fob <= 0.0) "" else formatClean(fob * expressCoeff)
                         },
                         prefix = currencySymbol,
                         modifier = Modifier.weight(1f),
@@ -336,8 +342,8 @@ fun LandedCostModeler(
                         value = targetLandedCostInput,
                         onValueChange = {
                             targetLandedCostInput = it
-                            val landed = it.toDoubleOrNull() ?: 0.0
-                            fobPriceInput = (landed / expressCoeff).toInt().toString()
+                            val landed = it.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            fobPriceInput = if (it.isBlank() && landed <= 0.0) "" else formatClean(landed / expressCoeff)
                         },
                         prefix = currencySymbol,
                         modifier = Modifier.weight(1f),
@@ -459,7 +465,7 @@ fun LandedCostModeler(
                             value = overrideLogisticsPct,
                             onValueChange = {
                                 overrideLogisticsPct = it
-                                val log = it.toDoubleOrNull() ?: 15.0
+                                val log = it.replace(',', '.').toDoubleOrNull() ?: 0.0
                                 expressCoeff = LandedCostCalculator.buildCoefficientFromComponents(
                                     logisticsPct = log,
                                     dutyPct = currentDuty,
@@ -475,7 +481,7 @@ fun LandedCostModeler(
                             value = overrideDutyPct,
                             onValueChange = {
                                 overrideDutyPct = it
-                                val duty = it.toDoubleOrNull() ?: 7.5
+                                val duty = it.replace(',', '.').toDoubleOrNull() ?: 0.0
                                 expressCoeff = LandedCostCalculator.buildCoefficientFromComponents(
                                     logisticsPct = currentLogistics,
                                     dutyPct = duty,
@@ -497,7 +503,7 @@ fun LandedCostModeler(
                             value = overrideVatPct,
                             onValueChange = {
                                 overrideVatPct = it
-                                val vat = it.toDoubleOrNull() ?: 20.0
+                                val vat = it.replace(',', '.').toDoubleOrNull() ?: 0.0
                                 expressCoeff = LandedCostCalculator.buildCoefficientFromComponents(
                                     logisticsPct = currentLogistics,
                                     dutyPct = currentDuty,
@@ -513,7 +519,7 @@ fun LandedCostModeler(
                             value = overrideBrokerPct,
                             onValueChange = {
                                 overrideBrokerPct = it
-                                val broker = it.toDoubleOrNull() ?: 2.5
+                                val broker = it.replace(',', '.').toDoubleOrNull() ?: 0.0
                                 expressCoeff = LandedCostCalculator.buildCoefficientFromComponents(
                                     logisticsPct = currentLogistics,
                                     dutyPct = currentDuty,
@@ -548,7 +554,7 @@ fun LandedCostModeler(
  */
 @Composable
 fun FobLandedCostDialog(
-    initialFobPrice: Double = 1000.0,
+    initialFobPrice: Double = 0.0,
     currencySymbol: String = "$",
     onDismissRequest: () -> Unit,
     onApplyToMargin: (Double) -> Unit

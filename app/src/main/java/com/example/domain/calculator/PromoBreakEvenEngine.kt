@@ -48,11 +48,37 @@ object PromoBreakEvenEngine {
     fun calculate(
         regularPrice: Double,
         unitCost: Double,
-        promoDiscountPct: Double = 20.0,
-        baseVolume: Int = 1000,
-        simulatedVolumeLiftPct: Double = 50.0
+        promoDiscountPct: Double = 0.0,
+        baseVolume: Int = 0,
+        simulatedVolumeLiftPct: Double = 0.0
     ): PromoBreakEvenResult {
-        val safePrice = max(0.01, regularPrice)
+        if (regularPrice <= 0.0 || baseVolume <= 0) {
+            return PromoBreakEvenResult(
+                regularPrice = r2(max(0.0, regularPrice)),
+                unitCost = r2(max(0.0, unitCost)),
+                baseMarginAmount = 0.0,
+                baseMarginPct = 0.0,
+                baseVolume = max(0, baseVolume),
+                baseGrossProfit = 0.0,
+                promoDiscountPct = r2(promoDiscountPct.coerceIn(0.0, 99.0)),
+                promoPrice = 0.0,
+                promoUnitMargin = 0.0,
+                promoMarginPct = 0.0,
+                breakEvenVolumeLiftPct = 0.0,
+                breakEvenTotalVolume = 0.0,
+                breakEvenDeltaUnits = 0.0,
+                requiredElasticity = 0.0,
+                isFeasible = true,
+                simulatedLiftPct = r2(simulatedVolumeLiftPct),
+                simulatedUnits = 0.0,
+                simulatedProfit = 0.0,
+                simulatedProfitDelta = 0.0,
+                simulatedIsProfitable = false,
+                scenarioTable = emptyList()
+            )
+        }
+
+        val safePrice = max(0.0, regularPrice)
         val safeCost = max(0.0, unitCost)
         val safeDiscount = max(0.0, promoDiscountPct).coerceAtMost(99.0)
         val safeBaseVol = max(1, baseVolume)

@@ -75,10 +75,10 @@ object PlanFactVarianceEngine {
         actualCost: Double,
         actualDays: Int,
         actualPenalties: Double = 0.0,
-        capitalRatePct: Double = 18.0
+        capitalRatePct: Double = 0.0
     ): PlanFactResult {
         val safePlanPrice = max(0.0, planPrice)
-        val safePlanVol = max(1, planVolume)
+        val safePlanVol = max(0, planVolume)
         val safePlanCost = max(0.0, planCost)
         val safePlanDays = max(0, planDays)
 

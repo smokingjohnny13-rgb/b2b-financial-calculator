@@ -27,21 +27,26 @@ class DealSessionState(
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage: SharedFlow<String> = _userMessage.asSharedFlow()
 
-    val dealTitle = MutableStateFlow("Enterprise Platform & Support Agreement")
-    val clientName = MutableStateFlow("Globex International")
+    val dealTitle = MutableStateFlow("")
+    val clientName = MutableStateFlow("")
     val selectedCurrency = MutableStateFlow("USD")
 
     val appLanguage = MutableStateFlow(AppLanguage.EN)
     val isDarkTheme = MutableStateFlow(true)
     val isPrivacyModeEnabled = MutableStateFlow(false)
     val selectedTabIndex = MutableStateFlow(0)
+    val vaultSubTabIndex = MutableStateFlow(0)
     val isRememberDraftEnabled = MutableStateFlow(true)
+    var nominalBaseUnitPriceBeforeNpv: Double? = null
+    var lastAppliedNpvUnitPrice: Double? = null
+    var lastNpvVolumeUnits: Int? = null
+    var isDealPriceNpvAdjusted: Boolean = false
 
     val activeCurrency = MutableStateFlow(CurrencyEngine.findByCode("USD"))
     val customCurrencies = MutableStateFlow(CurrencyEngine.DEFAULT_CURRENCIES)
     val currencyRates = MutableStateFlow(CurrencyEngine.DEFAULT_CURRENCIES)
     val targetCurrency = MutableStateFlow("EUR")
-    val convertedDealValue = MutableStateFlow(CurrencyEngine.convert(120000.0, "USD", "EUR"))
+    val convertedDealValue = MutableStateFlow(0.0)
     val currentCrossRate = MutableStateFlow(CurrencyEngine.getCrossRate("USD", "EUR"))
 
     val fxCountryRegion = MutableStateFlow(FxCountryRegion.ALL)
@@ -226,8 +231,27 @@ class DealSessionState(
         }
     }
 
+    fun clearNominalNpvTracking() {
+        nominalBaseUnitPriceBeforeNpv = null
+        lastAppliedNpvUnitPrice = null
+        lastNpvVolumeUnits = null
+        isDealPriceNpvAdjusted = false
+    }
+
+    fun resolveNominalSellingPriceBeforeNpv(currentSellingPrice: Double): Double {
+        val savedNominal = nominalBaseUnitPriceBeforeNpv
+        val appliedNpv = lastAppliedNpvUnitPrice
+        return if (savedNominal != null && appliedNpv != null && kotlin.math.abs(currentSellingPrice - appliedNpv) < 0.02) {
+            savedNominal
+        } else {
+            clearNominalNpvTracking()
+            currentSellingPrice
+        }
+    }
+
     fun resetSessionMetadata() {
-        dealTitle.value = "Enterprise Platform & Support Agreement"
-        clientName.value = "Globex International"
+        dealTitle.value = ""
+        clientName.value = ""
+        clearNominalNpvTracking()
     }
 }

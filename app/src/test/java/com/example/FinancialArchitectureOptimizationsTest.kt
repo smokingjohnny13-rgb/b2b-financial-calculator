@@ -404,6 +404,8 @@ class FinancialArchitectureOptimizationsTest {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
         val session = com.example.ui.viewmodel.DealSessionState(scope)
         val controller = com.example.ui.viewmodel.FinancingController(session)
+        controller.creditPrincipal.value = "100000"
+        controller.creditTenureMonths.value = "12"
         session.selectActiveCurrency("BYN", 120000.0)
         controller.updateMultiCreditCalculations()
         assertEquals("BYN", controller.multiCreditResult.value.baseCurrency)
@@ -578,7 +580,7 @@ class FinancialArchitectureOptimizationsTest {
         val workingCapital3 = com.example.ui.viewmodel.WorkingCapitalController(session3) { 5.0 }
         assertFalse(storage.restoreInto(session3, financing3, pricing3, workingCapital3))
         assertFalse(session3.isRememberDraftEnabled.value)
-        assertEquals("Enterprise Platform & Support Agreement", session3.dealTitle.value)
+        assertEquals("", session3.dealTitle.value)
     }
 
     @Test
@@ -607,5 +609,138 @@ class FinancialArchitectureOptimizationsTest {
             it.titleEn.isNotBlank() && it.titleRu.isNotBlank() && it.subtitleEn.isNotBlank()
         })
         assertEquals(3, com.example.ui.screens.DealModuleCategory.entries.size)
+    }
+
+    @Test
+    fun `test fob decimal precision and nominal vs npv anti-double-discount guard`() {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val session = com.example.ui.viewmodel.DealSessionState(scope)
+        val pricing = com.example.ui.viewmodel.PricingMarginController(session)
+
+        // 1. FOB transfer keeps exact decimal precision (no .toInt() truncation)
+        pricing.marginPriceInput.value = "10"
+        pricing.applyFobLandedCostToMargin(12.45)
+        assertEquals("12.45", pricing.marginCostInput.value)
+        assertEquals("19.15", pricing.marginPriceInput.value)
+
+        // 2. Nominal vs NPV tracking avoids double discounting across repeated imports & draft restore
+        session.nominalBaseUnitPriceBeforeNpv = 100.0
+        session.lastAppliedNpvUnitPrice = 97.04
+        assertEquals(100.0, session.resolveNominalSellingPriceBeforeNpv(97.04), 0.001)
+        // Manual edit resets baseline cleanly
+        assertEquals(120.0, session.resolveNominalSellingPriceBeforeNpv(120.0), 0.001)
+        assertNull(session.nominalBaseUnitPriceBeforeNpv)
+
+        // 3. Draft storage persists nominal & NPV price snapshot across restarts
+        val store = com.example.data.repository.InMemoryDraftStore()
+        val storage = com.example.data.repository.WorkspaceDraftStorage(store)
+        val financing = com.example.ui.viewmodel.FinancingController(session)
+        val workingCapital = com.example.ui.viewmodel.WorkingCapitalController(session) { 5.0 }
+        session.nominalBaseUnitPriceBeforeNpv = 100.0
+        session.lastAppliedNpvUnitPrice = 97.04
+        storage.saveSnapshot(session, financing, pricing, workingCapital)
+
+        val restoredSession = com.example.ui.viewmodel.DealSessionState(scope)
+        storage.restoreInto(
+            restoredSession,
+            com.example.ui.viewmodel.FinancingController(restoredSession),
+            com.example.ui.viewmodel.PricingMarginController(restoredSession),
+            com.example.ui.viewmodel.WorkingCapitalController(restoredSession) { 5.0 }
+        )
+        assertEquals(100.0, restoredSession.resolveNominalSellingPriceBeforeNpv(97.04), 0.001)
+    }
+
+    @Test
+    fun `test zeroed initial controllers and cross-module parity math`() {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val session = com.example.ui.viewmodel.DealSessionState(scope)
+        val financing = com.example.ui.viewmodel.FinancingController(session)
+        val pricing = com.example.ui.viewmodel.PricingMarginController(session)
+        val workingCapital = com.example.ui.viewmodel.WorkingCapitalController(session) { 0.0 }
+
+        // 1. All initial inputs and computed results start clean & zeroed (no NaN/Infinity)
+        assertEquals("", session.dealTitle.value)
+        assertEquals("", session.clientName.value)
+        assertEquals(0.0, financing.amortization.value.periodicPayment, 0.001)
+        assertEquals(0.0, pricing.landedCostResult.value.landedCost, 0.001)
+        assertEquals(0.0, pricing.waterfallResult.value.netNetPrice, 0.001)
+        assertEquals(0.0, pricing.promoResult.value.breakEvenVolumeLiftPct, 0.001)
+        assertEquals(0.0, workingCapital.ltvMetrics.value.ltv, 0.001)
+        assertEquals(0.0, workingCapital.pnlModel.value.netProfit, 0.001)
+        assertEquals(0.0, workingCapital.paymentTermsResult.value.netPresentValue, 0.001)
+        assertEquals(0.0, workingCapital.cashGapResult.value.peakCashDeficit, 0.001)
+        assertEquals(0.0, workingCapital.fxStressResult.value.marginWipeoutRate, 0.001)
+        assertEquals(0.0, workingCapital.hurdleRoicResult.value.annualizedRoicPct, 0.001)
+
+        val emptyScoring = com.example.domain.calculator.DealScoringEngine.calculate(
+            sellingPrice = 0.0,
+            costPrice = 0.0,
+            volumeUnits = 0
+        )
+        assertEquals(0, emptyScoring.riskScore)
+        assertEquals(0.0, emptyScoring.netNetPrice, 0.001)
+        assertFalse(emptyScoring.canAutoApprove)
+
+        // 2. Price Waterfall <-> Deal Scoring exact parity (with DC logistics)
+        val waterfall = com.example.domain.calculator.PriceWaterfallEngine.calculate(
+            shelfRspWithVat = 144.0,
+            vatRatePct = 20.0,
+            retailerMarginPct = 25.0,
+            frontDiscountPct = 10.0,
+            backBonusPct = 5.0,
+            logisticsCostPerUnit = 3.5,
+            supplierCogs = 50.0
+        )
+        val scoringFromWf = com.example.domain.calculator.DealScoringEngine.calculate(
+            sellingPrice = waterfall.retailerPurchasePrice,
+            costPrice = waterfall.supplierCogs,
+            volumeUnits = 1000,
+            onInvoiceDiscountPct = 10.0,
+            offInvoiceBonusPct = 5.0,
+            paymentTermsDays = 0,
+            financingAnnualRatePct = 0.0,
+            logisticsCostPerUnit = waterfall.logisticsCostPerUnit
+        )
+        assertEquals(waterfall.netNetPrice, scoringFromWf.netNetPrice, 0.02)
+        assertEquals(waterfall.supplierMarginPct, scoringFromWf.netNetMarginPct, 0.05)
+        assertEquals(3.5, scoringFromWf.logisticsCostPerUnit, 0.01)
+
+        // 3. KAM Corridor <-> Deal Scoring exact parity
+        val kam = com.example.domain.calculator.KamNegotiationEngine.calculateCorridor(
+            baseShelfPrice = 144.0,
+            baseCogs = 50.0,
+            activeType = com.example.domain.calculator.KamScenarioType.TARGET
+        ).activeScenario
+        val scoringFromKam = com.example.domain.calculator.DealScoringEngine.calculate(
+            sellingPrice = kam.shelfPrice,
+            costPrice = kam.cogs,
+            volumeUnits = 500,
+            onInvoiceDiscountPct = kam.frontDiscountPct,
+            offInvoiceBonusPct = kam.backBonusPct,
+            paymentTermsDays = kam.paymentDays,
+            financingAnnualRatePct = 0.0,
+            logisticsCostPerUnit = kam.logisticsCost
+        )
+        assertEquals(kam.netNetPrice, scoringFromKam.netNetPrice, 0.02)
+        assertEquals(kam.marginPct, scoringFromKam.netNetMarginPct, 0.1)
+
+        // 4. NPV anti-double-discounting: adjusted price zeroes deferral cost in DealScoringEngine
+        val npvScoring = com.example.domain.calculator.DealScoringEngine.calculate(
+            sellingPrice = 95.0,
+            costPrice = 50.0,
+            volumeUnits = 100,
+            paymentTermsDays = 60,
+            financingAnnualRatePct = 18.0,
+            isPriceAlreadyNpvAdjusted = true
+        )
+        assertEquals(0.0, npvScoring.costOfDeferralAmount, 0.001)
+        assertEquals(0.0, npvScoring.costOfDeferralPct, 0.001)
+        assertEquals(npvScoring.totalNetNetProfit, npvScoring.profitAfterCostOfCapital, 0.001)
+
+        // 5. Empty basket returns zeroed blended metrics without NaN
+        val emptyBasket = com.example.domain.calculator.CommercialAnalystEngine.calculateBlendedBasket(emptyList())
+        assertEquals(0.0, emptyBasket.totalRevenue, 0.001)
+        assertEquals(0.0, emptyBasket.blendedMarginPct, 0.001)
+        assertFalse(emptyBasket.blendedMarginPct.isNaN())
     }
 }

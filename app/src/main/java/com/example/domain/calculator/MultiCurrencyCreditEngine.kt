@@ -81,15 +81,15 @@ object MultiCurrencyCreditEngine {
         legsInput: List<CurrencyCreditLegInput>,
         rates: List<CurrencyRate> = CurrencyEngine.DEFAULT_CURRENCIES
     ): MultiCurrencyCreditResult {
-        val safeAmount = max(1.0, dealAmount)
-        val safeTenure = max(1, tenureMonths)
+        val safeAmount = max(0.0, dealAmount)
+        val safeTenure = max(0, tenureMonths)
         val tenureYears = safeTenure.toDouble() / 12.0
 
         val baseCurr = CurrencyEngine.findByCode(baseCurrencyCode, rates)
 
         // Sanitize legs (up to 4)
         val selectedLegs = legsInput.take(4).ifEmpty {
-            listOf(CurrencyCreditLegInput(currencyCode = baseCurrencyCode, annualRatePct = getDefaultRate(baseCurrencyCode), allocationPct = 100.0))
+            listOf(CurrencyCreditLegInput(currencyCode = baseCurrencyCode, annualRatePct = 0.0, allocationPct = 100.0))
         }
 
         // Normalize allocation shares so they sum to 1.0 (100%)

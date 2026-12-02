@@ -188,10 +188,10 @@ fun AnalyticsPnlScreen(
         if (!singleModuleOnly) {
             item {
                 RoiPnlModeler(
-                    initialCac = viewModel.cac.value.toDoubleOrNull() ?: 4000.0,
+                    initialCac = viewModel.cac.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                     initialLtv = viewModel.ltvMetrics.value.ltv,
-                    initialChurnRatePct = viewModel.churnRatePct.value.toDoubleOrNull() ?: 2.5,
-                    initialGrossMarginPct = viewModel.grossMarginPct.value.toDoubleOrNull() ?: 75.0,
+                    initialChurnRatePct = viewModel.churnRatePct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                    initialGrossMarginPct = viewModel.grossMarginPct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                     currencySymbol = currencySym,
                     onApplyForecastToPnl = { forecast ->
                         viewModel.applyRoiPnlForecast(forecast)
@@ -447,8 +447,9 @@ fun AnalyticsPnlScreen(
                             .background(ExecutiveCard)
                             .padding(12.dp)
                     ) {
-                        val unitP = unitPrice.toDoubleOrNull() ?: 500.0
-                        val unitC = unitCost.toDoubleOrNull() ?: 150.0
+                        val unitP = unitPrice.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        val unitC = unitCost.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        val hasBreakEvenInputs = unitP > 0.0 || unitC > 0.0
                         val isAttainable = (unitP - unitC) > 0.0
 
                         Row(
@@ -463,14 +464,18 @@ fun AnalyticsPnlScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = if (isAttainable) {
-                                        "${pnl.breakEvenUnits.toInt()} ${tr("units / licenses", "шт. / лицензий")}"
-                                    } else {
-                                        tr("Unattainable (Price ≤ Cost)", "Недостижимо (Цена ≤ Себест.)")
+                                    text = when {
+                                        !hasBreakEvenInputs -> "—"
+                                        isAttainable -> "${pnl.breakEvenUnits.toInt()} ${tr("units / licenses", "шт. / лицензий")}"
+                                        else -> tr("Unattainable (Price ≤ Cost)", "Недостижимо (Цена ≤ Себест.)")
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isAttainable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                                    color = when {
+                                        !hasBreakEvenInputs -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        isAttainable -> MaterialTheme.colorScheme.onSurface
+                                        else -> MaterialTheme.colorScheme.error
+                                    }
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
@@ -480,10 +485,10 @@ fun AnalyticsPnlScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = if (isAttainable) viewModel.formatCurrency(pnl.breakEvenRevenue) else "—",
+                                    text = if (hasBreakEvenInputs && isAttainable) viewModel.formatCurrency(pnl.breakEvenRevenue) else "—",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isAttainable) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (hasBreakEvenInputs && isAttainable) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

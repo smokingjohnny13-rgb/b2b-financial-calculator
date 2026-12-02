@@ -27,72 +27,72 @@ class PricingMarginController(
     // Landed Cost Matrix
     val selectedCategory = MutableStateFlow(CargoCategory.INDUSTRIAL)
     val selectedCountry = MutableStateFlow(LandedCostCalculator.COUNTRY_PROFILES[0])
-    val fobPriceInput = MutableStateFlow("10000")
-    val targetLandedCostInput = MutableStateFlow("14800")
-    val expressCoeffInput = MutableStateFlow("1.48")
+    val fobPriceInput = MutableStateFlow("")
+    val targetLandedCostInput = MutableStateFlow("")
+    val expressCoeffInput = MutableStateFlow("")
     val isLandedReverseMode = MutableStateFlow(false)
 
-    val customLogisticsPct = MutableStateFlow("15.0")
-    val customDutyPct = MutableStateFlow("7.5")
-    val customVatPct = MutableStateFlow("20.0")
-    val customBrokerPct = MutableStateFlow("2.5")
+    val customLogisticsPct = MutableStateFlow("")
+    val customDutyPct = MutableStateFlow("")
+    val customVatPct = MutableStateFlow("")
+    val customBrokerPct = MutableStateFlow("")
 
     private val _landedCostResult = MutableStateFlow(
         LandedCostCalculator.calculateDirect(
-            fobPrice = 10000.0,
-            coefficient = 1.48,
-            logisticsPct = 15.0,
-            dutyPct = 7.5,
-            vatPct = 20.0,
-            brokerFeesPct = 2.5
+            fobPrice = 0.0,
+            coefficient = 1.0,
+            logisticsPct = 0.0,
+            dutyPct = 0.0,
+            vatPct = 0.0,
+            brokerFeesPct = 0.0
         )
     )
     val landedCostResult: StateFlow<LandedCostResult> = _landedCostResult.asStateFlow()
 
     // Margin & Markup
-    val marginCostInput = MutableStateFlow("1000")
-    val marginPriceInput = MutableStateFlow("1600")
+    val marginCostInput = MutableStateFlow("")
+    val marginPriceInput = MutableStateFlow("")
     private val _marginState = MutableStateFlow(
-        MarginMarkupSolver.fromCostAndPrice(1000.0, 1600.0)
+        MarginMarkupSolver.fromCostAndPrice(0.0, 0.0)
     )
     val marginState: StateFlow<MarginMarkupState> = _marginState.asStateFlow()
 
     // Price Waterfall
-    val waterfallRsp = MutableStateFlow("100")
-    val waterfallVat = MutableStateFlow("20")
-    val waterfallRetailerMargin = MutableStateFlow("30")
-    val waterfallFrontDiscount = MutableStateFlow("5")
-    val waterfallBackBonus = MutableStateFlow("8")
-    val waterfallLogistics = MutableStateFlow("3.5")
-    val waterfallCogs = MutableStateFlow("25")
+    val waterfallRsp = MutableStateFlow("")
+    val waterfallVat = MutableStateFlow("")
+    val waterfallRetailerMargin = MutableStateFlow("")
+    val waterfallFrontDiscount = MutableStateFlow("")
+    val waterfallBackBonus = MutableStateFlow("")
+    val waterfallLogistics = MutableStateFlow("")
+    val waterfallCogs = MutableStateFlow("")
 
     private val _waterfallResult = MutableStateFlow(
         PriceWaterfallEngine.calculate(
-            shelfRspWithVat = 100.0,
-            vatRatePct = 20.0,
-            retailerMarginPct = 30.0,
-            frontDiscountPct = 5.0,
-            backBonusPct = 8.0,
-            logisticsCostPerUnit = 3.5,
-            supplierCogs = 25.0
+            shelfRspWithVat = 0.0,
+            vatRatePct = 0.0,
+            retailerMarginPct = 0.0,
+            frontDiscountPct = 0.0,
+            backBonusPct = 0.0,
+            logisticsCostPerUnit = 0.0,
+            supplierCogs = 0.0
         )
     )
     val waterfallResult: StateFlow<PriceWaterfallResult> = _waterfallResult.asStateFlow()
 
     // Promo Break-Even
-    val promoBasePrice = MutableStateFlow("50")
-    val promoUnitCost = MutableStateFlow("30")
-    val promoDiscountPct = MutableStateFlow("20")
-    val promoBaseVolume = MutableStateFlow("1000")
-    val promoSimulatedLift = MutableStateFlow("50")
+    val promoBasePrice = MutableStateFlow("")
+    val promoUnitCost = MutableStateFlow("")
+    val promoDiscountPct = MutableStateFlow("")
+    val promoBaseVolume = MutableStateFlow("")
+    val promoSimulatedLift = MutableStateFlow("")
 
     private val _promoResult = MutableStateFlow(
         PromoBreakEvenEngine.calculate(
-            regularPrice = 50.0,
-            unitCost = 30.0,
-            promoDiscountPct = 20.0,
-            baseVolume = 1000,
-            simulatedVolumeLiftPct = 50.0
+            regularPrice = 0.0,
+            unitCost = 0.0,
+            promoDiscountPct = 0.0,
+            baseVolume = 0,
+            simulatedVolumeLiftPct = 0.0
         )
     )
     val promoResult: StateFlow<PromoBreakEvenResult> = _promoResult.asStateFlow()
@@ -100,12 +100,12 @@ class PricingMarginController(
     fun updateLandedCostCalculations() {
         val fob = fobPriceInput.value.toCleanDouble() ?: 0.0
         val targetLanded = targetLandedCostInput.value.toCleanDouble() ?: 0.0
-        val coeff = expressCoeffInput.value.toCleanDouble() ?: 1.48
+        val coeff = expressCoeffInput.value.toCleanDouble() ?: 1.0
 
-        val logPct = customLogisticsPct.value.toCleanDouble() ?: 15.0
-        val dutyPct = customDutyPct.value.toCleanDouble() ?: 7.5
-        val vatPct = customVatPct.value.toCleanDouble() ?: 20.0
-        val brokerPct = customBrokerPct.value.toCleanDouble() ?: 2.5
+        val logPct = customLogisticsPct.value.toCleanDouble() ?: 0.0
+        val dutyPct = customDutyPct.value.toCleanDouble() ?: 0.0
+        val vatPct = customVatPct.value.toCleanDouble() ?: 0.0
+        val brokerPct = customBrokerPct.value.toCleanDouble() ?: 0.0
 
         if (isLandedReverseMode.value) {
             val result = LandedCostCalculator.calculateReverse(
@@ -117,7 +117,11 @@ class PricingMarginController(
                 brokerFeesPct = brokerPct
             )
             _landedCostResult.value = result
-            fobPriceInput.value = result.fobPrice.toInt().toString()
+            fobPriceInput.value = if (result.fobPrice <= 0.0 && targetLandedCostInput.value.isBlank()) {
+                ""
+            } else {
+                session.formatCleanNum(result.fobPrice)
+            }
         } else {
             val result = LandedCostCalculator.calculateDirect(
                 fobPrice = fob,
@@ -128,7 +132,11 @@ class PricingMarginController(
                 brokerFeesPct = brokerPct
             )
             _landedCostResult.value = result
-            targetLandedCostInput.value = result.landedCost.toInt().toString()
+            targetLandedCostInput.value = if (result.landedCost <= 0.0 && fobPriceInput.value.isBlank()) {
+                ""
+            } else {
+                session.formatCleanNum(result.landedCost)
+            }
         }
     }
 
@@ -157,10 +165,10 @@ class PricingMarginController(
     }
 
     fun recalculateCustomCoefficient() {
-        val logPct = customLogisticsPct.value.toCleanDouble() ?: 15.0
-        val dutyPct = customDutyPct.value.toCleanDouble() ?: 7.5
-        val vatPct = customVatPct.value.toCleanDouble() ?: 20.0
-        val brokerPct = customBrokerPct.value.toCleanDouble() ?: 2.5
+        val logPct = customLogisticsPct.value.toCleanDouble() ?: 0.0
+        val dutyPct = customDutyPct.value.toCleanDouble() ?: 0.0
+        val vatPct = customVatPct.value.toCleanDouble() ?: 0.0
+        val brokerPct = customBrokerPct.value.toCleanDouble() ?: 0.0
         val computedCoeff = LandedCostCalculator.buildCoefficientFromComponents(
             logisticsPct = logPct,
             dutyPct = dutyPct,
@@ -189,10 +197,10 @@ class PricingMarginController(
     }
 
     fun applyFobLandedCostToMargin(landedCost: Double) {
-        marginCostInput.value = landedCost.toInt().toString()
+        marginCostInput.value = session.formatCleanNum(landedCost)
         val currentPrice = marginPriceInput.value.toCleanDouble() ?: 0.0
         if (currentPrice <= landedCost) {
-            marginPriceInput.value = (landedCost / (1.0 - 0.35)).toInt().toString()
+            marginPriceInput.value = session.formatCleanNum(landedCost / (1.0 - 0.35))
         }
         onMarginCostOrPriceChanged()
         session.emitLocalized(
@@ -232,13 +240,13 @@ class PricingMarginController(
     }
 
     fun updateWaterfallCalculations() {
-        val rsp = waterfallRsp.value.toCleanDouble() ?: 100.0
-        val vat = waterfallVat.value.toCleanDouble() ?: 20.0
-        val retMargin = waterfallRetailerMargin.value.toCleanDouble() ?: 30.0
-        val frontDisc = waterfallFrontDiscount.value.toCleanDouble() ?: 5.0
-        val backBonus = waterfallBackBonus.value.toCleanDouble() ?: 8.0
-        val logistics = waterfallLogistics.value.toCleanDouble() ?: 3.5
-        val cogs = waterfallCogs.value.toCleanDouble() ?: 25.0
+        val rsp = waterfallRsp.value.toCleanDouble() ?: 0.0
+        val vat = waterfallVat.value.toCleanDouble() ?: 0.0
+        val retMargin = waterfallRetailerMargin.value.toCleanDouble() ?: 0.0
+        val frontDisc = waterfallFrontDiscount.value.toCleanDouble() ?: 0.0
+        val backBonus = waterfallBackBonus.value.toCleanDouble() ?: 0.0
+        val logistics = waterfallLogistics.value.toCleanDouble() ?: 0.0
+        val cogs = waterfallCogs.value.toCleanDouble() ?: 0.0
 
         _waterfallResult.value = PriceWaterfallEngine.calculate(
             shelfRspWithVat = rsp,
@@ -253,25 +261,20 @@ class PricingMarginController(
 
     fun importCogsFromLandedCost() {
         val landed = _landedCostResult.value.landedCost
-        val unitCogs = if (landed > 500.0 && (waterfallRsp.value.toCleanDouble() ?: 100.0) < 500.0) {
-            landed / 1000.0
-        } else {
-            landed
-        }
-        waterfallCogs.value = if (unitCogs % 1.0 == 0.0) unitCogs.toInt().toString() else String.format(Locale.US, "%.1f", unitCogs)
+        waterfallCogs.value = if (landed > 0.0) session.formatCleanNum(landed) else ""
         updateWaterfallCalculations()
         session.emitLocalized(
-            "COGS updated from Landed Cost: ${session.formatCurrency(unitCogs)}",
-            "Себестоимость COGS обновлена из Landed Cost: ${session.formatCurrency(unitCogs)}"
+            "COGS updated from Landed Cost: ${session.formatCurrency(landed)}",
+            "Себестоимость COGS обновлена из Landed Cost: ${session.formatCurrency(landed)}"
         )
     }
 
     fun updatePromoCalculations() {
-        val price = promoBasePrice.value.toCleanDouble() ?: 50.0
-        val cost = promoUnitCost.value.toCleanDouble() ?: 30.0
-        val disc = promoDiscountPct.value.toCleanDouble() ?: 20.0
-        val vol = promoBaseVolume.value.toCleanInt() ?: 1000
-        val simLift = promoSimulatedLift.value.toCleanDouble() ?: 50.0
+        val price = promoBasePrice.value.toCleanDouble() ?: 0.0
+        val cost = promoUnitCost.value.toCleanDouble() ?: 0.0
+        val disc = promoDiscountPct.value.toCleanDouble() ?: 0.0
+        val vol = promoBaseVolume.value.toCleanInt() ?: 0
+        val simLift = promoSimulatedLift.value.toCleanDouble() ?: 0.0
 
         _promoResult.value = PromoBreakEvenEngine.calculate(
             regularPrice = price,
@@ -285,8 +288,8 @@ class PricingMarginController(
     fun importPromoFromWaterfall() {
         val net = _waterfallResult.value.netNetPrice
         val cogs = _waterfallResult.value.supplierCogs
-        promoBasePrice.value = net.toString()
-        promoUnitCost.value = cogs.toString()
+        promoBasePrice.value = if (net > 0.0) session.formatCleanNum(net) else ""
+        promoUnitCost.value = if (cogs > 0.0) session.formatCleanNum(cogs) else ""
         updatePromoCalculations()
         session.emitLocalized(
             "Promo data loaded from Price Waterfall (Price: ${session.formatCurrency(net)}, Cost: ${session.formatCurrency(cogs)})",

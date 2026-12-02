@@ -743,10 +743,10 @@ private fun SingleModuleWorkspace(
                                 HurdleRoicGuardrailCard(viewModel = viewModel)
                             }
                             AppModule.COHORT_ROI -> RoiPnlModeler(
-                                initialCac = viewModel.cac.value.toDoubleOrNull() ?: 4000.0,
+                                initialCac = viewModel.cac.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 initialLtv = viewModel.ltvMetrics.value.ltv,
-                                initialChurnRatePct = viewModel.churnRatePct.value.toDoubleOrNull() ?: 2.5,
-                                initialGrossMarginPct = viewModel.grossMarginPct.value.toDoubleOrNull() ?: 75.0,
+                                initialChurnRatePct = viewModel.churnRatePct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                                initialGrossMarginPct = viewModel.grossMarginPct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 currencySymbol = activeCurrency.symbol,
                                 onApplyForecastToPnl = { forecast -> viewModel.applyRoiPnlForecast(forecast) },
                                 modifier = Modifier.fillMaxWidth()

@@ -152,6 +152,7 @@ fun FxStressTestCard(
             }
 
             // Key Metrics: Wipeout Threshold, Buffer, Base Margin
+            val hasFxInputs = result.contractPrice > 0.0 || result.cogsForeignAmount > 0.0
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -177,13 +178,13 @@ fun FxStressTestCard(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (result.marginWipeoutRate.isFinite()) "${result.marginWipeoutRate}" else "∞",
+                            text = if (!hasFxInputs) "—" else if (result.marginWipeoutRate.isFinite()) "${result.marginWipeoutRate}" else "∞",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
-                            color = if (result.isAlreadyNegative) Color(0xFFFF5252) else GoldAccent
+                            color = if (!hasFxInputs) MaterialTheme.colorScheme.onSurfaceVariant else if (result.isAlreadyNegative) Color(0xFFFF5252) else GoldAccent
                         )
                         Text(
-                            text = "1 $foreignCurr = ${if (result.marginWipeoutRate.isFinite()) result.marginWipeoutRate else "∞"} $baseSym",
+                            text = if (!hasFxInputs) "1 $foreignCurr = — $baseSym" else "1 $foreignCurr = ${if (result.marginWipeoutRate.isFinite()) result.marginWipeoutRate else "∞"} $baseSym",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -210,13 +211,13 @@ fun FxStressTestCard(
                         Spacer(modifier = Modifier.height(4.dp))
                         val isPositive = result.safetyBufferPct > 0.0 && !result.isAlreadyNegative
                         Text(
-                            text = if (result.marginWipeoutRate.isFinite()) "+${result.safetyBufferPct}%" else "100%",
+                            text = if (!hasFxInputs) "—" else if (result.marginWipeoutRate.isFinite()) "+${result.safetyBufferPct}%" else "100%",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
-                            color = if (isPositive) EmeraldPrimary else Color(0xFFFF5252)
+                            color = if (!hasFxInputs) MaterialTheme.colorScheme.onSurfaceVariant else if (isPositive) EmeraldPrimary else Color(0xFFFF5252)
                         )
                         Text(
-                            text = "+${result.safetyBufferPoints} ${tr("pts", "руб/п.)")}",
+                            text = if (!hasFxInputs) "—" else "+${result.safetyBufferPoints} ${tr("pts", "руб/п.)")}",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -245,7 +246,7 @@ fun FxStressTestCard(
                             text = "${result.baseMarginPct}%",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
-                            color = if (result.baseMarginPct >= 10.0) EmeraldPrimary else GoldAccent
+                            color = if (!hasFxInputs) MaterialTheme.colorScheme.onSurfaceVariant else if (result.baseMarginPct >= 10.0) EmeraldPrimary else GoldAccent
                         )
                         Text(
                             text = "${tr("Profit", "Прибыль")}: ${viewModel.formatCurrency(result.baseProfit)}",

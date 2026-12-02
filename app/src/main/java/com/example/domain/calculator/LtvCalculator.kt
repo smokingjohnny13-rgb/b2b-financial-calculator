@@ -19,7 +19,7 @@ object LtvCalculator {
         cac: Double
     ): LtvMetrics {
         val safeMarginRate = max(0.0, grossMarginPct / 100.0)
-        val safeChurnRate = if (churnRatePct <= 0.0001) 0.001 else churnRatePct / 100.0
+        val safeChurnRate = if (churnRatePct > 0.0) churnRatePct / 100.0 else 0.0
         val safeCac = max(0.0, cac)
         val safeArpu = max(0.0, arpu)
 

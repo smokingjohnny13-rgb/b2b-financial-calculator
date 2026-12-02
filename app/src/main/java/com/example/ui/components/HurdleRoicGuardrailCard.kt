@@ -75,13 +75,16 @@ fun HurdleRoicGuardrailCard(
 
     val hurdlePresets = listOf(16, 18, 20, 24)
 
+    val hasHurdleInputs = result.tiedUpCapital > 0.0
+    val neutralTint = MaterialTheme.colorScheme.onSurfaceVariant
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(ExecutiveSurface)
             .border(
                 width = 1.dp,
-                color = if (result.isValueAccretive) ExecutiveBorder else Color(0xFFFF5252).copy(alpha = 0.6f),
+                color = if (!hasHurdleInputs || result.isValueAccretive) ExecutiveBorder else Color(0xFFFF5252).copy(alpha = 0.6f),
                 shape = RoundedCornerShape(16.dp)
             )
             .padding(16.dp)
@@ -103,15 +106,18 @@ fun HurdleRoicGuardrailCard(
                             .size(36.dp)
                             .clip(CircleShape)
                             .background(
-                                if (result.isValueAccretive) EmeraldPrimary.copy(alpha = 0.15f)
-                                else Color(0xFFFF5252).copy(alpha = 0.15f)
+                                when {
+                                    !hasHurdleInputs -> ExecutiveSurfaceVariant
+                                    result.isValueAccretive -> EmeraldPrimary.copy(alpha = 0.15f)
+                                    else -> Color(0xFFFF5252).copy(alpha = 0.15f)
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (result.isValueAccretive) Icons.Default.Shield else Icons.Default.Warning,
+                            imageVector = if (!hasHurdleInputs || result.isValueAccretive) Icons.Default.Shield else Icons.Default.Warning,
                             contentDescription = null,
-                            tint = if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252),
+                            tint = if (!hasHurdleInputs) neutralTint else if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -121,7 +127,7 @@ fun HurdleRoicGuardrailCard(
                             text = tr("HURDLE RATE & ROIC GUARDRAIL", "БАРЬЕРНАЯ СТАВКА И ROIC"),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252),
+                            color = if (!hasHurdleInputs) MaterialTheme.colorScheme.onSurface else if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252),
                             letterSpacing = 0.5.sp
                         )
                         Text(
@@ -163,13 +169,19 @@ fun HurdleRoicGuardrailCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (result.isValueAccretive) EmeraldPrimary.copy(alpha = 0.12f)
-                        else Color(0xFFFF5252).copy(alpha = 0.15f)
+                        when {
+                            !hasHurdleInputs -> ExecutiveCard
+                            result.isValueAccretive -> EmeraldPrimary.copy(alpha = 0.12f)
+                            else -> Color(0xFFFF5252).copy(alpha = 0.15f)
+                        }
                     )
                     .border(
                         1.dp,
-                        if (result.isValueAccretive) EmeraldPrimary.copy(alpha = 0.4f)
-                        else Color(0xFFFF5252).copy(alpha = 0.5f),
+                        when {
+                            !hasHurdleInputs -> ExecutiveBorder
+                            result.isValueAccretive -> EmeraldPrimary.copy(alpha = 0.4f)
+                            else -> Color(0xFFFF5252).copy(alpha = 0.5f)
+                        },
                         RoundedCornerShape(12.dp)
                     )
                     .padding(12.dp)
@@ -179,33 +191,38 @@ fun HurdleRoicGuardrailCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = if (result.isValueAccretive) Icons.Default.CheckCircle else Icons.Default.Warning,
+                        imageVector = if (!hasHurdleInputs) Icons.Default.Shield else if (result.isValueAccretive) Icons.Default.CheckCircle else Icons.Default.Warning,
                         contentDescription = null,
-                        tint = if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252),
+                        tint = if (!hasHurdleInputs) neutralTint else if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252),
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = if (result.isValueAccretive)
-                                tr("VALUE ACCRETIVE DEAL", "СДЕЛКА СОЗДАЕТ СТОИМОСТЬ")
-                            else
-                                tr("VALUE DESTRUCTIVE DEAL!", "СДЕЛКА РАЗРУШАЕТ КАПИТАЛ!"),
+                            text = when {
+                                !hasHurdleInputs -> tr("AWAITING CAPITAL INPUT", "ОЖИДАНИЕ ДАННЫХ")
+                                result.isValueAccretive -> tr("VALUE ACCRETIVE DEAL", "СДЕЛКА СОЗДАЕТ СТОИМОСТЬ")
+                                else -> tr("VALUE DESTRUCTIVE DEAL!", "СДЕЛКА РАЗРУШАЕТ КАПИТАЛ!")
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Black,
-                            color = if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252)
+                            color = if (!hasHurdleInputs) neutralTint else if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252)
                         )
                         Text(
-                            text = if (result.isValueAccretive)
-                                tr(
+                            text = when {
+                                !hasHurdleInputs -> tr(
+                                    "Enter net profit, tied-up capital, cycle days, and WACC (or click Sync Deal) to evaluate ROIC.",
+                                    "Укажите чистую прибыль, замороженный капитал, цикл и WACC (или нажмите «Синхр.») для расчёта ROIC."
+                                )
+                                result.isValueAccretive -> tr(
                                     "ROIC (${result.annualizedRoicPct}%) beats hurdle rate by +${result.roicSpreadPct}%. EVA: +${viewModel.formatCurrency(result.economicValueAdded)}",
                                     "ROIC (${result.annualizedRoicPct}%) выше барьерной ставки на +${result.roicSpreadPct}%. EVA: +${viewModel.formatCurrency(result.economicValueAdded)}"
                                 )
-                            else
-                                tr(
+                                else -> tr(
                                     "ROIC (${result.annualizedRoicPct}%) is below WACC (${result.corporateHurdleRatePct}%). Funds earn more in risk-free deposit! EVA: -${viewModel.formatCurrency(-result.economicValueAdded)}",
                                     "ROIC (${result.annualizedRoicPct}%) ниже ставки WACC (${result.corporateHurdleRatePct}%). Деньги выгоднее положить на депозит! Убыток EVA: -${viewModel.formatCurrency(-result.economicValueAdded)}"
-                                ),
+                                )
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -239,10 +256,10 @@ fun HurdleRoicGuardrailCard(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${result.annualizedRoicPct}%",
+                            text = if (!hasHurdleInputs) "—" else "${result.annualizedRoicPct}%",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
-                            color = if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252)
+                            color = if (!hasHurdleInputs) neutralTint else if (result.isValueAccretive) EmeraldPrimary else Color(0xFFFF5252)
                         )
                         Text(
                             text = "${result.turnsPerYear} ${tr("turns/yr", "обор/год")}",

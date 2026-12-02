@@ -25,9 +25,9 @@ data class CashGapResult(
     val inventoryValue: Double = 0.0,
     val accountsPayable: Double = 0.0,
     val netWorkingCapital: Double = 0.0,
-    val factoringAdvancePct: Double = 85.0,
-    val factoringFeePct: Double = 1.5,
-    val factoringInterestRatePct: Double = 20.0,
+    val factoringAdvancePct: Double = 0.0,
+    val factoringFeePct: Double = 0.0,
+    val factoringInterestRatePct: Double = 0.0,
     val factoringAdvanceAmount: Double = 0.0,
     val factoringServiceFee: Double = 0.0,
     val factoringInterestCost: Double = 0.0,
@@ -47,16 +47,16 @@ object CashGapEngine {
      * overdraft bridge financing, and invoice factoring arbitrage.
      */
     fun calculate(
-        dealRevenue: Double = 100000.0,
-        cogsTotal: Double = 70000.0,
-        prepaidPct: Double = 20.0,
-        supplierPayDays: Int = 30,
-        customerPayDays: Int = 60,
-        inventoryDays: Int = 15,
-        overdraftRatePct: Double = 22.0,
-        factoringAdvancePct: Double = 85.0,
-        factoringFeePct: Double = 1.5,
-        factoringInterestRatePct: Double = 20.0
+        dealRevenue: Double = 0.0,
+        cogsTotal: Double = 0.0,
+        prepaidPct: Double = 0.0,
+        supplierPayDays: Int = 0,
+        customerPayDays: Int = 0,
+        inventoryDays: Int = 0,
+        overdraftRatePct: Double = 0.0,
+        factoringAdvancePct: Double = 0.0,
+        factoringFeePct: Double = 0.0,
+        factoringInterestRatePct: Double = 0.0
     ): CashGapResult {
         val safeRev = max(0.0, dealRevenue)
         val safeCogs = max(0.0, cogsTotal)
@@ -92,7 +92,7 @@ object CashGapEngine {
         val nwc = max(0.0, ar + inv - ap)
 
         // --- P2: Factoring of Accounts Receivable ---
-        val safeAdvPct = factoringAdvancePct.coerceIn(50.0, 100.0)
+        val safeAdvPct = factoringAdvancePct.coerceIn(0.0, 100.0)
         val safeFeePct = max(0.0, factoringFeePct)
         val safeFactRate = max(0.0, factoringInterestRatePct) / 100.0
 

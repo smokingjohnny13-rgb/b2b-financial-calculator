@@ -46,6 +46,8 @@ import com.example.ui.components.AiDealAuditDialog
 import com.example.ui.components.CommercialOcrDialog
 import com.example.ui.components.FinancialFormulaDialog
 import com.example.util.configureAppCheck
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -58,10 +60,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -91,6 +95,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -178,6 +183,7 @@ fun BigDealAppRoot(
     var showFormulaGlossary by remember { mutableStateOf(false) }
     var showPdfExportMenu by remember { mutableStateOf(false) }
     var showMoreToolsMenu by remember { mutableStateOf(false) }
+    var showBatchVolumeDialog by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -194,12 +200,71 @@ fun BigDealAppRoot(
     val tabs = NavigationTab.values()
     val activeDealTitle by viewModel.dealTitle.collectAsState()
     val activeClientName by viewModel.clientName.collectAsState()
+    val batchVolume by viewModel.dealApprovalVolumeUnits.collectAsState()
     val context = LocalContext.current
 
     val currentLanguage by viewModel.appLanguage.collectAsState()
     val isDarkTheme by viewModel.isDarkTheme.collectAsState()
     val showKamOnePager by viewModel.showKamOnePagerDialog.collectAsState()
     val aiAuditState by viewModel.aiAuditState.collectAsState()
+
+    if (showBatchVolumeDialog) {
+        var volInput by remember(batchVolume) { mutableStateOf(batchVolume) }
+        AlertDialog(
+            onDismissRequest = { showBatchVolumeDialog = false },
+            containerColor = ExecutiveSurface,
+            title = {
+                Text(
+                    text = tr("Batch / Contract Volume (pcs)", "Объём партии / контракта (шт)"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = tr(
+                            "Used to scale per-unit costs & prices (FOB, Waterfall, KAM) into total contract P&L, Financing, and Scoring.",
+                            "Используется для пересчёта цен за единицу (FOB, Водопад, КАМ) в общую сумму контракта, P&L и скоринг."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = volInput,
+                        onValueChange = { volInput = it.filter { ch -> ch.isDigit() } },
+                        singleLine = true,
+                        label = { Text(tr("Units (pcs)", "Количество (шт)")) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("batch_volume_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateBatchVolume(volInput)
+                        showBatchVolumeDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                    modifier = Modifier.testTag("btn_save_batch_volume")
+                ) {
+                    Text(
+                        text = tr("Apply", "Применить"),
+                        color = if (isDarkTheme) Color(0xFF052419) else Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchVolumeDialog = false }) {
+                    Text(tr("Cancel", "Отмена"))
+                }
+            }
+        )
+    }
 
     if (showCurrencyDialog) {
         CurrencySelectionDialog(
@@ -583,8 +648,8 @@ fun BigDealAppRoot(
                 )
 
                 // Active Deal Context Banner Strip
-                val activeDeal = activeDealTitle.ifBlank { tr("Commercial Contract Proposal", "Коммерческое предложение") }
-                val activeClient = activeClientName.ifBlank { tr("Enterprise Client", "Корпоративный клиент") }
+                val activeDeal = activeDealTitle.ifBlank { tr("Untitled Deal", "Без названия") }
+                val activeClient = activeClientName.ifBlank { tr("No Client", "Без клиента") }
 
                 Surface(
                     color = ExecutiveSurface.copy(alpha = 0.9f),
@@ -621,6 +686,20 @@ fun BigDealAppRoot(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = { showBatchVolumeDialog = true },
+                                color = ExecutiveSurfaceVariant,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.testTag("strip_batch_volume")
+                            ) {
+                                Text(
+                                    text = "×${batchVolume.ifBlank { "0" }} ${tr("pcs", "шт")} ✎",
+                                    fontSize = 10.sp,
+                                    color = CyanInk,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
                             Surface(
                                 onClick = { viewModel.toggleKamOnePager(true) },
                                 color = EmeraldPrimary.copy(alpha = 0.14f),
@@ -731,7 +810,7 @@ fun BigDealAppRoot(
                         activeModule = activeModule,
                         onSelectModule = { activeModuleName = it?.name },
                         onJumpToModule = jumpToModule,
-                        onNavigateToVault = { viewModel.selectTab(3) }
+                        onNavigateToVault = { viewModel.navigateToDealScoring() }
                     )
                     1 -> ModulesHubScreen(
                         domainCategory = DealModuleCategory.FINANCE,
@@ -739,7 +818,7 @@ fun BigDealAppRoot(
                         activeModule = activeModule,
                         onSelectModule = { activeModuleName = it?.name },
                         onJumpToModule = jumpToModule,
-                        onNavigateToVault = { viewModel.selectTab(3) }
+                        onNavigateToVault = { viewModel.navigateToDealScoring() }
                     )
                     2 -> ModulesHubScreen(
                         domainCategory = DealModuleCategory.ANALYTICS,
@@ -747,7 +826,7 @@ fun BigDealAppRoot(
                         activeModule = activeModule,
                         onSelectModule = { activeModuleName = it?.name },
                         onJumpToModule = jumpToModule,
-                        onNavigateToVault = { viewModel.selectTab(3) }
+                        onNavigateToVault = { viewModel.navigateToDealScoring() }
                     )
                     3 -> DealVaultScreen(viewModel = viewModel)
                 }

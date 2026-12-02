@@ -182,7 +182,11 @@ object TornadoSensitivityEngine {
             .mapIndexed { index, factor -> factor.copy(rank = index + 1) }
 
         val dominant = sortedFactors.firstOrNull()
-        val priceVsVolRatio = if (volumeImpact > 0.0) r2(priceImpact / volumeImpact) else 1.0
+        val priceVsVolRatio = when {
+            volumeImpact > 0.0 -> r2(priceImpact / volumeImpact)
+            priceImpact > 0.0 -> 1.0
+            else -> 0.0
+        }
 
         return TornadoAnalysisResult(
             baseRevenue = r2(safeRevenue),

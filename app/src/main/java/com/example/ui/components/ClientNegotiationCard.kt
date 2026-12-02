@@ -723,9 +723,9 @@ private fun AddNegotiationRoundDialog(
 ) {
     var demandsInput by remember { mutableStateOf("") }
     var counterInput by remember { mutableStateOf("") }
-    var discInput by remember { mutableStateOf("5.0") }
-    var bonusInput by remember { mutableStateOf("6.0") }
-    var termsInput by remember { mutableStateOf("30") }
+    var discInput by remember { mutableStateOf("") }
+    var bonusInput by remember { mutableStateOf("") }
+    var termsInput by remember { mutableStateOf("") }
     var isLocked by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -782,9 +782,9 @@ private fun AddNegotiationRoundDialog(
                     onAdd(
                         demandsInput.ifBlank { "Запрос специальных условий" },
                         counterInput.ifBlank { "Предложено сохранение маржинального коридора" },
-                        discInput.toDoubleOrNull() ?: 5.0,
-                        bonusInput.toDoubleOrNull() ?: 6.0,
-                        termsInput.toIntOrNull() ?: 30,
+                        discInput.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                        bonusInput.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                        termsInput.toIntOrNull() ?: 0,
                         if (isLocked) "TERMS_LOCKED" else "COUNTER_OFFER_PENDING"
                     )
                 }
@@ -808,14 +808,15 @@ private fun ClientEditDialog(
     onDismiss: () -> Unit,
     onSave: (ClientNegotiationProfile) -> Unit
 ) {
+    fun fmtClean(v: Double): String = if (v <= 0.0) "" else if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
     var nameInput by remember { mutableStateOf(if (isNew) "" else initialClient?.name ?: "") }
     var industryInput by remember { mutableStateOf(if (isNew) "" else initialClient?.industry ?: "") }
-    var creditLimitInput by remember { mutableStateOf(if (isNew) "100000" else "%.0f".format(initialClient?.creditLimit ?: 100000.0)) }
-    var termsDaysInput by remember { mutableStateOf(if (isNew) "30" else (initialClient?.agreedPaymentTermsDays ?: 30).toString()) }
-    var onInvDiscountInput by remember { mutableStateOf(if (isNew) "5.0" else "%.1f".format(initialClient?.standardOnInvoiceDiscountPct ?: 5.0)) }
-    var maxDiscountInput by remember { mutableStateOf(if (isNew) "10.0" else "%.1f".format(initialClient?.maxAllowedDiscountPct ?: 10.0)) }
-    var offInvBonusInput by remember { mutableStateOf(if (isNew) "6.0" else "%.1f".format(initialClient?.standardOffInvoiceBonusPct ?: 6.0)) }
-    var annualRebateInput by remember { mutableStateOf(if (isNew) "2.5" else "%.1f".format(initialClient?.annualVolumeRebatePct ?: 2.5)) }
+    var creditLimitInput by remember { mutableStateOf(if (isNew) "" else fmtClean(initialClient?.creditLimit ?: 0.0)) }
+    var termsDaysInput by remember { mutableStateOf(if (isNew || (initialClient?.agreedPaymentTermsDays ?: 0) <= 0) "" else initialClient!!.agreedPaymentTermsDays.toString()) }
+    var onInvDiscountInput by remember { mutableStateOf(if (isNew) "" else fmtClean(initialClient?.standardOnInvoiceDiscountPct ?: 0.0)) }
+    var maxDiscountInput by remember { mutableStateOf(if (isNew) "" else fmtClean(initialClient?.maxAllowedDiscountPct ?: 0.0)) }
+    var offInvBonusInput by remember { mutableStateOf(if (isNew) "" else fmtClean(initialClient?.standardOffInvoiceBonusPct ?: 0.0)) }
+    var annualRebateInput by remember { mutableStateOf(if (isNew) "" else fmtClean(initialClient?.annualVolumeRebatePct ?: 0.0)) }
     var notesInput by remember { mutableStateOf(if (isNew) "" else initialClient?.notes ?: "") }
 
     val scrollState = rememberScrollState()
@@ -916,14 +917,14 @@ private fun ClientEditDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val finalName = nameInput.ifBlank { if (isNew) "New Client Corporation" else (initialClient?.name ?: "Client") }
-                    val finalIndustry = industryInput.ifBlank { "B2B Trade & Distribution" }
-                    val finalCredit = creditLimitInput.toDoubleOrNull() ?: 150000.0
-                    val finalTerms = termsDaysInput.toIntOrNull() ?: 30
-                    val finalOnInv = onInvDiscountInput.toDoubleOrNull() ?: 5.0
-                    val finalMaxDisc = maxDiscountInput.toDoubleOrNull() ?: 10.0
-                    val finalBonus = offInvBonusInput.toDoubleOrNull() ?: 6.0
-                    val finalRebate = annualRebateInput.toDoubleOrNull() ?: 2.5
+                    val finalName = nameInput.ifBlank { if (isNew) "New Client" else (initialClient?.name ?: "Client") }
+                    val finalIndustry = industryInput.trim()
+                    val finalCredit = creditLimitInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+                    val finalTerms = termsDaysInput.toIntOrNull() ?: 0
+                    val finalOnInv = onInvDiscountInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+                    val finalMaxDisc = maxDiscountInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+                    val finalBonus = offInvBonusInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+                    val finalRebate = annualRebateInput.replace(',', '.').toDoubleOrNull() ?: 0.0
 
                     val updated = if (isNew || initialClient == null) {
                         ClientNegotiationProfile(

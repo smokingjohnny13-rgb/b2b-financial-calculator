@@ -170,7 +170,7 @@ fun PaymentTermsCard(
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(dayPresets) { d ->
-                        val isSelected = (daysInput.toIntOrNull() ?: 60) == d
+                        val isSelected = daysInput.toIntOrNull() == d
                         FilterChip(
                             selected = isSelected,
                             onClick = {

@@ -26,17 +26,34 @@ object HurdleRoicEngine {
      * or destroys value by tying up working capital at sub-par annual returns.
      */
     fun calculate(
-        dealRevenue: Double = 100000.0,
-        dealNetProfit: Double = 7000.0,
-        tiedUpCapital: Double = 65000.0,
-        cycleDays: Int = 90,
-        corporateHurdleRatePct: Double = 20.0
+        dealRevenue: Double = 0.0,
+        dealNetProfit: Double = 0.0,
+        tiedUpCapital: Double = 0.0,
+        cycleDays: Int = 0,
+        corporateHurdleRatePct: Double = 0.0
     ): HurdleRoicResult {
         val safeRev = max(0.0, dealRevenue)
         val safeProfit = dealNetProfit
-        val safeCapital = max(1.0, tiedUpCapital)
-        val safeDays = max(1, cycleDays)
+        val safeCapital = max(0.0, tiedUpCapital)
+        val safeDays = max(0, cycleDays)
         val safeHurdle = max(0.0, corporateHurdleRatePct)
+
+        if (safeCapital <= 0.0 || safeDays <= 0) {
+            return HurdleRoicResult(
+                dealRevenue = r2(safeRev),
+                dealNetProfit = r2(safeProfit),
+                tiedUpCapital = r2(safeCapital),
+                cycleDays = safeDays,
+                corporateHurdleRatePct = r2(safeHurdle),
+                nominalMarginPct = if (safeRev > 0) r2((safeProfit / safeRev) * 100.0) else 0.0,
+                turnsPerYear = 0.0,
+                annualizedRoicPct = 0.0,
+                capitalCharge = 0.0,
+                economicValueAdded = r2(safeProfit),
+                isValueAccretive = false,
+                roicSpreadPct = 0.0
+            )
+        }
 
         val nominalMarginPct = if (safeRev > 0) (safeProfit / safeRev) * 100.0 else 0.0
         val turnsPerYear = 365.0 / safeDays.toDouble()

@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PriceCheck
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -33,8 +35,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -83,6 +88,12 @@ fun CommercialAnalystCard(
     val basketItems by viewModel.basketItems.collectAsState()
     val basketResult by viewModel.blendedBasketResult.collectAsState()
     var showBasketEditor by remember { mutableStateOf(false) }
+    var showAddSkuForm by remember { mutableStateOf(false) }
+    var newSkuName by remember { mutableStateOf("") }
+    var newSkuVolume by remember { mutableStateOf("") }
+    var newSkuPrice by remember { mutableStateOf("") }
+    var newSkuCogs by remember { mutableStateOf("") }
+    var newSkuIsKvi by remember { mutableStateOf(false) }
 
     // 3. Rebate Tiers state
     val rebateVolume by viewModel.rebateActualVolume.collectAsState()
@@ -388,19 +399,129 @@ fun CommercialAnalystCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         AssistChip(
-                            onClick = { showBasketEditor = !showBasketEditor },
-                            label = { Text(if (showBasketEditor) tr("Done", "Готово") else tr("Edit Mix", "Настроить"), fontSize = 10.sp) },
+                            onClick = { showAddSkuForm = !showAddSkuForm },
+                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            label = { Text(tr("SKU", "SKU"), fontSize = 10.sp) },
                             colors = AssistChipDefaults.assistChipColors(
-                                containerColor = if (showBasketEditor) ElectricCyan.copy(alpha = 0.2f) else ExecutiveSurfaceVariant,
-                                labelColor = if (showBasketEditor) ElectricCyan else MaterialTheme.colorScheme.onSurface
+                                containerColor = if (showAddSkuForm) EmeraldPrimary.copy(alpha = 0.2f) else ExecutiveSurfaceVariant,
+                                labelColor = if (showAddSkuForm) EmeraldPrimary else MaterialTheme.colorScheme.onSurface
                             ),
-                            modifier = Modifier.testTag("chip_toggle_basket_editor")
+                            modifier = Modifier.testTag("chip_add_basket_sku")
                         )
-                        IconButton(
-                            onClick = { viewModel.resetBasketToDefaults() },
-                            modifier = Modifier.size(28.dp).testTag("btn_reset_basket")
+                        if (basketItems.isNotEmpty()) {
+                            AssistChip(
+                                onClick = { showBasketEditor = !showBasketEditor },
+                                label = { Text(if (showBasketEditor) tr("Done", "Готово") else tr("Edit", "Изм."), fontSize = 10.sp) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = if (showBasketEditor) ElectricCyan.copy(alpha = 0.2f) else ExecutiveSurfaceVariant,
+                                    labelColor = if (showBasketEditor) ElectricCyan else MaterialTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier.testTag("chip_toggle_basket_editor")
+                            )
+                            IconButton(
+                                onClick = { viewModel.resetBasketToDefaults() },
+                                modifier = Modifier.size(28.dp).testTag("btn_reset_basket")
+                            ) {
+                                Icon(Icons.Default.RestartAlt, contentDescription = tr("Clear Basket", "Очистить корзину"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = showAddSkuForm) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ExecutiveCard)
+                            .border(1.dp, EmeraldPrimary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = tr("ADD SKU TO BASKET", "ДОБАВИТЬ ПОЗИЦИЮ SKU"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldPrimary
+                        )
+                        OutlinedTextField(
+                            value = newSkuName,
+                            onValueChange = { newSkuName = it },
+                            label = { Text(tr("SKU / Product Name", "Название товара / SKU")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("input_new_sku_name")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Default.RestartAlt, contentDescription = tr("Reset", "Сброс"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            FinancialInputField(
+                                value = newSkuVolume,
+                                onValueChange = { newSkuVolume = it },
+                                label = tr("Vol", "Объём"),
+                                modifier = Modifier.weight(1f),
+                                testTag = "input_new_sku_vol"
+                            )
+                            FinancialInputField(
+                                value = newSkuPrice,
+                                onValueChange = { newSkuPrice = it },
+                                label = tr("Price", "Цена"),
+                                prefix = currencySym,
+                                modifier = Modifier.weight(1f),
+                                testTag = "input_new_sku_price"
+                            )
+                            FinancialInputField(
+                                value = newSkuCogs,
+                                onValueChange = { newSkuCogs = it },
+                                label = tr("COGS", "Себест."),
+                                prefix = currencySym,
+                                modifier = Modifier.weight(1f),
+                                testTag = "input_new_sku_cogs"
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(
+                                    checked = newSkuIsKvi,
+                                    onCheckedChange = { newSkuIsKvi = it },
+                                    modifier = Modifier.testTag("switch_new_sku_kvi")
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = tr("KVI Anchor (Low Margin)", "KVI (Якорный товар)"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            val defaultSkuLabel = tr("SKU #${basketItems.size + 1}", "SKU №${basketItems.size + 1}")
+                            Button(
+                                onClick = {
+                                    val vol = newSkuVolume.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                    val price = newSkuPrice.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                    val cogs = newSkuCogs.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                    viewModel.addBasketItem(
+                                        name = newSkuName.ifBlank { defaultSkuLabel },
+                                        volume = vol,
+                                        unitPrice = price,
+                                        unitCogs = cogs,
+                                        isKvi = newSkuIsKvi
+                                    )
+                                    newSkuName = ""
+                                    newSkuVolume = ""
+                                    newSkuPrice = ""
+                                    newSkuCogs = ""
+                                    newSkuIsKvi = false
+                                    showAddSkuForm = false
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                modifier = Modifier.testTag("btn_confirm_add_sku")
+                            ) {
+                                Text(tr("Add", "Добавить"), color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -475,101 +596,151 @@ fun CommercialAnalystCard(
                 }
 
                 // SKU Items List
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    basketItems.forEach { item ->
+                if (basketItems.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ExecutiveCard)
+                            .border(1.dp, ExecutiveBorder, RoundedCornerShape(10.dp))
+                            .padding(14.dp)
+                    ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (item.isKvi) MaterialTheme.colorScheme.error.copy(alpha = 0.08f) else ExecutiveSurfaceVariant)
-                                .border(0.5.dp, if (item.isKvi) MaterialTheme.colorScheme.error.copy(alpha = 0.3f) else ExecutiveBorder, RoundedCornerShape(8.dp))
-                                .padding(8.dp)
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(
+                                text = tr(
+                                    "Basket is empty. Add SKUs to model blended package margin.",
+                                    "Корзина SKU пуста. Добавьте позиции, чтобы рассчитать средневзвешенную маржу пакета."
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = { showAddSkuForm = true },
+                                modifier = Modifier.testTag("btn_empty_add_sku")
                             ) {
-                                Column(modifier = Modifier.weight(1.5f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (item.isKvi) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
-                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                                            ) {
-                                                Text("KVI", color = MaterialTheme.colorScheme.error, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = EmeraldPrimary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(tr("Add SKU", "Добавить SKU"), color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        basketItems.forEach { item ->
+                            val cleanVol = if (item.volume % 1.0 == 0.0) item.volume.toLong().toString() else String.format(Locale.US, "%.2f", item.volume)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (item.isKvi) MaterialTheme.colorScheme.error.copy(alpha = 0.08f) else ExecutiveSurfaceVariant)
+                                    .border(0.5.dp, if (item.isKvi) MaterialTheme.colorScheme.error.copy(alpha = 0.3f) else ExecutiveBorder, RoundedCornerShape(8.dp))
+                                    .padding(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1.5f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (item.isKvi) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text("KVI", color = MaterialTheme.colorScheme.error, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                Spacer(modifier = Modifier.width(4.dp))
                                             }
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = item.name,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                                maxLines = 1
+                                            )
                                         }
                                         Text(
-                                            text = item.name,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            maxLines = 1
+                                            text = "$cleanVol ${tr("units", "шт.")} × ${viewModel.formatCurrency(item.unitPrice)} (COGS: ${viewModel.formatCurrency(item.unitCogs)})",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Text(
-                                        text = "${item.volume.toInt()} ${tr("units", "шт.")} × ${viewModel.formatCurrency(item.unitPrice)} (COGS: ${viewModel.formatCurrency(item.unitCogs)})",
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "${String.format(Locale.US, "%.1f", item.marginPct)}%",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (item.marginPct >= 30.0) EmeraldPrimary else if (item.marginPct >= 10.0) GoldAccent else MaterialTheme.colorScheme.error
+                                            )
+                                            Text(
+                                                text = viewModel.formatCurrency(item.grossProfit),
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (showBasketEditor) {
+                                            IconButton(
+                                                onClick = { viewModel.removeBasketItem(item.id) },
+                                                modifier = Modifier.size(32.dp).testTag("btn_remove_sku_${item.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = tr("Remove SKU", "Удалить SKU"),
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
 
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "${String.format(Locale.US, "%.1f", item.marginPct)}%",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Black,
-                                        color = if (item.marginPct >= 30.0) EmeraldPrimary else if (item.marginPct >= 10.0) GoldAccent else MaterialTheme.colorScheme.error
-                                    )
-                                    Text(
-                                        text = viewModel.formatCurrency(item.grossProfit),
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            AnimatedVisibility(visible = showBasketEditor) {
-                                Column(
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    HorizontalDivider(color = ExecutiveBorder, thickness = 0.5.dp)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                AnimatedVisibility(visible = showBasketEditor) {
+                                    Column(
+                                        modifier = Modifier.padding(top = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        FinancialInputField(
-                                            value = if (item.volume == 0.0) "" else item.volume.toInt().toString(),
-                                            onValueChange = { input ->
-                                                val v = input.toDoubleOrNull() ?: 0.0
-                                                viewModel.updateBasketItem(item.id, v, item.unitPrice, item.unitCogs)
-                                            },
-                                            label = tr("Vol", "Объем"),
-                                            modifier = Modifier.weight(1f).testTag("input_basket_vol_${item.id}")
-                                        )
-                                        FinancialInputField(
-                                            value = if (item.unitPrice == 0.0) "" else item.unitPrice.toString(),
-                                            onValueChange = { input ->
-                                                val p = input.toDoubleOrNull() ?: 0.0
-                                                viewModel.updateBasketItem(item.id, item.volume, p, item.unitCogs)
-                                            },
-                                            label = tr("Price", "Цена"),
-                                            modifier = Modifier.weight(1f).testTag("input_basket_price_${item.id}")
-                                        )
-                                        FinancialInputField(
-                                            value = if (item.unitCogs == 0.0) "" else item.unitCogs.toString(),
-                                            onValueChange = { input ->
-                                                val c = input.toDoubleOrNull() ?: 0.0
-                                                viewModel.updateBasketItem(item.id, item.volume, item.unitPrice, c)
-                                            },
-                                            label = tr("COGS", "Себест."),
-                                            modifier = Modifier.weight(1f).testTag("input_basket_cogs_${item.id}")
-                                        )
+                                        HorizontalDivider(color = ExecutiveBorder, thickness = 0.5.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            FinancialInputField(
+                                                value = if (item.volume == 0.0) "" else cleanVol,
+                                                onValueChange = { input ->
+                                                    val v = input.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                                    viewModel.updateBasketItem(item.id, v, item.unitPrice, item.unitCogs)
+                                                },
+                                                label = tr("Vol", "Объем"),
+                                                modifier = Modifier.weight(1f).testTag("input_basket_vol_${item.id}")
+                                            )
+                                            FinancialInputField(
+                                                value = if (item.unitPrice == 0.0) "" else viewModel.session.formatCleanNum(item.unitPrice),
+                                                onValueChange = { input ->
+                                                    val p = input.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                                    viewModel.updateBasketItem(item.id, item.volume, p, item.unitCogs)
+                                                },
+                                                label = tr("Price", "Цена"),
+                                                modifier = Modifier.weight(1f).testTag("input_basket_price_${item.id}")
+                                            )
+                                            FinancialInputField(
+                                                value = if (item.unitCogs == 0.0) "" else viewModel.session.formatCleanNum(item.unitCogs),
+                                                onValueChange = { input ->
+                                                    val c = input.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                                    viewModel.updateBasketItem(item.id, item.volume, item.unitPrice, c)
+                                                },
+                                                label = tr("COGS", "Себест."),
+                                                modifier = Modifier.weight(1f).testTag("input_basket_cogs_${item.id}")
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -583,6 +754,7 @@ fun CommercialAnalystCard(
                         viewModel.applyBasketMarginToDeal()
                         onNavigateToMarginSolver?.invoke()
                     },
+                    enabled = basketItems.isNotEmpty() && basketResult.totalRevenue > 0.0,
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
@@ -695,14 +867,14 @@ fun CommercialAnalystCard(
 
                 // Volume Slider
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val currentVol = (rebateVolume.toFloatOrNull() ?: 120000f).coerceIn(20000f, 400000f)
+                    val currentVol = (rebateVolume.toFloatOrNull() ?: 0f).coerceIn(0f, 400000f)
                     Slider(
                         value = currentVol,
                         onValueChange = {
                             viewModel.rebateActualVolume.value = String.format(Locale.US, "%.0f", it)
                             viewModel.updateRebateSimulation()
                         },
-                        valueRange = 20000f..400000f,
+                        valueRange = 0f..400000f,
                         colors = SliderDefaults.colors(
                             thumbColor = GoldAccent,
                             activeTrackColor = GoldAccent,

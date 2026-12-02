@@ -71,12 +71,29 @@ object CommercialAnalystEngine {
         dealAmount: Double,
         discountPct: Double,
         deferralDays: Int,
-        annualCapitalRatePct: Double = 20.0
+        annualCapitalRatePct: Double = 0.0
     ): TradeOffArbitrageResult {
-        val safeDeal = max(1.0, dealAmount)
+        val safeDeal = max(0.0, dealAmount)
         val safeDiscount = discountPct.coerceIn(0.0, 50.0)
         val safeDays = max(0, deferralDays)
-        val safeRate = annualCapitalRatePct.coerceIn(1.0, 100.0)
+        val safeRate = annualCapitalRatePct.coerceIn(0.0, 100.0)
+
+        if (safeDeal <= 0.0) {
+            return TradeOffArbitrageResult(
+                dealAmount = 0.0,
+                proposedDiscountPct = safeDiscount,
+                discountCostAmount = 0.0,
+                proposedDeferralDays = safeDays,
+                annualCapitalRatePct = safeRate,
+                deferralCostAmount = 0.0,
+                netDifferenceAmount = 0.0,
+                isDeferralCheaper = false,
+                equivalentDiscountForDaysPct = 0.0,
+                equivalentDaysForDiscount = 0,
+                recommendationEn = "Enter contract amount, discount %, and deferral days to compare financing vs discount cost.",
+                recommendationRu = "Введите сумму сделки, скидку % и отсрочку (дней) для сравнения стоимости."
+            )
+        }
 
         val discountCost = safeDeal * (safeDiscount / 100.0)
         val dailyCost = (safeRate / 100.0) / 365.0

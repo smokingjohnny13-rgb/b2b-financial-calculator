@@ -55,48 +55,48 @@ class KamAndVaultController(
     val isSyncing: StateFlow<Boolean> = dealRepository.isSyncing
 
     // Plan-Fact Variance Bridge
-    val planFactPlanPrice = MutableStateFlow("100.0")
-    val planFactPlanVolume = MutableStateFlow("1000")
-    val planFactPlanCost = MutableStateFlow("60.0")
-    val planFactPlanDays = MutableStateFlow("30")
-    val planFactActualPrice = MutableStateFlow("96.0")
-    val planFactActualVolume = MutableStateFlow("1050")
-    val planFactActualCost = MutableStateFlow("63.0")
-    val planFactActualDays = MutableStateFlow("48")
-    val planFactActualPenalties = MutableStateFlow("500.0")
-    val planFactCapitalRate = MutableStateFlow("18.0")
+    val planFactPlanPrice = MutableStateFlow("")
+    val planFactPlanVolume = MutableStateFlow("")
+    val planFactPlanCost = MutableStateFlow("")
+    val planFactPlanDays = MutableStateFlow("")
+    val planFactActualPrice = MutableStateFlow("")
+    val planFactActualVolume = MutableStateFlow("")
+    val planFactActualCost = MutableStateFlow("")
+    val planFactActualDays = MutableStateFlow("")
+    val planFactActualPenalties = MutableStateFlow("")
+    val planFactCapitalRate = MutableStateFlow("")
 
     private val _planFactResult = MutableStateFlow(
         PlanFactVarianceEngine.calculate(
-            planPrice = 100.0,
-            planVolume = 1000,
-            planCost = 60.0,
-            planDays = 30,
-            actualPrice = 96.0,
-            actualVolume = 1050,
-            actualCost = 63.0,
-            actualDays = 48,
-            actualPenalties = 500.0,
-            capitalRatePct = 18.0
+            planPrice = 0.0,
+            planVolume = 0,
+            planCost = 0.0,
+            planDays = 0,
+            actualPrice = 0.0,
+            actualVolume = 0,
+            actualCost = 0.0,
+            actualDays = 0,
+            actualPenalties = 0.0,
+            capitalRatePct = 0.0
         )
     )
     val planFactResult: StateFlow<PlanFactResult> = _planFactResult.asStateFlow()
 
     // KAM Corridor, SLA & One-Pager
-    val kamBaseShelfPrice = MutableStateFlow("100")
-    val kamBaseCogs = MutableStateFlow("60")
+    val kamBaseShelfPrice = MutableStateFlow("")
+    val kamBaseCogs = MutableStateFlow("")
     val kamActiveScenarioType = MutableStateFlow(KamScenarioType.TARGET)
     private val _kamCorridorResult = MutableStateFlow(
-        KamNegotiationEngine.calculateCorridor(100.0, 60.0, KamScenarioType.TARGET)
+        KamNegotiationEngine.calculateCorridor(0.0, 0.0, KamScenarioType.TARGET)
     )
     val kamCorridorResult: StateFlow<KamCorridorResult> = _kamCorridorResult.asStateFlow()
 
-    val kamDealAmount = MutableStateFlow("100000")
-    val kamFillRatePct = MutableStateFlow("95")
-    val kamPenaltyRatePct = MutableStateFlow("12")
-    val kamTimeSlotPenalty = MutableStateFlow("1500")
+    val kamDealAmount = MutableStateFlow("")
+    val kamFillRatePct = MutableStateFlow("")
+    val kamPenaltyRatePct = MutableStateFlow("")
+    val kamTimeSlotPenalty = MutableStateFlow("")
     private val _kamSlaResult = MutableStateFlow(
-        KamNegotiationEngine.calculateRetailSlaPenalty(100000.0, 95.0, 12.0, 1500.0, 30.0)
+        KamNegotiationEngine.calculateRetailSlaPenalty(0.0, 0.0, 0.0, 0.0, 0.0)
     )
     val kamSlaResult: StateFlow<RetailSlaPenaltyResult> = _kamSlaResult.asStateFlow()
 
@@ -108,103 +108,106 @@ class KamAndVaultController(
 
     // Give-Get Engine
     val giveConcessionType = MutableStateFlow(GiveConcessionType.PAYMENT_DEFERRAL)
-    val giveConcessionValue = MutableStateFlow("30")
+    val giveConcessionValue = MutableStateFlow("")
     private val _giveGetResult = MutableStateFlow(
         GiveGetEngine.calculate(
-            sellingPrice = 100.0,
-            cogs = 60.0,
-            baseVolume = 1000,
-            currentDiscountPct = 5.0,
-            currentBonusPct = 5.0,
-            currentPaymentDays = 30,
-            waccRatePct = 18.0,
+            sellingPrice = 0.0,
+            cogs = 0.0,
+            baseVolume = 0,
+            currentDiscountPct = 0.0,
+            currentBonusPct = 0.0,
+            currentPaymentDays = 0,
+            waccRatePct = 0.0,
             concessionType = GiveConcessionType.PAYMENT_DEFERRAL,
-            concessionValue = 30.0
+            concessionValue = 0.0
         )
     )
     val giveGetResult: StateFlow<GiveGetResult> = _giveGetResult.asStateFlow()
 
     // Commercial Analyst
-    val tradeOffDealAmount = MutableStateFlow("100000")
-    val tradeOffDiscountPct = MutableStateFlow("3")
-    val tradeOffDeferralDays = MutableStateFlow("30")
-    val tradeOffAnnualRate = MutableStateFlow("20")
+    val tradeOffDealAmount = MutableStateFlow("")
+    val tradeOffDiscountPct = MutableStateFlow("")
+    val tradeOffDeferralDays = MutableStateFlow("")
+    val tradeOffAnnualRate = MutableStateFlow("")
     private val _tradeOffResult = MutableStateFlow(
-        CommercialAnalystEngine.calculateTradeOff(100000.0, 3.0, 30, 20.0)
+        CommercialAnalystEngine.calculateTradeOff(0.0, 0.0, 0, 0.0)
     )
     val tradeOffResult: StateFlow<TradeOffArbitrageResult> = _tradeOffResult.asStateFlow()
 
-    private val _basketItems = MutableStateFlow(CommercialAnalystEngine.DEFAULT_BASKET_ITEMS)
+    private val _basketItems = MutableStateFlow<List<BasketSkuItem>>(emptyList())
     val basketItems: StateFlow<List<BasketSkuItem>> = _basketItems.asStateFlow()
     private val _blendedBasketResult = MutableStateFlow(
-        CommercialAnalystEngine.calculateBlendedBasket(CommercialAnalystEngine.DEFAULT_BASKET_ITEMS)
+        CommercialAnalystEngine.calculateBlendedBasket(emptyList())
     )
     val blendedBasketResult: StateFlow<BlendedBasketResult> = _blendedBasketResult.asStateFlow()
 
-    val rebateActualVolume = MutableStateFlow("120000")
-    val rebateBaseMarginPct = MutableStateFlow("30")
+    val rebateActualVolume = MutableStateFlow("")
+    val rebateBaseMarginPct = MutableStateFlow("")
     private val _rebateSimulationResult = MutableStateFlow(
-        CommercialAnalystEngine.simulateRebateTiers(120000.0, 30.0)
+        CommercialAnalystEngine.simulateRebateTiers(0.0, 0.0)
     )
     val rebateSimulationResult: StateFlow<RebateTierSimulationResult> = _rebateSimulationResult.asStateFlow()
 
     // Deal Scoring & Clients
     val clientsList: StateFlow<List<ClientNegotiationProfile>> = clientRepository.clients
-    val selectedClientId = MutableStateFlow<String?>("client-omnitech-01")
+    val selectedClientId = MutableStateFlow<String?>(null)
     val selectedClient: StateFlow<ClientNegotiationProfile?> = combine(clientsList, selectedClientId) { list, id ->
-        list.firstOrNull { it.id == id } ?: list.firstOrNull()
+        if (id.isNullOrBlank()) null else list.firstOrNull { it.id == id }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    val dealApprovalSellingPrice = MutableStateFlow("100.0")
-    val dealApprovalCostPrice = MutableStateFlow("55.0")
-    val dealApprovalVolumeUnits = MutableStateFlow("1500")
-    val dealApprovalDiscountPct = MutableStateFlow("5.0")
-    val dealApprovalBonusPct = MutableStateFlow("8.0")
-    val dealApprovalPaymentDays = MutableStateFlow("30")
-    val dealApprovalFinancingRate = MutableStateFlow("18.0")
+    val dealApprovalSellingPrice = MutableStateFlow("")
+    val dealApprovalCostPrice = MutableStateFlow("")
+    val dealApprovalVolumeUnits = MutableStateFlow("")
+    val dealApprovalDiscountPct = MutableStateFlow("")
+    val dealApprovalBonusPct = MutableStateFlow("")
+    val dealApprovalLogisticsCost = MutableStateFlow("")
+    val dealApprovalPaymentDays = MutableStateFlow("")
+    val dealApprovalFinancingRate = MutableStateFlow("")
     val dealApprovalStatus = MutableStateFlow(DealApprovalStatus.DRAFT)
 
     private val _dealScoringResult = MutableStateFlow(
         DealScoringEngine.calculate(
-            sellingPrice = 100.0,
-            costPrice = 55.0,
-            volumeUnits = 1500,
-            onInvoiceDiscountPct = 5.0,
-            offInvoiceBonusPct = 8.0,
-            paymentTermsDays = 30,
-            financingAnnualRatePct = 18.0,
-            languageRu = false
+            sellingPrice = 0.0,
+            costPrice = 0.0,
+            volumeUnits = 0,
+            onInvoiceDiscountPct = 0.0,
+            offInvoiceBonusPct = 0.0,
+            paymentTermsDays = 0,
+            financingAnnualRatePct = 0.0,
+            languageRu = false,
+            logisticsCostPerUnit = 0.0,
+            isPriceAlreadyNpvAdjusted = false
         )
     )
     val dealScoringResult: StateFlow<DealScoringResult> = _dealScoringResult.asStateFlow()
 
     fun updatePlanFactCalculations() {
         _planFactResult.value = PlanFactVarianceEngine.calculate(
-            planPrice = planFactPlanPrice.value.toCleanDouble() ?: 100.0,
-            planVolume = planFactPlanVolume.value.toCleanInt() ?: 1000,
-            planCost = planFactPlanCost.value.toCleanDouble() ?: 60.0,
-            planDays = planFactPlanDays.value.toCleanInt() ?: 30,
-            actualPrice = planFactActualPrice.value.toCleanDouble() ?: 96.0,
-            actualVolume = planFactActualVolume.value.toCleanInt() ?: 1050,
-            actualCost = planFactActualCost.value.toCleanDouble() ?: 63.0,
-            actualDays = planFactActualDays.value.toCleanInt() ?: 48,
-            actualPenalties = planFactActualPenalties.value.toCleanDouble() ?: 500.0,
-            capitalRatePct = planFactCapitalRate.value.toCleanDouble() ?: 18.0
+            planPrice = planFactPlanPrice.value.toCleanDouble() ?: 0.0,
+            planVolume = planFactPlanVolume.value.toCleanInt() ?: 0,
+            planCost = planFactPlanCost.value.toCleanDouble() ?: 0.0,
+            planDays = planFactPlanDays.value.toCleanInt() ?: 0,
+            actualPrice = planFactActualPrice.value.toCleanDouble() ?: 0.0,
+            actualVolume = planFactActualVolume.value.toCleanInt() ?: 0,
+            actualCost = planFactActualCost.value.toCleanDouble() ?: 0.0,
+            actualDays = planFactActualDays.value.toCleanInt() ?: 0,
+            actualPenalties = planFactActualPenalties.value.toCleanDouble() ?: 0.0,
+            capitalRatePct = planFactCapitalRate.value.toCleanDouble() ?: 0.0
         )
     }
 
     fun attachPlanFact(deal: SavedDeal): SavedDeal = deal.copy(
-        hasPlanFactData = true,
-        planFactPlanPrice = planFactPlanPrice.value.toCleanDouble() ?: 100.0,
-        planFactPlanVolume = planFactPlanVolume.value.toCleanInt() ?: 1000,
-        planFactPlanCost = planFactPlanCost.value.toCleanDouble() ?: 60.0,
-        planFactPlanDays = planFactPlanDays.value.toCleanInt() ?: 30,
-        planFactActualPrice = planFactActualPrice.value.toCleanDouble() ?: 96.0,
-        planFactActualVolume = planFactActualVolume.value.toCleanInt() ?: 1050,
-        planFactActualCost = planFactActualCost.value.toCleanDouble() ?: 63.0,
-        planFactActualDays = planFactActualDays.value.toCleanInt() ?: 48,
+        hasPlanFactData = planFactPlanPrice.value.isNotBlank() || planFactActualPrice.value.isNotBlank(),
+        planFactPlanPrice = planFactPlanPrice.value.toCleanDouble() ?: 0.0,
+        planFactPlanVolume = planFactPlanVolume.value.toCleanInt() ?: 0,
+        planFactPlanCost = planFactPlanCost.value.toCleanDouble() ?: 0.0,
+        planFactPlanDays = planFactPlanDays.value.toCleanInt() ?: 0,
+        planFactActualPrice = planFactActualPrice.value.toCleanDouble() ?: 0.0,
+        planFactActualVolume = planFactActualVolume.value.toCleanInt() ?: 0,
+        planFactActualCost = planFactActualCost.value.toCleanDouble() ?: 0.0,
+        planFactActualDays = planFactActualDays.value.toCleanInt() ?: 0,
         planFactActualPenalties = planFactActualPenalties.value.toCleanDouble() ?: 0.0,
-        planFactCapitalRate = planFactCapitalRate.value.toCleanDouble() ?: 18.0
+        planFactCapitalRate = planFactCapitalRate.value.toCleanDouble() ?: 0.0
     )
 
     fun saveDealScenario(
@@ -273,8 +276,8 @@ class KamAndVaultController(
 
     fun updateKamCorridor() {
         _kamCorridorResult.value = KamNegotiationEngine.calculateCorridor(
-            baseShelfPrice = kamBaseShelfPrice.value.toCleanDouble() ?: 100.0,
-            baseCogs = kamBaseCogs.value.toCleanDouble() ?: 60.0,
+            baseShelfPrice = kamBaseShelfPrice.value.toCleanDouble() ?: 0.0,
+            baseCogs = kamBaseCogs.value.toCleanDouble() ?: 0.0,
             activeType = kamActiveScenarioType.value
         )
         updateKamOnePager()
@@ -287,12 +290,12 @@ class KamAndVaultController(
     }
 
     fun updateKamSla() {
-        val baseMargin = _kamCorridorResult.value.activeScenario.marginPct.takeIf { it > 0 } ?: 30.0
+        val baseMargin = _kamCorridorResult.value.activeScenario.marginPct
         _kamSlaResult.value = KamNegotiationEngine.calculateRetailSlaPenalty(
-            dealAmount = kamDealAmount.value.toCleanDouble() ?: 100000.0,
-            plannedFillRatePct = kamFillRatePct.value.toCleanDouble() ?: 95.0,
-            penaltyRatePct = kamPenaltyRatePct.value.toCleanDouble() ?: 12.0,
-            timeSlotPenaltyAmount = kamTimeSlotPenalty.value.toCleanDouble() ?: 1500.0,
+            dealAmount = kamDealAmount.value.toCleanDouble() ?: 0.0,
+            plannedFillRatePct = kamFillRatePct.value.toCleanDouble() ?: 0.0,
+            penaltyRatePct = kamPenaltyRatePct.value.toCleanDouble() ?: 0.0,
+            timeSlotPenaltyAmount = kamTimeSlotPenalty.value.toCleanDouble() ?: 0.0,
             baseGrossMarginPct = baseMargin
         )
         updateKamOnePager()
@@ -319,13 +322,6 @@ class KamAndVaultController(
 
     fun setGiveConcessionType(type: GiveConcessionType) {
         giveConcessionType.value = type
-        giveConcessionValue.value = when (type) {
-            GiveConcessionType.PAYMENT_DEFERRAL -> "30"
-            GiveConcessionType.PRICE_DISCOUNT -> "3"
-            GiveConcessionType.RETRO_BONUS -> "2"
-            GiveConcessionType.FREIGHT_DELIVERY -> "3.5"
-            GiveConcessionType.LISTING_FEE -> "3000"
-        }
         updateGiveGetCalculation()
     }
 
@@ -339,22 +335,22 @@ class KamAndVaultController(
         _giveGetResult.value = GiveGetEngine.calculate(
             sellingPrice = scenario.shelfPrice,
             cogs = scenario.cogs,
-            baseVolume = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000,
+            baseVolume = dealApprovalVolumeUnits.value.toCleanInt() ?: 0,
             currentDiscountPct = scenario.frontDiscountPct,
             currentBonusPct = scenario.backBonusPct,
             currentPaymentDays = scenario.paymentDays,
             waccRatePct = hurdleRateProvider(),
             concessionType = giveConcessionType.value,
-            concessionValue = giveConcessionValue.value.toCleanDouble() ?: 30.0
+            concessionValue = giveConcessionValue.value.toCleanDouble() ?: 0.0
         )
     }
 
     fun updateTradeOff() {
         _tradeOffResult.value = CommercialAnalystEngine.calculateTradeOff(
-            dealAmount = tradeOffDealAmount.value.toCleanDouble() ?: 100000.0,
-            discountPct = tradeOffDiscountPct.value.toCleanDouble() ?: 3.0,
-            deferralDays = tradeOffDeferralDays.value.toCleanInt() ?: 30,
-            annualCapitalRatePct = tradeOffAnnualRate.value.toCleanDouble() ?: 20.0
+            dealAmount = tradeOffDealAmount.value.toCleanDouble() ?: 0.0,
+            discountPct = tradeOffDiscountPct.value.toCleanDouble() ?: 0.0,
+            deferralDays = tradeOffDeferralDays.value.toCleanInt() ?: 0,
+            annualCapitalRatePct = tradeOffAnnualRate.value.toCleanDouble() ?: 0.0
         )
     }
 
@@ -366,35 +362,75 @@ class KamAndVaultController(
         _blendedBasketResult.value = CommercialAnalystEngine.calculateBlendedBasket(updated)
     }
 
+    fun addBasketItem(name: String, volume: Double, unitPrice: Double, unitCogs: Double, isKvi: Boolean) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        val newItem = BasketSkuItem(
+            id = "sku_${System.currentTimeMillis()}_${_basketItems.value.size}",
+            name = cleanName,
+            volume = volume.coerceAtLeast(0.0),
+            unitPrice = unitPrice.coerceAtLeast(0.0),
+            unitCogs = unitCogs.coerceAtLeast(0.0),
+            isKvi = isKvi
+        )
+        val updated = _basketItems.value + newItem
+        _basketItems.value = updated
+        _blendedBasketResult.value = CommercialAnalystEngine.calculateBlendedBasket(updated)
+    }
+
+    fun removeBasketItem(id: String) {
+        val updated = _basketItems.value.filterNot { it.id == id }
+        _basketItems.value = updated
+        _blendedBasketResult.value = CommercialAnalystEngine.calculateBlendedBasket(updated)
+    }
+
     fun resetBasketToDefaults() {
-        _basketItems.value = CommercialAnalystEngine.DEFAULT_BASKET_ITEMS
-        _blendedBasketResult.value = CommercialAnalystEngine.calculateBlendedBasket(CommercialAnalystEngine.DEFAULT_BASKET_ITEMS)
+        _basketItems.value = emptyList()
+        _blendedBasketResult.value = CommercialAnalystEngine.calculateBlendedBasket(emptyList())
     }
 
     fun restoreBasketItems(items: List<BasketSkuItem>) {
-        if (items.isEmpty()) return
         _basketItems.value = items
         _blendedBasketResult.value = CommercialAnalystEngine.calculateBlendedBasket(items)
     }
 
     fun updateRebateSimulation() {
         _rebateSimulationResult.value = CommercialAnalystEngine.simulateRebateTiers(
-            actualVolume = rebateActualVolume.value.toCleanDouble() ?: 120000.0,
-            baseGrossMarginPct = rebateBaseMarginPct.value.toCleanDouble() ?: 30.0
+            actualVolume = rebateActualVolume.value.toCleanDouble() ?: 0.0,
+            baseGrossMarginPct = rebateBaseMarginPct.value.toCleanDouble() ?: 0.0
         )
     }
 
     fun recalculateDealScoring() {
         val isRu = session.appLanguage.value == AppLanguage.RU
+        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
+        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 0.0
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        val disc = dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0
+        val bonus = dealApprovalBonusPct.value.toCleanDouble() ?: 0.0
+        val logistics = dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0
+        val days = dealApprovalPaymentDays.value.toCleanInt() ?: 0
+        val rate = dealApprovalFinancingRate.value.toCleanDouble() ?: 0.0
+
+        val isStillNpvAdjusted = session.isDealPriceNpvAdjusted &&
+            session.lastAppliedNpvUnitPrice != null &&
+            kotlin.math.abs(sp - session.lastAppliedNpvUnitPrice!!) < 0.02 &&
+            vol == session.lastNpvVolumeUnits
+        if (session.isDealPriceNpvAdjusted && !isStillNpvAdjusted) {
+            session.clearNominalNpvTracking()
+        }
+
         _dealScoringResult.value = DealScoringEngine.calculate(
-            sellingPrice = dealApprovalSellingPrice.value.toCleanDouble() ?: 100.0,
-            costPrice = dealApprovalCostPrice.value.toCleanDouble() ?: 55.0,
-            volumeUnits = dealApprovalVolumeUnits.value.toCleanInt() ?: 1000,
-            onInvoiceDiscountPct = dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0,
-            offInvoiceBonusPct = dealApprovalBonusPct.value.toCleanDouble() ?: 0.0,
-            paymentTermsDays = dealApprovalPaymentDays.value.toCleanInt() ?: 30,
-            financingAnnualRatePct = dealApprovalFinancingRate.value.toCleanDouble() ?: 18.0,
-            languageRu = isRu
+            sellingPrice = sp,
+            costPrice = cp,
+            volumeUnits = vol,
+            onInvoiceDiscountPct = disc,
+            offInvoiceBonusPct = bonus,
+            paymentTermsDays = days,
+            financingAnnualRatePct = rate,
+            languageRu = isRu,
+            logisticsCostPerUnit = logistics,
+            isPriceAlreadyNpvAdjusted = isStillNpvAdjusted
         )
     }
 
@@ -454,9 +490,9 @@ class KamAndVaultController(
         selectedClientId.value = clientId
         val client = clientsList.value.firstOrNull { it.id == clientId } ?: return
         session.clientName.value = client.name
-        dealApprovalPaymentDays.value = client.agreedPaymentTermsDays.toString()
-        dealApprovalDiscountPct.value = client.standardOnInvoiceDiscountPct.toString()
-        dealApprovalBonusPct.value = client.standardOffInvoiceBonusPct.toString()
+        dealApprovalPaymentDays.value = if (client.agreedPaymentTermsDays > 0) client.agreedPaymentTermsDays.toString() else ""
+        dealApprovalDiscountPct.value = if (client.standardOnInvoiceDiscountPct > 0.0) session.formatCleanNum(client.standardOnInvoiceDiscountPct) else ""
+        dealApprovalBonusPct.value = if (client.standardOffInvoiceBonusPct > 0.0) session.formatCleanNum(client.standardOffInvoiceBonusPct) else ""
         recalculateDealScoring()
     }
 
@@ -555,7 +591,7 @@ class KamAndVaultController(
     }
 
     fun resetApprovalSession() {
-        selectedClientId.value = "client-omnitech-01"
+        selectedClientId.value = null
         dealApprovalStatus.value = DealApprovalStatus.DRAFT
     }
 }
