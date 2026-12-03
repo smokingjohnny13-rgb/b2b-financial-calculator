@@ -1,14 +1,14 @@
 # NotaBigDeal — Мобильный калькулятор и помощник для коммерческих переговоров (Commercial Deal Intelligence Platform)
 
-[![Скачать APK v1.4.2](https://img.shields.io/badge/%D0%A1%D0%9A%D0%90%D0%A7%D0%90%D0%A2%D0%AC_APK-v1.4.2_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/latest)
-**👉 [Прямая ссылка: Скачать подписанный APK v1.4.2](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/latest)** &nbsp;|&nbsp; [🌐 Сайт приложения](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
+[![Скачать APK v1.4.5](https://img.shields.io/badge/%D0%A1%D0%9A%D0%90%D0%A7%D0%90%D0%A2%D0%AC_APK-v1.4.5_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)
+**👉 [Прямая ссылка: Скачать подписанный APK v1.4.5](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)** &nbsp;|&nbsp; [🌐 Сайт приложения](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
 
 [![Platform](https://img.shields.io/badge/Платформа-Android%208.0%2B%20(API%2026--35%2C%20compileSdk%2036)-green.svg)](https://developer.android.com)
-[![Release](https://img.shields.io/badge/Релиз-Signed%20APK%20v1.4.2-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.2)
+[![Release](https://img.shields.io/badge/Релиз-Signed%20APK%20v1.4.5-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)
 [![AlternativeTo](https://img.shields.io/badge/AlternativeTo-NotaBigDeal-00AEEF.svg)](https://alternativeto.net/software/notabigdeal/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![UI](https://img.shields.io/badge/Интерфейс-Jetpack%20Compose%20M3-4285F4.svg)](https://developer.android.com/jetpack/compose)
-[![Tests](https://img.shields.io/badge/Тесты-86%20Unit%20%2B%206%20Firestore%20Rules%20(100%25)-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Тесты-88%20Unit%20%2B%206%20Firestore%20Rules%20(100%25)-brightgreen.svg)]()
 [![Архитектура](https://img.shields.io/badge/Архитектура-Модульный%20MVVM%20%2B%20AppContainer%20DI-orange.svg)]()
 [![AI Движок](https://img.shields.io/badge/AI-Gemini%203.8%20Flash%20%2B%200мс%20Офлайн-blueviolet.svg)]()
 [![Отчеты](https://img.shields.io/badge/Отчеты-2--стр.%20PDF%20%2B%20Excel%2FCSV%20(BOM)-red.svg)]()
@@ -49,20 +49,28 @@
 
 ---
 
+## Что нового в v1.4.5
+
+- **Единая 4-вкладочная навигация (17 модулей)**: устранено дублирование экранов и подвкладок — все модули логично распределены по 4 рабочим пространствам (**Цены**, **Финансы**, **Импорт и P&L**, **Сейф**) с изолированным просмотром и поддержкой системной кнопки «Назад».
+- **Глобальный «Объём партии (шт)» в шапке**: сквозной параметр для прозрачного пересчёта цен и затрат за единицу (FOB, Водопад цен, Коридор КАМ) в общую сумму контракта, P&L, график финансирования и скоринг сделки.
+- **Чистый старт с нулевыми значениями**: убраны заранее вбитые тестовые данные — все калькуляторы открываются пустыми без ложных предупреждений и красных алертов.
+- **Точность расчётов и защита от двойного дисконтирования**: базовая номинальная цена контракта хранится отдельно от NPV-коррекции отсрочки, перенос себестоимости FOB в маржу сохраняет точную дробную часть (`formatCleanNum`), а переход к оценке сделки сразу открывает светофор согласования.
+
+---
+
 ## Ключевые модули и финансовые движки
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 Архитектура модулей NotaBigDeal                                  │
-├───────────────────────────────┬──────────────────────────────────┬───────────────────────────────┤
-│      КОММЕРЧЕСКИЙ ДЕСК        │    ФИНАНСИРОВАНИЕ И КАПИТАЛ      │    УПРАВЛЕНИЕ И АНАЛИТИКА     │
-│  • Ценовой водопад Net-Net    │  • Чистый оборотный капитал NWC  │  • 2-страничный PDF для СД    │
-│  • Размен уступок (Give-Get)  │  • Финансовый цикл (CCC)         │  • Экспорт в Excel / CSV (BOM)│
-│  • Диаграмма Торнадо (McKinsey│  • Арбитраж факторинга           │  • Светофор Deal Scoring      │
-│  • Безубыточность промо       │  • Плавающая ставка и грейс      │  • Мост План-Факт (P&L Bridge)│
-│  • Себестоимость FOB ➔ Склад  │  • Досрочное погашение кредита   │  • Экспресс AI-аудит (Gemini) │
-│  • Документарный OCR-сканер   │  • Мультивалютный синдикат       │  • Облачный Deal Vault        │
-└───────────────────────────────┴──────────────────────────────────┴───────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                       NotaBigDeal v1.4.5 — 4 рабочих пространства, 17 модулей                      │
+├──────────────────────────┬──────────────────────────────┬─────────────────────────┬────────────────┤
+│           ЦЕНЫ           │           ФИНАНСЫ            │      ИМПОРТ И P&L       │      СЕЙФ      │
+│ • Маржа и Наценка        │ • График кредита и ПСК/IRR   │ • Себестоимость FOB     │ • Светофор     │
+│ • Водопад цен (Net-Net)  │ • Курсы ЦБ и кросс-спреды    │ • P&L и Окупаемость     │ • Карточки CRM │
+│ • Скидки, Микс и Ретро   │ • Отсрочка платежа (NPV)     │ • Когортный ROI 12 мес  │ • Сценарии     │
+│ • Промо-лифт             │ • Кассовый разрыв и факторинг│ • Торнадо-анализ        │ • 2-стр. PDF   │
+│ • Коридор КАМ и SLA      │ • Мультивалюта и FX-стресс   │ • План-Факт и SaaS LTV  │ • Excel / CSV  │
+└──────────────────────────┴──────────────────────────────┴─────────────────────────┴────────────────┘
 ```
 
 ### 1. Ценовой водопад ритейла и карманная маржа (Price Waterfall & Net-Net)
@@ -238,10 +246,10 @@ com.example
 ├── util                         # AppCheckUtil, NumberUtils (парсинг с запятыми), PdfImageLoader (проверка URI)
 └── ui
     ├── components               # Модульные карточки Material 3 (PlanFactVarianceCard, CommercialOcrDialog, Tornado, GiveGet)
-    ├── screens                  # 6 экранов (Маржа, Финансы, Воронка, Импорт, Сейф, Аналитика)
+    ├── screens                  # 4 рабочих пространства (ModulesHubScreen: 17 модулей) и DealVaultScreen
     ├── theme                    # Темная тема Obsidian Executive и светлая Nordic Slate
     └── viewmodel                # Тонкий фасад BigDealViewModel + DealSessionState и 5 фича-контроллеров/делегатов
-        ├── DealSessionState         # Контекст текущей сделки, валюты, язык/тема/приватность и шина уведомлений
+        ├── DealSessionState         # Контекст сделки, глобальный объём партии, валюта, язык/тема/приватность и шина событий
         ├── FinancingController      # Графики амортизации, грейс-периоды, досрочное погашение, мультивалютный кредит
         ├── PricingMarginController  # Себестоимость FOB/Landed, Margin/Markup Solver, Водопад цен и Промо
         ├── WorkingCapitalController # Воронка/LTV, P&L/ROI, Торнадо, Условия оплаты, Кассовый разрыв, FX и ROIC
@@ -250,8 +258,9 @@ com.example
 ```
 
 - **Модульный MVVM и ручной DI (`AppContainer`)**: единый контейнер `AppContainer` собирает репозитории и AI-сервисы; `BigDealViewModel` выступает тонким фасадом над 6 специализированными контроллерами, а чистые калькуляторы в `domain/calculator/` полностью изолированы от Android SDK;
-- **Безопасность и Zero-Trust облако**:
-  - Строгие правила Firestore (`users/{uid}/deals` и `users/{uid}/clients`) с проверкой схемы и владельца, Google Sign-In через `CredentialManager` и Firebase App Check;
+- **Офлайн-хранение и Zero-Trust облако**:
+  - Автосохранение черновика рабочей сессии локально в `SharedPreferences` при сворачивании (`ON_STOP`);
+  - Опциональная синхронизация в Firestore (`users/{uid}/deals` и `users/{uid}/clients`) со строгими правилами проверки схемы и владельца, Google Sign-In через `CredentialManager` и Firebase App Check;
   - Режим приватности экрана (`FLAG_SECURE`) с блокировкой скриншотов и превью в недавних приложениях;
   - Редакция PII в релизных логах, санитизация OCR-данных и защита CSV от формульных инъекций;
 - **Надежный ввод чисел**: функции `toCleanDouble()` и `toCleanInt()` корректно обрабатывают запятые (`12,5`) и пробелы во всех 100+ полях ввода;
@@ -259,15 +268,15 @@ com.example
   - **Obsidian Executive Dark**: ночная палитра (`#0B101D`) с изумрудными акцентами (`#10B981`) для комфортной работы в темных помещениях;
   - **Nordic Light Slate**: мягкая дневная палитра (`#F4F6F9`) для презентаций на проекторах;
 - **Нулевые внешние библиотеки для PDF и Excel**: чистый нативный Canvas и прямой байтовый поток без раздувания APK и утечек памяти;
-- **Автоматизированное тестирование**: 86 JVM unit-тестов (математика, контроллеры, амортизация, факторинг, OCR, CSV и План-Факт) плюс 6 тестов правил безопасности Firestore в эмуляторе.
+- **Автоматизированное тестирование**: 88 активных JVM unit-тестов (и 1 `@Ignore` тест среды Robolectric) по математике, нулевой инициализации, контроллерам, амортизации, факторингу, OCR, CSV и План-Факт, плюс 6 тестов правил безопасности Firestore в эмуляторе.
 
 ---
 
 ## Релиз, установка и сборка
 
-### Финальный подписанный релиз (`v1.4.2`)
-Финальная релизная сборка (`NotaBigDeal-v1.4.2.apk`) подписана ключами подписи релиза в CI/CD, проверена на реальном Android-устройстве и подготовлена к промышленной эксплуатации:
-- **Скачать релиз**: файл **`NotaBigDeal-v1.4.2.apk`** доступен в **[GitHub Release v1.4.2](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.2)**;
+### Финальный подписанный релиз (`v1.4.5`)
+Финальная релизная сборка (`NotaBigDeal-v1.4.5.apk`) подписана ключами подписи релиза в CI/CD и подготовлена к промышленной эксплуатации:
+- **Скачать релиз**: файл **`NotaBigDeal-v1.4.5.apk`** доступен в **[GitHub Release v1.4.5](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)**;
 - **Каталог и скачивание**: официальная страница приложения на **[AlternativeTo](https://alternativeto.net/software/notabigdeal/)**;
 - **CI/CD конвейер**: автоматический релизный пайплайн (`.github/workflows/build-apk.yml`) по тегам `v*` / `V*` собирает и прикладывает подписанный APK (`assembleRelease`);
 - **Защита и оптимизация**: включены R8/ProGuard-обфускация и сжатие ресурсов (`isMinifyEnabled = true`, `isShrinkResources = true`), проверка подлинности через Firebase App Check, очистка PII из релизных логов и защита экрана от скриншотов (`FLAG_SECURE`).
@@ -296,7 +305,7 @@ gradle bundleRelease
 gradle :app:testDebugUnitTest
 firebase emulators:exec --only firestore "node --test firestore.test.js"
 ```
-*(86 unit-тестов + 6 тестов правил Firestore, 100% успешно)*.
+*(88 активных unit-тестов + 6 тестов правил Firestore, 100% успешно)*.
 
 ---
 
@@ -316,11 +325,11 @@ firebase emulators:exec --only firestore "node --test firestore.test.js"
 
 Разработано для коммерческих директоров, Key Account Managers и финансовых аналитиков.
 
-- **Репозиторий и релиз GitHub (`v1.4.2`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.2](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.2)
+- **Репозиторий и релиз GitHub (`v1.4.5`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)
 - **AlternativeTo (скачивание и отзывы)**: [alternativeto.net/software/notabigdeal/](https://alternativeto.net/software/notabigdeal/)
 - **LinkedIn (вопросы коммерческого лицензирования)**: [www.linkedin.com/in/snitkor](https://www.linkedin.com/in/snitkor)
 - **Политика конфиденциальности (Privacy Policy)**: [smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html)
-- **Название приложения**: **NotaBigDeal** (`v1.4.2` Signed Release)
+- **Название приложения**: **NotaBigDeal** (`v1.4.5` Signed Release)
 - **Лицензия**: Dual-Licensed — [GNU AGPLv3](LICENSE) / Commercial License (см. [NOTICE](NOTICE))
 
 ---
