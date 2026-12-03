@@ -169,12 +169,18 @@ fun AnalyticsPnlScreen(
                         .fillMaxHeight(),
                     testTag = "card_roi_pct"
                 )
+                val hasPaybackData = pnl.initialInvestment > 0.0 || pnl.grossRevenue > 0.0 || pnl.netProfit != 0.0
+                val paybackText = when {
+                    !hasPaybackData -> "—"
+                    !pnl.isPaybackAchievable -> tr("Not recovered", "Не окупается")
+                    else -> "${pnl.paybackMonths} ${tr("mo", "мес")}"
+                }
                 MetricCard(
                     title = tr("Payback Horizon", "Срок окупаемости"),
-                    value = "${pnl.paybackMonths} ${tr("mo", "мес")}",
+                    value = paybackText,
                     subtitle = tr("Capital Recovery", "Возврат инвестиций"),
-                    badgeText = "EBITDA: ${pnl.ebitdaMarginPct}%",
-                    badgeColor = ElectricCyan,
+                    badgeText = if (!pnl.isPaybackAchievable) tr("Deficit Flow", "Убыточный поток") else "EBITDA: ${pnl.ebitdaMarginPct}%",
+                    badgeColor = if (!pnl.isPaybackAchievable) MaterialTheme.colorScheme.error else ElectricCyan,
                     icon = Icons.Default.Timelapse,
                     modifier = Modifier
                         .weight(1f)
@@ -466,7 +472,7 @@ fun AnalyticsPnlScreen(
                                 Text(
                                     text = when {
                                         !hasBreakEvenInputs -> "—"
-                                        isAttainable -> "${pnl.breakEvenUnits.toInt()} ${tr("units / licenses", "шт. / лицензий")}"
+                                        isAttainable -> "${kotlin.math.ceil(pnl.breakEvenUnits).toInt()} ${tr("units / licenses", "шт. / лицензий")}"
                                         else -> tr("Unattainable (Price ≤ Cost)", "Недостижимо (Цена ≤ Себест.)")
                                     },
                                     style = MaterialTheme.typography.titleMedium,

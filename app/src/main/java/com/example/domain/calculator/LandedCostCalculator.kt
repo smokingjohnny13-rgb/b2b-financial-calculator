@@ -127,29 +127,46 @@ object LandedCostCalculator {
     ): LandedCostResult {
         val safeFob = max(0.0, fobPrice)
         val safeCoeff = max(1.0, coefficient)
+        val safeLogPct = max(0.0, logisticsPct)
+        val safeDutyPct = max(0.0, dutyPct)
+        val safeVatPct = max(0.0, vatPct)
+        val safeBrokerPct = max(0.0, brokerFeesPct)
+
         val landedCost = safeFob * safeCoeff
         val totalOverhead = landedCost - safeFob
 
         // Itemized breakdown based on component proportions
-        val freightAmount = safeFob * (logisticsPct / 100.0)
+        val freightAmount = safeFob * (safeLogPct / 100.0)
         val cif = safeFob + freightAmount
-        val dutyAmount = cif * (dutyPct / 100.0)
-        val vatAmount = (cif + dutyAmount) * (vatPct / 100.0)
-        val brokerAmount = safeFob * (brokerFeesPct / 100.0)
+        val dutyAmount = cif * (safeDutyPct / 100.0)
+        val vatAmount = (cif + dutyAmount) * (safeVatPct / 100.0)
+        val brokerAmount = safeFob * (safeBrokerPct / 100.0)
+
+        val componentCoeff = buildCoefficientFromComponents(safeLogPct, safeDutyPct, safeVatPct, safeBrokerPct)
+        val roundedFob = r2(safeFob)
+        val roundedLanded = r2(landedCost)
+        val roundedComponentsSum = r2(
+            roundedFob + r2(freightAmount) + r2(dutyAmount) + r2(vatAmount) + r2(brokerAmount)
+        )
+        val hasManualOverride = safeFob > 0.0 && kotlin.math.abs(r4(safeCoeff) - componentCoeff) > 0.0005
+        val adjustmentAmount = if (hasManualOverride) r2(roundedLanded - roundedComponentsSum) else 0.0
 
         val totalOverheadPct = if (safeFob > 0.0) ((landedCost - safeFob) / safeFob) * 100.0 else 0.0
 
         return LandedCostResult(
-            fobPrice = r2(safeFob),
+            fobPrice = roundedFob,
             coefficient = r4(safeCoeff),
-            landedCost = r2(landedCost),
+            landedCost = roundedLanded,
             freightAmount = r2(freightAmount),
             customsDutyAmount = r2(dutyAmount),
             importVatAmount = r2(vatAmount),
             brokerFeesAmount = r2(brokerAmount),
             totalOverheadAmount = r2(totalOverhead),
             totalOverheadPct = r2(totalOverheadPct),
-            isReverseCalculation = false
+            isReverseCalculation = false,
+            componentCoefficient = componentCoeff,
+            manualCoeffAdjustmentAmount = adjustmentAmount,
+            hasManualCoeffOverride = hasManualOverride
         )
     }
 

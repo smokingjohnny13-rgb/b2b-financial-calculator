@@ -36,7 +36,10 @@ data class CashGapResult(
     val factoringNetImmediateCash: Double = 0.0,
     val factoringRequiredPriceUpliftPct: Double = 0.0,
     val factoringVsOverdraftSavings: Double = 0.0,
-    val isFactoringCheaper: Boolean = false
+    val isFactoringCheaper: Boolean = false,
+    val factoringBridgeOverdraftCost: Double = 0.0,
+    val factoringScenarioTotalCost: Double = factoringTotalCost,
+    val isFactoringApplicable: Boolean = false
 )
 
 object CashGapEngine {
@@ -86,12 +89,13 @@ object CashGapEngine {
         val cashAdjMarginPct = if (safeRev > 0) (cashAdjProfit / safeRev) * 100.0 else 0.0
 
         // --- P2: Net Working Capital (NWC) Breakdown ---
+        // Only the deferred supplier balance (after Day-0 prepayment) creates Accounts Payable.
         val ar = safeRev * (safeDso.toDouble() / 365.0)
         val inv = safeCogs * (safeDio.toDouble() / 365.0)
-        val ap = safeCogs * (safeDpo.toDouble() / 365.0)
+        val ap = supplierBal * (safeDpo.toDouble() / 365.0)
         val nwc = max(0.0, ar + inv - ap)
 
-        // --- P2: Factoring of Accounts Receivable ---
+        // --- P2: Factoring of Accounts Receivable (covering identical cash dates) ---
         val safeAdvPct = factoringAdvancePct.coerceIn(0.0, 100.0)
         val safeFeePct = max(0.0, factoringFeePct)
         val safeFactRate = max(0.0, factoringInterestRatePct) / 100.0
@@ -101,15 +105,34 @@ object CashGapEngine {
         val factoringInterest = advanceAmount * safeFactRate * (safeDso.toDouble() / 365.0)
         val totalFactCost = serviceFee + factoringInterest
 
-        val factApr = if (safeDso > 0 && advanceAmount > 0) {
+        val isFactoringApplicable = advanceAmount > 0.0 && safeDso > 0
+        val factApr = if (isFactoringApplicable) {
             (totalFactCost / advanceAmount) * (365.0 / safeDso.toDouble()) * 100.0
         } else {
             0.0
         }
         val netImmediateCash = max(0.0, advanceAmount - totalFactCost)
         val priceUplift = if (safeRev > 0) (totalFactCost / safeRev) * 100.0 else 0.0
-        val savingsVsOverdraft = totalOverdraftCost - totalFactCost
-        val isFactoringCheaper = totalFactCost < totalOverdraftCost
+
+        // Timeline bridge overdraft still required alongside factoring:
+        // 1) Pre-invoice [0, DIO]: prepayDay0 for DIO days + supplierBal for max(0, DIO - DPO) days.
+        val preInvoiceBridgeCost =
+            prepayDay0 * safeRate * (safeDio.toDouble() / 365.0) +
+                supplierBal * safeRate * (max(0, safeDio - safeDpo).toDouble() / 365.0)
+
+        // 2) Post-invoice [DIO, DIO + DSO]: advance arrives at DIO; finance any uncovered cumulative outlay.
+        val dsoBeforeDpo = max(0, minOf(safeDpo, totalOutDays) - safeDio)
+        val dsoAfterDpo = max(0, totalOutDays - max(safeDio, safeDpo))
+        val uncoveredPrepayDuringDso = max(0.0, prepayDay0 - advanceAmount)
+        val uncoveredTotalDuringDso = max(0.0, safeCogs - advanceAmount)
+        val postInvoiceResidualCost =
+            uncoveredPrepayDuringDso * safeRate * (dsoBeforeDpo.toDouble() / 365.0) +
+                uncoveredTotalDuringDso * safeRate * (dsoAfterDpo.toDouble() / 365.0)
+
+        val bridgeOverdraftCost = preInvoiceBridgeCost + postInvoiceResidualCost
+        val factoringScenarioTotalCost = totalFactCost + bridgeOverdraftCost
+        val savingsVsOverdraft = totalOverdraftCost - factoringScenarioTotalCost
+        val isFactoringCheaper = isFactoringApplicable && factoringScenarioTotalCost < totalOverdraftCost
 
         // Supplier balance is only a pre-collection cash deficit if DPO falls before customer payment (DIO + DSO)
         val peakDeficit = if (safeDpo < totalOutDays) safeCogs else prepayDay0
@@ -146,7 +169,10 @@ object CashGapEngine {
             factoringNetImmediateCash = r2(netImmediateCash),
             factoringRequiredPriceUpliftPct = r2(priceUplift),
             factoringVsOverdraftSavings = r2(savingsVsOverdraft),
-            isFactoringCheaper = isFactoringCheaper
+            isFactoringCheaper = isFactoringCheaper,
+            factoringBridgeOverdraftCost = r2(bridgeOverdraftCost),
+            factoringScenarioTotalCost = r2(factoringScenarioTotalCost),
+            isFactoringApplicable = isFactoringApplicable
         )
     }
 }

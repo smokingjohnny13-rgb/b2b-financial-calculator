@@ -115,7 +115,9 @@ data class PnlModel(
     val variableCostPerUnit: Double = 0.0,
     val pricePerUnit: Double = 0.0,
     val breakEvenUnits: Double = 0.0,
-    val breakEvenRevenue: Double = 0.0
+    val breakEvenRevenue: Double = 0.0,
+    val isPaybackAchievable: Boolean = true,
+    val isBreakEvenAttainable: Boolean = true
 )
 
 data class SavedDeal(
@@ -146,5 +148,17 @@ data class SavedDeal(
     val planFactActualCost: Double = 0.0,
     val planFactActualDays: Int = 0,
     val planFactActualPenalties: Double = 0.0,
-    val planFactCapitalRate: Double = 0.0
+    val planFactCapitalRate: Double = 0.0,
+    val hasDealTermsSnapshot: Boolean = false,
+    val approvalStatus: String = "DRAFT",
+    val dealSellingPrice: Double = 0.0,
+    val dealNominalSellingPriceBeforeNpv: Double = 0.0,
+    val dealIsNpvAdjusted: Boolean = false,
+    val dealCostPrice: Double = 0.0,
+    val dealVolumeUnits: Int = 0,
+    val dealOnInvoiceDiscountPct: Double = 0.0,
+    val dealOffInvoiceBonusPct: Double = 0.0,
+    val dealLogisticsCostPerUnit: Double = 0.0,
+    val dealPaymentTermsDays: Int = 0,
+    val dealFinancingAnnualRatePct: Double = 0.0
 )

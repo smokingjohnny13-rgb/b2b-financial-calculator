@@ -110,11 +110,17 @@ object CsvExportService {
             sb.append("Net Working Capital (NWC),${cashGap.netWorkingCapital},$cur,AR + Inv - AP liquidity need\n")
             sb.append("Factoring Advance Rate,${cashGap.factoringAdvancePct},%,Immediate funding percentage\n")
             sb.append("Immediate Cash Day 0,${cashGap.factoringNetImmediateCash},$cur,Funded on shipment date\n")
-            sb.append("Total Factoring Fee & Interest,${cashGap.factoringTotalCost},$cur,Full factoring expense\n")
+            sb.append("Total Factoring Fee & Interest,${cashGap.factoringTotalCost},$cur,Direct factoring expense\n")
+            sb.append("Factoring Bridge Overdraft,${cashGap.factoringBridgeOverdraftCost},$cur,Pre-invoice & uncovered gap overdraft\n")
+            sb.append("Factoring Scenario Total Cost,${cashGap.factoringScenarioTotalCost},$cur,Factoring + bridge overdraft total\n")
             sb.append("Effective Factoring APR,${cashGap.factoringAprPct},%,Annualized factoring cost\n")
             sb.append("Required Price Uplift %,+${cashGap.factoringRequiredPriceUpliftPct},%,Compensation needed in price\n")
-            sb.append("Alternative Overdraft Cost,${cashGap.overdraftCost},$cur,Bank line expense comparison\n")
-            val strategy = if (cashGap.isFactoringCheaper) "Factoring Arbitrage (Cheaper than bank)" else "Bank Overdraft (Cheaper than factor)"
+            sb.append("Alternative Overdraft Cost,${cashGap.overdraftCost},$cur,Pure bank overdraft comparison\n")
+            val strategy = when {
+                !cashGap.isFactoringApplicable -> "Bank Overdraft (Factoring has 0% advance / 0 DSO)"
+                cashGap.isFactoringCheaper -> "Factoring Arbitrage (Cheaper than bank)"
+                else -> "Bank Overdraft (Cheaper than factor)"
+            }
             sb.append("Recommended Capital Strategy,${csvCell(strategy)},-,Underwriting verdict\n\n")
         }
 
@@ -129,8 +135,12 @@ object CsvExportService {
             sb.append("EBITDA,${pnl.ebitda},${if (pnl.grossRevenue > 0) String.format(Locale.US, "%.1f", pnl.ebitda / pnl.grossRevenue * 100.0) else "0.0"}%\n")
             sb.append("Net Profit,${pnl.netProfit},${if (pnl.grossRevenue > 0) String.format(Locale.US, "%.1f", pnl.netProfit / pnl.grossRevenue * 100.0) else "0.0"}%\n")
             sb.append("Net ROI %,${pnl.roiPct},%,Return on invested capital\n")
-            sb.append("Break-Even Units,${pnl.breakEvenUnits},Units,Zero-profit sales volume\n")
-            sb.append("Break-Even Revenue,${pnl.breakEvenRevenue},$cur,Zero-profit billing volume\n\n")
+            val breakEvenUnitsCell = if (!pnl.isBreakEvenAttainable) "Unattainable" else kotlin.math.ceil(pnl.breakEvenUnits).toInt().toString()
+            val breakEvenRevCell = if (!pnl.isBreakEvenAttainable) "Unattainable" else pnl.breakEvenRevenue.toString()
+            val paybackCell = if (!pnl.isPaybackAchievable) "Does not pay back" else pnl.paybackMonths.toString()
+            sb.append("Break-Even Units,$breakEvenUnitsCell,Units,Zero-profit sales volume (rounded up)\n")
+            sb.append("Break-Even Revenue,$breakEvenRevCell,$cur,Zero-profit billing volume\n")
+            sb.append("Capital Payback Horizon,$paybackCell,${if (pnl.isPaybackAchievable) "Months" else "-"},Investment recovery period\n\n")
         }
 
         // Section 4: Financing & Amortization Schedule

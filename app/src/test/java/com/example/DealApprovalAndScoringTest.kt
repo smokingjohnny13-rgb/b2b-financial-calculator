@@ -5,6 +5,11 @@ import com.example.data.model.DealScoringLevel
 import com.example.data.model.NegotiationTouchpoint
 import com.example.data.repository.ClientNegotiationRepository
 import com.example.domain.calculator.DealScoringEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -294,5 +299,160 @@ class DealApprovalAndScoringTest {
         pricing.transferLandedCostToMarginSolver()
         assertTrue(pricing.marginState.value.cost >= 20000.0)
         assertEquals("12.50", session.formatCleanNum(12.5))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `test approveDeal and loadDeal round-trip preserves rate payback discounts and revenue after form mutation`() {
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        try {
+            val dealRepo = com.example.data.repository.DealRepository()
+            val authRepo = com.example.data.repository.AuthRepository()
+            val clientRepo = com.example.data.repository.ClientNegotiationRepository()
+            val vm = com.example.ui.viewmodel.BigDealViewModel(
+                dealRepository = dealRepo,
+                authRepository = authRepo,
+                clientRepository = clientRepo
+            )
+
+            val client = com.example.data.model.ClientNegotiationProfile(
+                id = "c_roundtrip",
+                name = "Test Client",
+                industry = "Retail"
+            )
+            clientRepo.addClient(client)
+            vm.selectClient(client.id)
+
+            vm.dealTitle.value = "Audit Round-Trip Deal"
+            vm.dealApprovalSellingPrice.value = "100"
+            vm.dealApprovalCostPrice.value = "60"
+            vm.dealApprovalVolumeUnits.value = "10"
+            vm.dealApprovalDiscountPct.value = "10"
+            vm.dealApprovalBonusPct.value = "0"
+            vm.dealApprovalLogisticsCost.value = "2"
+            vm.dealApprovalPaymentDays.value = "60"
+            vm.dealApprovalFinancingRate.value = "18"
+            vm.recalculateDealScoring()
+
+            // Enter P&L investment so real payback is distinct from days/30
+            vm.pnlRevenue.value = "880"
+            vm.pnlCogs.value = "600"
+            vm.pnlOpex.value = "40"
+            vm.pnlInvestment.value = "1000"
+            vm.pnlDurationMonths.value = "12"
+            vm.updatePnlCalculations()
+
+            val expectedScoring = vm.dealScoringResult.value
+            val expectedPayback = vm.pnlModel.value.paybackMonths
+            assertEquals(DealApprovalStatus.DRAFT, vm.dealApprovalStatus.value)
+
+            vm.approveDeal()
+
+            val saved = vm.savedDeals.value.firstOrNull()
+            assertNotNull(saved)
+            assertEquals(18.0, saved!!.interestRatePct, 0.01) // True annual rate, NOT 2.96%
+            assertEquals(expectedPayback, saved.paybackMonths, 0.01) // P&L payback, NOT 60/30 = 2.0
+            assertTrue(saved.hasDealTermsSnapshot)
+            assertEquals("APPROVED", saved.approvalStatus)
+            assertEquals(DealApprovalStatus.APPROVED, vm.dealApprovalStatus.value)
+
+            // Mutate form fields drastically before reloading
+            vm.dealTitle.value = "Other Draft"
+            vm.dealApprovalSellingPrice.value = "500"
+            vm.dealApprovalCostPrice.value = "400"
+            vm.dealApprovalVolumeUnits.value = "99"
+            vm.dealApprovalDiscountPct.value = "35"
+            vm.dealApprovalBonusPct.value = "15"
+            vm.dealApprovalLogisticsCost.value = "25"
+            vm.dealApprovalPaymentDays.value = "120"
+            vm.dealApprovalFinancingRate.value = "5"
+            vm.recalculateDealScoring()
+            vm.rejectDeal("Temp reject")
+
+            // Reload saved deal
+            vm.loadDeal(saved)
+
+            assertEquals("Audit Round-Trip Deal", vm.dealTitle.value)
+            assertEquals(DealApprovalStatus.APPROVED, vm.dealApprovalStatus.value)
+            assertEquals("18", vm.annualInterestRate.value)
+            assertEquals("100", vm.dealApprovalSellingPrice.value)
+            assertEquals("10", vm.dealApprovalVolumeUnits.value)
+            assertEquals("10", vm.dealApprovalDiscountPct.value)
+            assertEquals("2", vm.dealApprovalLogisticsCost.value)
+            assertEquals("60", vm.dealApprovalPaymentDays.value)
+            assertEquals("18", vm.dealApprovalFinancingRate.value)
+
+            val reloadedScoring = vm.dealScoringResult.value
+            assertEquals(expectedScoring.totalRevenue, reloadedScoring.totalRevenue, 0.01)
+            assertEquals(expectedScoring.netNetPrice, reloadedScoring.netNetPrice, 0.01)
+            assertEquals(expectedScoring.profitAfterCostOfCapital, reloadedScoring.profitAfterCostOfCapital, 0.05)
+
+            // Legacy deal (hasDealTermsSnapshot = false) must NOT double-discount or reuse form volume
+            val legacyDeal = com.example.data.model.SavedDeal(
+                id = "legacy-900",
+                title = "Legacy Deal",
+                clientName = "Old Client",
+                dealValue = 900.0,
+                marginPct = 30.0,
+                roiPct = 42.0,
+                interestRatePct = 15.0,
+                tenureMonths = 6
+            )
+            vm.dealApprovalVolumeUnits.value = "10"
+            vm.dealApprovalDiscountPct.value = "10"
+            vm.loadDeal(legacyDeal)
+
+            assertEquals("", vm.dealApprovalSellingPrice.value)
+            assertEquals("", vm.dealApprovalVolumeUnits.value)
+            assertEquals("", vm.dealApprovalDiscountPct.value)
+            assertEquals(0.0, vm.dealScoringResult.value.totalRevenue, 0.01)
+            assertNotNull(vm.loadedLegacyDealSummary.value)
+            assertEquals("900", vm.pnlRevenue.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `test approveDeal failure does not mark APPROVED or mutate client portfolio`() {
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        try {
+            val failingDealRepo = object : com.example.data.repository.DealRepository() {
+                override suspend fun saveDeal(deal: com.example.data.model.SavedDeal): Result<Unit> {
+                    return Result.failure(IllegalStateException("Simulated Firestore error"))
+                }
+            }
+            val authRepo = com.example.data.repository.AuthRepository()
+            val clientRepo = com.example.data.repository.ClientNegotiationRepository()
+            val vm = com.example.ui.viewmodel.BigDealViewModel(
+                dealRepository = failingDealRepo,
+                authRepository = authRepo,
+                clientRepository = clientRepo
+            )
+
+            val client = com.example.data.model.ClientNegotiationProfile(
+                id = "c_fail",
+                name = "Protected Client",
+                industry = "Retail"
+            )
+            clientRepo.addClient(client)
+            vm.selectClient(client.id)
+            vm.dealApprovalSellingPrice.value = "100"
+            vm.dealApprovalCostPrice.value = "60"
+            vm.dealApprovalVolumeUnits.value = "10"
+            vm.recalculateDealScoring()
+
+            vm.approveDeal()
+
+            assertEquals(DealApprovalStatus.DRAFT, vm.dealApprovalStatus.value)
+            assertTrue(vm.savedDeals.value.isEmpty())
+            val clientAfter = clientRepo.clients.value.first { it.id == client.id }
+            assertTrue(clientAfter.pastDeals.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

@@ -106,4 +106,24 @@ class LandedCostCalculatorTest {
         assertTrue(dealScoring.totalNetNetProfit > 0.0)
         assertTrue(dealScoring.profitAfterCostOfCapital > 0.0)
     }
+
+    @Test
+    fun testManualCoefficientOverrideReconcilesItemizedBreakdown() {
+        // Default component rates: 15% + 7.5% + 20% + 2.5% -> 1.5085x (components sum = 150.86)
+        // Manual override: 1.20x -> Landed Cost = 120.00, adjustment = -30.86
+        val result = LandedCostCalculator.calculateDirect(
+            fobPrice = 100.0,
+            coefficient = 1.20
+        )
+        assertEquals(120.0, result.landedCost, 0.01)
+        assertEquals(1.5085, result.componentCoefficient, 0.0001)
+        assertTrue(result.hasManualCoeffOverride)
+        val reconciledSum = result.fobPrice +
+            result.freightAmount +
+            result.customsDutyAmount +
+            result.importVatAmount +
+            result.brokerFeesAmount +
+            result.manualCoeffAdjustmentAmount
+        assertEquals(result.landedCost, reconciledSum, 0.01)
+    }
 }

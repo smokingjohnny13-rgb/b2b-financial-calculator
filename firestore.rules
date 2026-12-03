@@ -53,7 +53,12 @@ service cloud.firestore {
                'hasPlanFactData', 'planFactPlanPrice', 'planFactPlanVolume',
                'planFactPlanCost', 'planFactPlanDays', 'planFactActualPrice',
                'planFactActualVolume', 'planFactActualCost', 'planFactActualDays',
-               'planFactActualPenalties', 'planFactCapitalRate'
+               'planFactActualPenalties', 'planFactCapitalRate',
+               'hasDealTermsSnapshot', 'approvalStatus', 'dealSellingPrice',
+               'dealNominalSellingPriceBeforeNpv', 'dealIsNpvAdjusted',
+               'dealCostPrice', 'dealVolumeUnits', 'dealOnInvoiceDiscountPct',
+               'dealOffInvoiceBonusPct', 'dealLogisticsCostPerUnit',
+               'dealPaymentTermsDays', 'dealFinancingAnnualRatePct'
              ]) &&
              data.id == dealId &&
              isValidId(data.id) &&
@@ -83,7 +88,19 @@ service cloud.firestore {
              isFiniteNumber(data.planFactActualCost) && data.planFactActualCost >= 0 &&
              data.planFactActualDays is int && data.planFactActualDays >= 0 && data.planFactActualDays <= 3650 &&
              isFiniteNumber(data.planFactActualPenalties) && data.planFactActualPenalties >= 0 &&
-             isFiniteNumber(data.planFactCapitalRate) && data.planFactCapitalRate >= 0 && data.planFactCapitalRate <= 1000;
+             isFiniteNumber(data.planFactCapitalRate) && data.planFactCapitalRate >= 0 && data.planFactCapitalRate <= 1000 &&
+             (!('hasDealTermsSnapshot' in data) || data.hasDealTermsSnapshot is bool) &&
+             (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'])) &&
+             (!('dealSellingPrice' in data) || (isFiniteNumber(data.dealSellingPrice) && data.dealSellingPrice >= 0 && data.dealSellingPrice <= 1000000000000)) &&
+             (!('dealNominalSellingPriceBeforeNpv' in data) || (isFiniteNumber(data.dealNominalSellingPriceBeforeNpv) && data.dealNominalSellingPriceBeforeNpv >= 0 && data.dealNominalSellingPriceBeforeNpv <= 1000000000000)) &&
+             (!('dealIsNpvAdjusted' in data) || data.dealIsNpvAdjusted is bool) &&
+             (!('dealCostPrice' in data) || (isFiniteNumber(data.dealCostPrice) && data.dealCostPrice >= 0 && data.dealCostPrice <= 1000000000000)) &&
+             (!('dealVolumeUnits' in data) || (data.dealVolumeUnits is int && data.dealVolumeUnits >= 0)) &&
+             (!('dealOnInvoiceDiscountPct' in data) || (isFiniteNumber(data.dealOnInvoiceDiscountPct) && data.dealOnInvoiceDiscountPct >= 0 && data.dealOnInvoiceDiscountPct <= 100)) &&
+             (!('dealOffInvoiceBonusPct' in data) || (isFiniteNumber(data.dealOffInvoiceBonusPct) && data.dealOffInvoiceBonusPct >= 0 && data.dealOffInvoiceBonusPct <= 100)) &&
+             (!('dealLogisticsCostPerUnit' in data) || (isFiniteNumber(data.dealLogisticsCostPerUnit) && data.dealLogisticsCostPerUnit >= 0 && data.dealLogisticsCostPerUnit <= 1000000000000)) &&
+             (!('dealPaymentTermsDays' in data) || (data.dealPaymentTermsDays is int && data.dealPaymentTermsDays >= 0 && data.dealPaymentTermsDays <= 3650)) &&
+             (!('dealFinancingAnnualRatePct' in data) || (isFiniteNumber(data.dealFinancingAnnualRatePct) && data.dealFinancingAnnualRatePct >= 0 && data.dealFinancingAnnualRatePct <= 1000));
     }
 
     function isValidClientProfile(data, userId, clientId) {

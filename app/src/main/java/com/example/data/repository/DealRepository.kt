@@ -29,15 +29,16 @@ enum class FirestoreOperationType(val value: String) {
     WRITE("write")
 }
 
-class DealRepository(
-    private var firestore: FirebaseFirestore,
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+open class DealRepository(
+    private var firestore: FirebaseFirestore? = null,
+    private val auth: FirebaseAuth? = null,
     private val databaseId: String? = null
 ) {
     constructor(context: Context) : this(
         firestore = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
         ),
+        auth = FirebaseAuth.getInstance(),
         databaseId = context.applicationContext.getString(R.string.firestore_database_id)
     )
 
@@ -57,14 +58,15 @@ class DealRepository(
 
     @Suppress("UNUSED_PARAMETER")
     fun startFirestoreSync(scope: CoroutineScope) {
-        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() } ?: return
+        val db = firestore ?: return
+        val uid = auth?.currentUser?.uid?.takeIf { it.isNotBlank() } ?: return
         dealsListener?.remove()
 
         val path = "users/$uid/deals"
-        dealsListener = firestore.collection("users").document(uid).collection("deals")
+        dealsListener = db.collection("users").document(uid).collection("deals")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    if (auth.currentUser?.uid == uid) {
+                    if (auth?.currentUser?.uid == uid) {
                         handleFirestoreError(error, FirestoreOperationType.LIST, path)
                     }
                     return@addSnapshotListener
@@ -104,7 +106,21 @@ class DealRepository(
                                 planFactActualCost = doc.getDouble("planFactActualCost") ?: 0.0,
                                 planFactActualDays = (doc.getLong("planFactActualDays") ?: 0L).toInt(),
                                 planFactActualPenalties = doc.getDouble("planFactActualPenalties") ?: 0.0,
-                                planFactCapitalRate = doc.getDouble("planFactCapitalRate") ?: 0.0
+                                planFactCapitalRate = doc.getDouble("planFactCapitalRate") ?: 0.0,
+                                hasDealTermsSnapshot = doc.getBoolean("hasDealTermsSnapshot") ?: false,
+                                approvalStatus = doc.getString("approvalStatus")?.takeIf {
+                                    it in listOf("DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED")
+                                } ?: "DRAFT",
+                                dealSellingPrice = doc.getDouble("dealSellingPrice") ?: 0.0,
+                                dealNominalSellingPriceBeforeNpv = doc.getDouble("dealNominalSellingPriceBeforeNpv") ?: 0.0,
+                                dealIsNpvAdjusted = doc.getBoolean("dealIsNpvAdjusted") ?: false,
+                                dealCostPrice = doc.getDouble("dealCostPrice") ?: 0.0,
+                                dealVolumeUnits = (doc.getLong("dealVolumeUnits") ?: 0L).toInt(),
+                                dealOnInvoiceDiscountPct = doc.getDouble("dealOnInvoiceDiscountPct") ?: 0.0,
+                                dealOffInvoiceBonusPct = doc.getDouble("dealOffInvoiceBonusPct") ?: 0.0,
+                                dealLogisticsCostPerUnit = doc.getDouble("dealLogisticsCostPerUnit") ?: 0.0,
+                                dealPaymentTermsDays = (doc.getLong("dealPaymentTermsDays") ?: 0L).toInt(),
+                                dealFinancingAnnualRatePct = doc.getDouble("dealFinancingAnnualRatePct") ?: 0.0
                             )
                         } catch (_: Exception) {
                             null
@@ -125,9 +141,10 @@ class DealRepository(
         stopFirestoreSync()
         _deals.value = emptyList()
         _isSyncing.value = false
+        val db = firestore ?: return
         try {
-            firestore.terminate().await()
-            firestore.clearPersistence().await()
+            db.terminate().await()
+            db.clearPersistence().await()
             databaseId?.takeIf { it.isNotBlank() }?.let { dbId ->
                 firestore = FirebaseFirestore.getInstance(dbId)
             }
@@ -138,25 +155,16 @@ class DealRepository(
         }
     }
 
-    suspend fun saveDeal(deal: SavedDeal): Result<Unit> {
-        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+    open suspend fun saveDeal(deal: SavedDeal): Result<Unit> {
+        val uid = auth?.currentUser?.uid?.takeIf { it.isNotBlank() }
+        val db = firestore
         val safeDeal = sanitizeForRules(deal, uid ?: deal.createdBy)
         val docPath = if (uid != null) "users/$uid/deals/${safeDeal.id}" else "local/deals/${safeDeal.id}"
 
         return try {
             _isSyncing.value = true
-            // Update local state immediately
-            val current = _deals.value.toMutableList()
-            val existingIndex = current.indexOfFirst { it.id == safeDeal.id }
-            if (existingIndex >= 0) {
-                current[existingIndex] = safeDeal
-            } else {
-                current.add(0, safeDeal)
-            }
-            _deals.value = current.sortedByDescending { it.updatedAt }
-
-            // Sync to Firestore if authenticated
-            if (uid != null) {
+            // Sync to Firestore if authenticated before updating local registry
+            if (uid != null && db != null) {
                 val data = hashMapOf<String, Any>(
                     "id" to safeDeal.id,
                     "title" to safeDeal.title,
@@ -185,13 +193,33 @@ class DealRepository(
                     "planFactActualCost" to safeDeal.planFactActualCost,
                     "planFactActualDays" to safeDeal.planFactActualDays,
                     "planFactActualPenalties" to safeDeal.planFactActualPenalties,
-                    "planFactCapitalRate" to safeDeal.planFactCapitalRate
+                    "planFactCapitalRate" to safeDeal.planFactCapitalRate,
+                    "hasDealTermsSnapshot" to safeDeal.hasDealTermsSnapshot,
+                    "approvalStatus" to safeDeal.approvalStatus,
+                    "dealSellingPrice" to safeDeal.dealSellingPrice,
+                    "dealNominalSellingPriceBeforeNpv" to safeDeal.dealNominalSellingPriceBeforeNpv,
+                    "dealIsNpvAdjusted" to safeDeal.dealIsNpvAdjusted,
+                    "dealCostPrice" to safeDeal.dealCostPrice,
+                    "dealVolumeUnits" to safeDeal.dealVolumeUnits,
+                    "dealOnInvoiceDiscountPct" to safeDeal.dealOnInvoiceDiscountPct,
+                    "dealOffInvoiceBonusPct" to safeDeal.dealOffInvoiceBonusPct,
+                    "dealLogisticsCostPerUnit" to safeDeal.dealLogisticsCostPerUnit,
+                    "dealPaymentTermsDays" to safeDeal.dealPaymentTermsDays,
+                    "dealFinancingAnnualRatePct" to safeDeal.dealFinancingAnnualRatePct
                 )
-                firestore.collection("users").document(uid).collection("deals")
+                db.collection("users").document(uid).collection("deals")
                     .document(safeDeal.id)
                     .set(data)
                     .await()
             }
+            val current = _deals.value.toMutableList()
+            val existingIndex = current.indexOfFirst { it.id == safeDeal.id }
+            if (existingIndex >= 0) {
+                current[existingIndex] = safeDeal
+            } else {
+                current.add(0, safeDeal)
+            }
+            _deals.value = current.sortedByDescending { it.updatedAt }
             _isSyncing.value = false
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -204,8 +232,9 @@ class DealRepository(
         }
     }
 
-    suspend fun deleteDeal(dealId: String): Result<Unit> {
-        val uid = auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+    open suspend fun deleteDeal(dealId: String): Result<Unit> {
+        val uid = auth?.currentUser?.uid?.takeIf { it.isNotBlank() }
+        val db = firestore
         val docPath = if (uid != null) "users/$uid/deals/$dealId" else "local/deals/$dealId"
 
         return try {
@@ -213,8 +242,8 @@ class DealRepository(
             current.removeAll { it.id == dealId }
             _deals.value = current
 
-            if (uid != null && idRegex.matches(dealId)) {
-                firestore.collection("users").document(uid).collection("deals")
+            if (uid != null && db != null && idRegex.matches(dealId)) {
+                db.collection("users").document(uid).collection("deals")
                     .document(dealId)
                     .delete()
                     .await()
@@ -260,7 +289,21 @@ class DealRepository(
             planFactActualCost = safeDouble(deal.planFactActualCost, 0.0, 1_000_000_000_000.0),
             planFactActualDays = deal.planFactActualDays.coerceIn(0, 3650),
             planFactActualPenalties = safeDouble(deal.planFactActualPenalties, 0.0, 1_000_000_000_000.0),
-            planFactCapitalRate = safeDouble(deal.planFactCapitalRate, 0.0, 1000.0)
+            planFactCapitalRate = safeDouble(deal.planFactCapitalRate, 0.0, 1000.0),
+            hasDealTermsSnapshot = deal.hasDealTermsSnapshot,
+            approvalStatus = deal.approvalStatus.takeIf {
+                it in listOf("DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED")
+            } ?: "DRAFT",
+            dealSellingPrice = safeDouble(deal.dealSellingPrice, 0.0, 1_000_000_000_000.0),
+            dealNominalSellingPriceBeforeNpv = safeDouble(deal.dealNominalSellingPriceBeforeNpv, 0.0, 1_000_000_000_000.0),
+            dealIsNpvAdjusted = deal.dealIsNpvAdjusted,
+            dealCostPrice = safeDouble(deal.dealCostPrice, 0.0, 1_000_000_000_000.0),
+            dealVolumeUnits = deal.dealVolumeUnits.coerceAtLeast(0),
+            dealOnInvoiceDiscountPct = safeDouble(deal.dealOnInvoiceDiscountPct, 0.0, 100.0),
+            dealOffInvoiceBonusPct = safeDouble(deal.dealOffInvoiceBonusPct, 0.0, 100.0),
+            dealLogisticsCostPerUnit = safeDouble(deal.dealLogisticsCostPerUnit, 0.0, 1_000_000_000_000.0),
+            dealPaymentTermsDays = deal.dealPaymentTermsDays.coerceIn(0, 3650),
+            dealFinancingAnnualRatePct = safeDouble(deal.dealFinancingAnnualRatePct, 0.0, 1000.0)
         )
     }
 
@@ -274,7 +317,7 @@ class DealRepository(
             ?: causes.firstOrNull { it !is CancellationException }
             ?: exception
 
-        val currentUser = auth.currentUser
+        val currentUser = auth?.currentUser
         val providerInfoList = currentUser?.providerData?.map { provider ->
             JSONObject().apply {
                 put("providerId", provider.providerId)

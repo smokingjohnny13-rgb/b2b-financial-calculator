@@ -20,27 +20,40 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 class AuthRepository(
-    private val context: Context,
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val context: Context? = null,
+    private val auth: FirebaseAuth? = null
 ) {
+    constructor(context: Context) : this(
+        context = context,
+        auth = FirebaseAuth.getInstance()
+    )
+
     val currentUserFlow: Flow<FirebaseUser?> = callbackFlow {
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            trySend(null)
+            awaitClose {}
+            return@callbackFlow
+        }
         val listener = FirebaseAuth.AuthStateListener { currentAuth ->
             trySend(currentAuth.currentUser)
         }
-        auth.addAuthStateListener(listener)
-        trySend(auth.currentUser)
-        awaitClose { auth.removeAuthStateListener(listener) }
+        firebaseAuth.addAuthStateListener(listener)
+        trySend(firebaseAuth.currentUser)
+        awaitClose { firebaseAuth.removeAuthStateListener(listener) }
     }
 
     val currentUser: FirebaseUser?
-        get() = auth.currentUser
+        get() = auth?.currentUser
 
     val currentUserId: String?
-        get() = auth.currentUser?.uid
+        get() = auth?.currentUser?.uid
 
     suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
+        val ctx = context ?: return Result.failure(IllegalStateException("Context not available"))
+        val firebaseAuth = auth ?: return Result.failure(IllegalStateException("FirebaseAuth not available"))
         return try {
-            val webClientId = context.getString(R.string.default_web_client_id)
+            val webClientId = ctx.getString(R.string.default_web_client_id)
             require(webClientId.isNotBlank()) { "Google Sign-In configuration missing: default_web_client_id" }
 
             val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(webClientId)
@@ -62,7 +75,7 @@ class AuthRepository(
             ) {
                 val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
                 val authCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
-                val authResult = auth.signInWithCredential(authCredential).await()
+                val authResult = firebaseAuth.signInWithCredential(authCredential).await()
                 val user = authResult.user ?: error("Firebase sign-in completed without user")
                 Result.success(user)
             } else {
@@ -80,11 +93,13 @@ class AuthRepository(
     suspend fun signOut() {
         withContext(NonCancellable) {
             try {
-                CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+                context?.let {
+                    CredentialManager.create(it).clearCredentialState(ClearCredentialStateRequest())
+                }
             } catch (e: Exception) {
                 Log.w("BigDealAuth", "Failed to clear credential state: ${e.message}")
             } finally {
-                auth.signOut()
+                auth?.signOut()
             }
         }
     }

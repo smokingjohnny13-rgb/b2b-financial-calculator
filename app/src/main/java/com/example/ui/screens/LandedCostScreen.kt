@@ -799,11 +799,22 @@ fun LandedCostScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "(1 + ${logPct}%) × (1 + ${dutyPct}%) × (1 + ${vatPct}%) + ${brokerPct}% = ${expressCoeff}",
+                                    text = "(1 + ${logPct}%) × (1 + ${dutyPct}%) × (1 + ${vatPct}%) + ${brokerPct}% = ${result.componentCoefficient}x",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = EmeraldPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
+                                if (result.hasManualCoeffOverride) {
+                                    Text(
+                                        text = tr(
+                                            "Manual coefficient active: ${result.coefficient}x (formula: ${result.componentCoefficient}x)",
+                                            "Активен ручной коэффициент: ${result.coefficient}x (по ставкам: ${result.componentCoefficient}x)"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = GoldAccent,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
 
@@ -815,6 +826,18 @@ fun LandedCostScreen(
                             BreakdownRow(tr("3. Customs Duty", "3. Таможенная пошлина"), "+ ${viewModel.formatCurrency(result.customsDutyAmount)}")
                             BreakdownRow(tr("4. Import VAT", "4. Ввозной НДС"), "+ ${viewModel.formatCurrency(result.importVatAmount)}")
                             BreakdownRow(tr("5. Broker & Clearance Fees", "5. Брокер и терминальные сборы"), "+ ${viewModel.formatCurrency(result.brokerFeesAmount)}")
+                            if (result.hasManualCoeffOverride || kotlin.math.abs(result.manualCoeffAdjustmentAmount) >= 0.01) {
+                                val adj = result.manualCoeffAdjustmentAmount
+                                val signPrefix = if (adj >= 0.0) "+ " else "- "
+                                BreakdownRow(
+                                    title = tr(
+                                        "6. Manual Coeff Adjustment (${result.coefficient}x vs ${result.componentCoefficient}x)",
+                                        "6. Корректировка ручного коэф. (${result.coefficient}x vs ${result.componentCoefficient}x)"
+                                    ),
+                                    value = "$signPrefix${viewModel.formatCurrency(kotlin.math.abs(adj))}",
+                                    color = GoldAccent
+                                )
+                            }
                             HorizontalDivider(color = MaterialTheme.colorScheme.primary, thickness = 1.dp)
                             BreakdownRow(tr("TOTAL WAREHOUSE COST (LANDED COST)", "ИТОГО НА СКЛАДЕ (LANDED COST)"), viewModel.formatCurrency(result.landedCost), isBold = true, color = EmeraldPrimary)
                         }

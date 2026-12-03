@@ -689,12 +689,17 @@ fun CashGapTimelineCard(
                     }
 
                     // Factoring vs Overdraft Arbitrage Verdict Box
+                    val verdictAccent = when {
+                        !result.isFactoringApplicable -> GoldAccent
+                        result.isFactoringCheaper -> EmeraldPrimary
+                        else -> ElectricCyan
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (result.isFactoringCheaper) EmeraldPrimary.copy(alpha = 0.12f) else ElectricCyan.copy(alpha = 0.12f))
-                            .border(1.dp, if (result.isFactoringCheaper) EmeraldPrimary else ElectricCyan, RoundedCornerShape(12.dp))
+                            .background(verdictAccent.copy(alpha = 0.12f))
+                            .border(1.dp, verdictAccent, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -710,7 +715,7 @@ fun CashGapTimelineCard(
                                     Icon(
                                         imageVector = Icons.Default.SwapHoriz,
                                         contentDescription = null,
-                                        tint = if (result.isFactoringCheaper) EmeraldPrimary else ElectricCyan,
+                                        tint = verdictAccent,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -718,7 +723,7 @@ fun CashGapTimelineCard(
                                         text = tr("ARBITRAGE STRATEGY VERDICT", "ВЕРДИКТ ФИНАНСОВОГО АРБИТРАЖА"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (result.isFactoringCheaper) EmeraldPrimary else ElectricCyan,
+                                        color = verdictAccent,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -727,14 +732,18 @@ fun CashGapTimelineCard(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background((if (result.isFactoringCheaper) EmeraldPrimary else ElectricCyan).copy(alpha = 0.2f))
+                                        .background(verdictAccent.copy(alpha = 0.2f))
                                         .padding(horizontal = 7.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = if (result.isFactoringCheaper) tr("FACTORING WINS", "ФАКТОРИНГ ВЫГОДНЕЕ") else tr("OVERDRAFT WINS", "ОВЕРДРАФТ ВЫГОДНЕЕ"),
+                                        text = when {
+                                            !result.isFactoringApplicable -> tr("NO ADVANCE", "НЕТ АВАНСА")
+                                            result.isFactoringCheaper -> tr("FACTORING WINS", "ФАКТОРИНГ ВЫГОДНЕЕ")
+                                            else -> tr("OVERDRAFT WINS", "ОВЕРДРАФТ ВЫГОДНЕЕ")
+                                        },
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Black,
-                                        color = if (result.isFactoringCheaper) EmeraldPrimary else ElectricCyan,
+                                        color = verdictAccent,
                                         softWrap = false,
                                         maxLines = 1
                                     )
@@ -742,15 +751,18 @@ fun CashGapTimelineCard(
                             }
 
                             Text(
-                                text = if (result.isFactoringCheaper) {
-                                    tr(
-                                        "Factoring saves ${viewModel.formatCurrency(result.factoringVsOverdraftSavings)} vs Bank Overdraft! Instant cash inflow on Day 0 with no collateral tie-up.",
-                                        "Факторинг экономит ${viewModel.formatCurrency(result.factoringVsOverdraftSavings)} по сравнению с овердрафтом! Деньги на счете сразу на день 0 без залога."
+                                text = when {
+                                    !result.isFactoringApplicable -> tr(
+                                        "No factoring advance is provided (0% advance or 0 DSO), so the cash gap remains uncovered and requires bank overdraft (${viewModel.formatCurrency(result.overdraftCost)}).",
+                                        "Аванс факторинга не предоставляется (0% аванса или 0 дн. отсрочки), поэтому весь кассовый разрыв покрывается овердрафтом (${viewModel.formatCurrency(result.overdraftCost)})."
                                     )
-                                } else {
-                                    tr(
-                                        "Bank Overdraft is cheaper by ${viewModel.formatCurrency(-result.factoringVsOverdraftSavings)}. Use factoring when credit lines are exhausted or non-recourse is required.",
-                                        "Банковский овердрафт дешевле на ${viewModel.formatCurrency(-result.factoringVsOverdraftSavings)}. Факторинг выбирайте при исчерпании кредитных лимитов или для защиты от неплатежа сети."
+                                    result.isFactoringCheaper -> tr(
+                                        "Factoring scenario saves ${viewModel.formatCurrency(result.factoringVsOverdraftSavings)} vs pure Overdraft (${viewModel.formatCurrency(result.factoringScenarioTotalCost)} incl. uncovered gap vs ${viewModel.formatCurrency(result.overdraftCost)}).",
+                                        "Сценарий с факторингом экономит ${viewModel.formatCurrency(result.factoringVsOverdraftSavings)} против овердрафта (${viewModel.formatCurrency(result.factoringScenarioTotalCost)} с дофинансированием vs ${viewModel.formatCurrency(result.overdraftCost)})."
+                                    )
+                                    else -> tr(
+                                        "Pure Bank Overdraft (${viewModel.formatCurrency(result.overdraftCost)}) is cheaper by ${viewModel.formatCurrency(-result.factoringVsOverdraftSavings)} than Factoring + residual bridge (${viewModel.formatCurrency(result.factoringScenarioTotalCost)}).",
+                                        "Чистый овердрафт (${viewModel.formatCurrency(result.overdraftCost)}) дешевле на ${viewModel.formatCurrency(-result.factoringVsOverdraftSavings)}, чем факторинг + овердрафт на остаток (${viewModel.formatCurrency(result.factoringScenarioTotalCost)})."
                                     )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -763,27 +775,27 @@ fun CashGapTimelineCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1.2f)) {
                                     Text(
-                                        text = tr("Total Factoring Cost", "Итого затраты факторинга"),
+                                        text = tr("Factoring + Bridge Overdraft", "Факторинг + остаток разрыва"),
                                         fontSize = 9.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "${viewModel.formatCurrency(result.factoringTotalCost)} (APR ${result.factoringAprPct}%)",
+                                        text = "${viewModel.formatCurrency(result.factoringScenarioTotalCost)} (${viewModel.formatCurrency(result.factoringTotalCost)} + ${viewModel.formatCurrency(result.factoringBridgeOverdraftCost)})",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
+                                Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(0.8f)) {
                                     Text(
                                         text = tr("Required Price Uplift", "Компенсационная наценка"),
                                         fontSize = 9.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "+${result.factoringRequiredPriceUpliftPct}% ${tr("to price", "к цене")}",
+                                        text = "+${result.factoringRequiredPriceUpliftPct}% ${tr("to price", "к цене")} (APR ${result.factoringAprPct}%)",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Black,
                                         color = GoldAccent

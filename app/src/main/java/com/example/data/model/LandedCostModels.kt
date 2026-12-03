@@ -110,5 +110,8 @@ data class LandedCostResult(
     val brokerFeesAmount: Double,
     val totalOverheadAmount: Double,
     val totalOverheadPct: Double,
-    val isReverseCalculation: Boolean = false
+    val isReverseCalculation: Boolean = false,
+    val componentCoefficient: Double = coefficient,
+    val manualCoeffAdjustmentAmount: Double = 0.0,
+    val hasManualCoeffOverride: Boolean = false
 )

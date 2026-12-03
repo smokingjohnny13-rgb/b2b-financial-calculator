@@ -36,7 +36,19 @@
         "planFactActualCost": { "type": "number" },
         "planFactActualDays": { "type": "integer" },
         "planFactActualPenalties": { "type": "number" },
-        "planFactCapitalRate": { "type": "number" }
+        "planFactCapitalRate": { "type": "number" },
+        "hasDealTermsSnapshot": { "type": "boolean", "description": "Whether original Deal Desk unit terms snapshot is attached" },
+        "approvalStatus": { "type": "string", "enum": ["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED"] },
+        "dealSellingPrice": { "type": "number" },
+        "dealNominalSellingPriceBeforeNpv": { "type": "number" },
+        "dealIsNpvAdjusted": { "type": "boolean" },
+        "dealCostPrice": { "type": "number" },
+        "dealVolumeUnits": { "type": "integer" },
+        "dealOnInvoiceDiscountPct": { "type": "number" },
+        "dealOffInvoiceBonusPct": { "type": "number" },
+        "dealLogisticsCostPerUnit": { "type": "number" },
+        "dealPaymentTermsDays": { "type": "integer" },
+        "dealFinancingAnnualRatePct": { "type": "number" }
       },
       "required": [
         "id", "title", "clientName", "currencyCode", "dealValue", "interestRatePct",

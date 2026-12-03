@@ -744,10 +744,14 @@ object PdfExportService {
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.color = Color.rgb(30, 41, 59)
             val nwcSummary = "Working Capital (NWC): ${currencyFmt.format(cashGap.netWorkingCapital)}  |  CCC: ${cashGap.cashConversionCycleDays}d (DSO ${cashGap.customerPayDays}d + DIO ${cashGap.inventoryDays}d - DPO ${cashGap.supplierPayDays}d)"
-            val factSummary = "Factoring Advance (${cashGap.factoringAdvancePct.toInt()}%): ${currencyFmt.format(cashGap.factoringAdvanceAmount)}  |  Total Cost: ${currencyFmt.format(cashGap.factoringTotalCost)} (APR ${cashGap.factoringAprPct}%) vs Overdraft ${currencyFmt.format(cashGap.overdraftCost)}"
+            val factSummary = formatFactoringSummary(cashGap, currencyFmt)
             canvas.drawText(nwcSummary, leftX + 6f, currentY + 6.5f, paint)
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paint.color = if (cashGap.isFactoringCheaper) Color.rgb(16, 185, 129) else Color.rgb(2, 132, 199)
+            paint.color = when {
+                !cashGap.isFactoringApplicable -> Color.rgb(217, 119, 6)
+                cashGap.isFactoringCheaper -> Color.rgb(16, 185, 129)
+                else -> Color.rgb(2, 132, 199)
+            }
             canvas.drawText(factSummary, leftX + 6f, currentY + 13f, paint)
             currentY += 17f
         } else {
@@ -770,7 +774,7 @@ object PdfExportService {
             Pair("Direct Delivery / COGS", "-${currencyFmt.format(pnl.cogs)}") to Pair("Estimated Corporate Tax (20%)", "-${currencyFmt.format(if (pnl.ebitda > 0) pnl.ebitda * 0.20 else 0.0)}"),
             Pair("Gross Profit", "${currencyFmt.format(pnl.grossProfit)} (${percentFmt.format(pnl.grossMarginPct)}%)") to Pair("Net Contract Profit", "${currencyFmt.format(pnl.netProfit)} (${percentFmt.format(pnl.netMarginPct)}%)"),
             Pair("Sales & Delivery OPEX", "-${currencyFmt.format(pnl.operatingExpenses)}") to Pair("Initial Implementation Investment", currencyFmt.format(pnl.initialInvestment)),
-            Pair("Break-Even Sales Volume", "${pnl.breakEvenUnits.toInt()} units (${currencyFmt.format(pnl.breakEvenRevenue)})") to Pair("Capital Payback Horizon", "${pnl.paybackMonths} Months")
+            Pair("Break-Even Sales Volume", formatBreakEvenSummary(pnl, currencyFmt)) to Pair("Capital Payback Horizon", formatPaybackSummary(pnl))
         )
 
         for ((col1, col2) in pnlRows) {
@@ -1434,5 +1438,35 @@ object PdfExportService {
         paint.textSize = 6.8f
         paint.color = Color.rgb(148, 163, 184)
         canvas.drawText("NotaBigDeal Executive Workstation © 2026 • Contact: www.linkedin.com/in/snitkor • Confidential Executive Brief", 28f, 758f, paint)
+    }
+
+    internal fun formatFactoringSummary(
+        cashGap: com.example.domain.calculator.CashGapResult,
+        currencyFmt: NumberFormat
+    ): String {
+        return if (!cashGap.isFactoringApplicable) {
+            "Factoring: Not applicable (0% advance / 0 DSO)  |  Pure Overdraft Cost: ${currencyFmt.format(cashGap.overdraftCost)}"
+        } else {
+            "Factoring Adv (${cashGap.factoringAdvancePct.toInt()}%): ${currencyFmt.format(cashGap.factoringAdvanceAmount)}  |  Total w/ Bridge: ${currencyFmt.format(cashGap.factoringScenarioTotalCost)} vs Overdraft ${currencyFmt.format(cashGap.overdraftCost)}"
+        }
+    }
+
+    internal fun formatBreakEvenSummary(
+        pnl: PnlModel,
+        currencyFmt: NumberFormat
+    ): String {
+        val hasInputs = pnl.fixedCosts > 0.0 || pnl.pricePerUnit > 0.0 || pnl.variableCostPerUnit > 0.0
+        if (!hasInputs) return "—"
+        if (!pnl.isBreakEvenAttainable || (pnl.fixedCosts > 0.0 && pnl.pricePerUnit <= pnl.variableCostPerUnit)) {
+            return "Unattainable (Price <= Cost)"
+        }
+        val roundedUnits = kotlin.math.ceil(pnl.breakEvenUnits).toInt()
+        return "$roundedUnits units (${currencyFmt.format(pnl.breakEvenRevenue)})"
+    }
+
+    internal fun formatPaybackSummary(pnl: PnlModel): String {
+        val hasInputs = pnl.initialInvestment > 0.0 || pnl.grossRevenue > 0.0 || pnl.netProfit != 0.0
+        if (!hasInputs) return "—"
+        return if (!pnl.isPaybackAchievable) "Does not pay back" else "${pnl.paybackMonths} Months"
     }
 }

@@ -10,6 +10,7 @@ import com.example.domain.calculator.PnlRoiEngine
 import com.example.domain.calculator.TornadoSensitivityEngine
 import com.example.domain.calculator.SensitivityFactorType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -750,10 +751,10 @@ class BigDealCalculatorsTest {
         assertEquals(16438.36, result.accountsReceivable, 0.1)
         // Inv = 70,000 * 15 / 365 = 2,876.71
         assertEquals(2876.71, result.inventoryValue, 0.1)
-        // AP = 70,000 * 30 / 365 = 5,753.42
-        assertEquals(5753.42, result.accountsPayable, 0.1)
-        // NWC = 16438.36 + 2876.71 - 5753.42 = 13,561.64
-        assertEquals(13561.64, result.netWorkingCapital, 0.2)
+        // AP = (70,000 * 80%) * 30 / 365 = 56,000 * 30 / 365 = 4,602.74
+        assertEquals(4602.74, result.accountsPayable, 0.1)
+        // NWC = 16438.36 + 2876.71 - 4602.74 = 14,712.33
+        assertEquals(14712.33, result.netWorkingCapital, 0.2)
 
         // Factoring:
         // Advance 85% of 100,000 = 85,000.0
@@ -934,6 +935,87 @@ class BigDealCalculatorsTest {
         )
         assertEquals(0.0, zeroPrepayNegativeCcc.peakCashDeficit, 0.01)
         assertEquals(0.0, zeroPrepayNegativeCcc.overdraftCost, 0.01)
+    }
+
+    @Test
+    fun testFactoringZeroAdvanceAndBridgeOverdraftComparison() {
+        val zeroAdvance = com.example.domain.calculator.CashGapEngine.calculate(
+            dealRevenue = 100000.0,
+            cogsTotal = 60000.0,
+            prepaidPct = 100.0,
+            supplierPayDays = 0,
+            customerPayDays = 60,
+            inventoryDays = 0,
+            overdraftRatePct = 20.0,
+            factoringAdvancePct = 0.0,
+            factoringFeePct = 0.0,
+            factoringInterestRatePct = 0.0
+        )
+        assertFalse(zeroAdvance.isFactoringApplicable)
+        assertFalse(zeroAdvance.isFactoringCheaper)
+        assertEquals(zeroAdvance.overdraftCost, zeroAdvance.factoringBridgeOverdraftCost, 0.01)
+        assertEquals(zeroAdvance.overdraftCost, zeroAdvance.factoringScenarioTotalCost, 0.01)
+
+        // Pre-invoice inventory period (30d) + partial advance (80%) must include bridge & residual overdraft
+        val bridged = com.example.domain.calculator.CashGapEngine.calculate(
+            dealRevenue = 100000.0,
+            cogsTotal = 90000.0,
+            prepaidPct = 100.0,
+            supplierPayDays = 0,
+            customerPayDays = 60,
+            inventoryDays = 30,
+            overdraftRatePct = 20.0,
+            factoringAdvancePct = 80.0,
+            factoringFeePct = 1.5,
+            factoringInterestRatePct = 18.0
+        )
+        assertTrue(bridged.isFactoringApplicable)
+        assertTrue(bridged.factoringBridgeOverdraftCost > 0.0)
+        assertEquals(
+            bridged.factoringTotalCost + bridged.factoringBridgeOverdraftCost,
+            bridged.factoringScenarioTotalCost,
+            0.05
+        )
+    }
+
+    @Test
+    fun testPnlPaybackUnachievableAndBreakEvenCeiling() {
+        val lossPnl = PnlRoiEngine.calculate(
+            revenue = 12000.0,
+            cogs = 20000.0,
+            opex = 4000.0,
+            initialInvestment = 100000.0,
+            fixedCosts = 1000.0,
+            pricePerUnit = 80.0,
+            variableCostPerUnit = 50.0,
+            dealDurationMonths = 12.0
+        )
+        assertTrue(lossPnl.netProfit < 0.0)
+        assertFalse(lossPnl.isPaybackAchievable)
+        assertEquals(0.0, lossPnl.paybackMonths, 0.01)
+        assertTrue(lossPnl.isBreakEvenAttainable)
+        assertEquals(33.33, lossPnl.breakEvenUnits, 0.01)
+        assertEquals(34, kotlin.math.ceil(lossPnl.breakEvenUnits).toInt())
+
+        val usdFmt = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.US)
+        assertEquals("Does not pay back", com.example.service.PdfExportService.formatPaybackSummary(lossPnl))
+        assertTrue(com.example.service.PdfExportService.formatBreakEvenSummary(lossPnl, usdFmt).startsWith("34 units"))
+
+        val negativeContribPnl = PnlRoiEngine.calculate(
+            revenue = 4000.0,
+            cogs = 5000.0,
+            opex = 0.0,
+            initialInvestment = 0.0,
+            fixedCosts = 1000.0,
+            pricePerUnit = 40.0,
+            variableCostPerUnit = 50.0,
+            dealDurationMonths = 12.0
+        )
+        assertFalse(negativeContribPnl.isBreakEvenAttainable)
+        assertEquals(
+            "Unattainable (Price <= Cost)",
+            com.example.service.PdfExportService.formatBreakEvenSummary(negativeContribPnl, usdFmt)
+        )
     }
 }
 

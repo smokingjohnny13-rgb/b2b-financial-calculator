@@ -5,6 +5,7 @@ import com.example.data.model.DealApprovalStatus
 import com.example.data.model.DealScoringResult
 import com.example.data.model.NegotiationTouchpoint
 import com.example.data.model.PaymentFrequency
+import com.example.data.model.PnlModel
 import com.example.data.model.SavedDeal
 import com.example.data.repository.ClientNegotiationRepository
 import com.example.data.repository.DealRepository
@@ -49,10 +50,12 @@ class KamAndVaultController(
     private val clientRepository: ClientNegotiationRepository,
     private val fxStressProvider: () -> FxStressTestResult,
     private val cashGapProvider: () -> CashGapResult,
-    private val hurdleRateProvider: () -> Double
+    private val hurdleRateProvider: () -> Double,
+    private val pnlProvider: () -> PnlModel = { PnlModel() }
 ) {
     val savedDeals: StateFlow<List<SavedDeal>> = dealRepository.deals
     val isSyncing: StateFlow<Boolean> = dealRepository.isSyncing
+    val loadedLegacyDealSummary = MutableStateFlow<SavedDeal?>(null)
 
     // Plan-Fact Variance Bridge
     val planFactPlanPrice = MutableStateFlow("")
@@ -210,6 +213,48 @@ class KamAndVaultController(
         planFactCapitalRate = planFactCapitalRate.value.toCleanDouble() ?: 0.0
     )
 
+    fun attachDealTermsSnapshot(
+        deal: SavedDeal,
+        status: DealApprovalStatus = dealApprovalStatus.value
+    ): SavedDeal {
+        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
+        val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 0.0
+        val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        val disc = (dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0)
+        val bonus = (dealApprovalBonusPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0)
+        val logistics = (dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0).coerceAtLeast(0.0)
+        val days = (dealApprovalPaymentDays.value.toCleanInt() ?: 0).coerceAtLeast(0)
+        val rate = (dealApprovalFinancingRate.value.toCleanDouble() ?: 0.0).coerceAtLeast(0.0)
+
+        val hasSnapshot = sp > 0.0 || cp > 0.0 || vol > 0 || disc > 0.0 || bonus > 0.0 ||
+            logistics > 0.0 || days > 0 || rate > 0.0 || session.isDealPriceNpvAdjusted
+
+        val nominalSp = if (session.isDealPriceNpvAdjusted) {
+            session.nominalBaseUnitPriceBeforeNpv ?: sp
+        } else {
+            sp
+        }
+
+        return deal.copy(
+            hasDealTermsSnapshot = hasSnapshot,
+            approvalStatus = status.name,
+            dealSellingPrice = sp,
+            dealNominalSellingPriceBeforeNpv = nominalSp,
+            dealIsNpvAdjusted = session.isDealPriceNpvAdjusted,
+            dealCostPrice = cp,
+            dealVolumeUnits = vol,
+            dealOnInvoiceDiscountPct = disc,
+            dealOffInvoiceBonusPct = bonus,
+            dealLogisticsCostPerUnit = logistics,
+            dealPaymentTermsDays = days,
+            dealFinancingAnnualRatePct = rate
+        )
+    }
+
+    fun dismissLegacyDealNotice() {
+        loadedLegacyDealSummary.value = null
+    }
+
     fun saveDealScenario(
         principal: Double,
         interestRatePct: Double,
@@ -224,23 +269,25 @@ class KamAndVaultController(
         paybackMonths: Double
     ) {
         scope.launch {
-            val deal = attachPlanFact(
-                SavedDeal(
-                    title = session.dealTitle.value,
-                    clientName = session.clientName.value,
-                    currencyCode = session.selectedCurrency.value,
-                    dealValue = principal,
-                    interestRatePct = interestRatePct,
-                    tenureMonths = tenureMonths,
-                    frequency = frequency,
-                    periodicPayment = periodicPayment,
-                    ltv = ltv,
-                    ltvCacRatio = ltvCacRatio,
-                    marginPct = marginPct,
-                    markupPct = markupPct,
-                    roiPct = roiPct,
-                    paybackMonths = paybackMonths,
-                    updatedAt = System.currentTimeMillis()
+            val deal = attachDealTermsSnapshot(
+                attachPlanFact(
+                    SavedDeal(
+                        title = session.dealTitle.value,
+                        clientName = session.clientName.value,
+                        currencyCode = session.selectedCurrency.value,
+                        dealValue = principal,
+                        interestRatePct = interestRatePct,
+                        tenureMonths = tenureMonths,
+                        frequency = frequency,
+                        periodicPayment = periodicPayment,
+                        ltv = ltv,
+                        ltvCacRatio = ltvCacRatio,
+                        marginPct = marginPct,
+                        markupPct = markupPct,
+                        roiPct = roiPct,
+                        paybackMonths = paybackMonths,
+                        updatedAt = System.currentTimeMillis()
+                    )
                 )
             )
             dealRepository.saveDeal(deal)
@@ -402,6 +449,7 @@ class KamAndVaultController(
     }
 
     fun recalculateDealScoring() {
+        loadedLegacyDealSummary.value = null
         val isRu = session.appLanguage.value == AppLanguage.RU
         val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
         val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 0.0
@@ -440,44 +488,69 @@ class KamAndVaultController(
     }
 
     fun approveDeal() {
-        dealApprovalStatus.value = DealApprovalStatus.APPROVED
         val currentScoring = _dealScoringResult.value
         val client = selectedClient.value
         val totalDealCost = currentScoring.costPrice * currentScoring.volumeUnits
         val calculatedRoiPct = if (totalDealCost > 0.0) {
             kotlin.math.round(((currentScoring.profitAfterCostOfCapital / totalDealCost) * 100.0) * 100.0) / 100.0
         } else 0.0
-        val newDeal = attachPlanFact(
-            SavedDeal(
-                title = session.dealTitle.value,
-                clientName = client?.name ?: session.clientName.value,
-                currencyCode = session.activeCurrency.value.code,
-                dealValue = currentScoring.totalRevenue,
-                interestRatePct = currentScoring.costOfDeferralPct,
-                tenureMonths = (currentScoring.paymentTermsDays / 30).coerceAtLeast(1),
-                marginPct = currentScoring.netNetMarginPct,
-                markupPct = if (currentScoring.costPrice > 0) ((currentScoring.netNetPrice - currentScoring.costPrice) / currentScoring.costPrice) * 100.0 else 0.0,
-                roiPct = calculatedRoiPct,
-                paybackMonths = currentScoring.paymentTermsDays.toDouble() / 30.0
-            )
+        val annualRatePct = dealApprovalFinancingRate.value.toCleanDouble()
+            ?: currentScoring.financingAnnualRatePct
+        val pnl = pnlProvider()
+        val realPaybackMonths = if (pnl.initialInvestment > 0.0 && pnl.isPaybackAchievable) {
+            pnl.paybackMonths
+        } else {
+            0.0
+        }
+        val newDeal = attachDealTermsSnapshot(
+            attachPlanFact(
+                SavedDeal(
+                    title = session.dealTitle.value,
+                    clientName = client?.name ?: session.clientName.value,
+                    currencyCode = session.activeCurrency.value.code,
+                    dealValue = currentScoring.totalRevenue,
+                    interestRatePct = annualRatePct,
+                    tenureMonths = (currentScoring.paymentTermsDays / 30).coerceAtLeast(1),
+                    marginPct = currentScoring.netNetMarginPct,
+                    markupPct = if (currentScoring.costPrice > 0) ((currentScoring.netNetPrice - currentScoring.costPrice) / currentScoring.costPrice) * 100.0 else 0.0,
+                    roiPct = calculatedRoiPct,
+                    paybackMonths = realPaybackMonths
+                )
+            ),
+            status = DealApprovalStatus.APPROVED
         )
         scope.launch {
             val saveResult = dealRepository.saveDeal(newDeal)
-            val updatedClient = client?.let { clientRepository.attachPastDealToClient(it.id, newDeal) }
-            if (updatedClient != null) {
-                clientRepository.saveClientToCloud(updatedClient)
-            }
-            saveResult.onSuccess {
+            if (saveResult.isFailure) {
                 session.emitLocalized(
-                    "Deal approved and saved to client portfolio!",
-                    "Сделка утверждена и добавлена в портфель клиента!"
+                    "Failed to save deal approval; client portfolio not modified.",
+                    "Не удалось сохранить утверждение сделки; портфель клиента не изменён."
                 )
-            }.onFailure {
-                session.emitLocalized(
-                    "Deal approved locally, but cloud sync failed.",
-                    "Сделка утверждена локально, но синхронизация с облаком не удалась."
-                )
+                return@launch
             }
+            dealApprovalStatus.value = DealApprovalStatus.APPROVED
+            if (client != null) {
+                val updatedClient = clientRepository.attachPastDealToClient(client.id, newDeal)
+                if (updatedClient != null) {
+                    val clientSync = clientRepository.saveClientToCloud(updatedClient)
+                    if (clientSync.isSuccess) {
+                        session.emitLocalized(
+                            "Deal approved and saved to client portfolio!",
+                            "Сделка утверждена и добавлена в портфель клиента!"
+                        )
+                    } else {
+                        session.emitLocalized(
+                            "Deal approved & saved, but client portfolio cloud sync failed.",
+                            "Сделка утверждена и сохранена, но синхронизация портфеля клиента в облако не удалась."
+                        )
+                    }
+                    return@launch
+                }
+            }
+            session.emitLocalized(
+                "Deal approved and saved!",
+                "Сделка утверждена и сохранена!"
+            )
         }
     }
 

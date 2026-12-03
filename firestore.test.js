@@ -205,6 +205,53 @@ test("Denies access to legacy/unlisted collections", async () => {
   );
 });
 
+test("Accepts full Deal Desk snapshot payload and rejects invalid snapshot bounds", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const dealsCol = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("deals");
+
+  await assertSucceeds(
+    dealsCol.doc("deal_snapshot_ok").set({
+      ...validDealPayload(ALICE_UID, "deal_snapshot_ok"),
+      hasDealTermsSnapshot: true,
+      approvalStatus: "APPROVED",
+      dealSellingPrice: 100.0,
+      dealNominalSellingPriceBeforeNpv: 100.0,
+      dealIsNpvAdjusted: false,
+      dealCostPrice: 60.0,
+      dealVolumeUnits: 1000,
+      dealOnInvoiceDiscountPct: 10.0,
+      dealOffInvoiceBonusPct: 5.0,
+      dealLogisticsCostPerUnit: 2.0,
+      dealPaymentTermsDays: 60,
+      dealFinancingAnnualRatePct: 18.0,
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_status").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_status"),
+      approvalStatus: "HACKED",
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_price").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_price"),
+      dealSellingPrice: -1.0,
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_discount").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_discount"),
+      dealOnInvoiceDiscountPct: 120.0,
+    })
+  );
+});
+
 function validClientPayload(uid = ALICE_UID, id = "client_001") {
   return {
     id,

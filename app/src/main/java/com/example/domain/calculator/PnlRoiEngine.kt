@@ -46,15 +46,18 @@ object PnlRoiEngine {
 
         // Payback period in months
         val monthlyNetIncome = if (dealDurationMonths > 0.0) netProfit / dealDurationMonths else 0.0
-        val paybackMonths = if (monthlyNetIncome > 0.0) {
+        val isPaybackAchievable = safeInvestment <= 0.0 || monthlyNetIncome > 0.0
+        val paybackMonths = if (safeInvestment > 0.0 && monthlyNetIncome > 0.0) {
             safeInvestment / monthlyNetIncome
         } else {
             0.0
         }
 
         // Break-even analysis
+        val safeFixedCosts = max(0.0, fixedCosts)
         val unitContribution = pricePerUnit - variableCostPerUnit
-        val breakEvenUnits = if (unitContribution > 0.0) fixedCosts / unitContribution else 0.0
+        val isBreakEvenAttainable = safeFixedCosts <= 0.0 || unitContribution > 0.0
+        val breakEvenUnits = if (unitContribution > 0.0) safeFixedCosts / unitContribution else 0.0
         val breakEvenRevenue = breakEvenUnits * pricePerUnit
 
         return PnlModel(
@@ -70,11 +73,13 @@ object PnlRoiEngine {
             initialInvestment = r2(safeInvestment),
             roiPct = r2(roiPct),
             paybackMonths = r2(paybackMonths),
-            fixedCosts = r2(fixedCosts),
+            fixedCosts = r2(safeFixedCosts),
             variableCostPerUnit = r2(variableCostPerUnit),
             pricePerUnit = r2(pricePerUnit),
             breakEvenUnits = r2(breakEvenUnits),
-            breakEvenRevenue = r2(breakEvenRevenue)
+            breakEvenRevenue = r2(breakEvenRevenue),
+            isPaybackAchievable = isPaybackAchievable,
+            isBreakEvenAttainable = isBreakEvenAttainable
         )
     }
 }

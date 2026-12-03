@@ -81,6 +81,7 @@ fun DealApprovalScoringCard(
     val approvalStatus by viewModel.dealApprovalStatus.collectAsState()
     val selectedClient by viewModel.selectedClient.collectAsState()
     val activeCurrency by viewModel.activeCurrency.collectAsState()
+    val loadedLegacyDeal by viewModel.loadedLegacyDealSummary.collectAsState()
     val sym = activeCurrency.symbol
 
     var showGuidanceDetails by remember { mutableStateOf(false) }
@@ -179,6 +180,51 @@ fun DealApprovalScoringCard(
                                 maxLines = 1
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // Legacy archive notice if per-unit terms snapshot wasn't stored in older version
+        val legacyDeal = loadedLegacyDeal
+        if (legacyDeal != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = GoldAccent.copy(alpha = 0.12f)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("legacy_deal_notice_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = GoldAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(
+                                "Legacy Archive Record (${legacyDeal.title.ifBlank { "Untitled" }})",
+                                "Архивная запись старого формата (${legacyDeal.title.ifBlank { "Без названия" }})"
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = GoldAccent
+                        )
+                        Text(
+                            text = tr(
+                                "Historical totals: ${viewModel.formatCurrency(legacyDeal.dealValue)} | Margin ${"%.1f".format(legacyDeal.marginPct)}% | ROI ${"%.1f".format(legacyDeal.roiPct)}%. Per-unit terms weren't stored; re-enter unit price & volume below if rescoring.",
+                                "Итоги архива: ${viewModel.formatCurrency(legacyDeal.dealValue)} | Маржа ${"%.1f".format(legacyDeal.marginPct)}% | ROI ${"%.1f".format(legacyDeal.roiPct)}%. Поштучные условия не сохранялись — при перерасчёте введите цену и объём заново."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
