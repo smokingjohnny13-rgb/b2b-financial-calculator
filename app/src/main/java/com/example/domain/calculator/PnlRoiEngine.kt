@@ -3,7 +3,6 @@ package com.example.domain.calculator
 import com.example.data.model.PnlModel
 import java.math.BigDecimal
 import java.math.RoundingMode
-import kotlin.math.ceil
 import kotlin.math.max
 
 object PnlRoiEngine {
@@ -77,11 +76,11 @@ object PnlRoiEngine {
             0.0
         }
         val discreteBreakEvenUnits = if (unitContribution > 0.0 && safeFixedCosts > 0.0) {
-            ceil(exactBreakEvenUnits)
+            BigDecimal.valueOf(safeFixedCosts).divide(unitContributionBd, 0, RoundingMode.CEILING)
         } else {
-            0.0
+            BigDecimal.ZERO
         }
-        val breakEvenRevenue = discreteBreakEvenUnits * safePricePerUnit
+        val breakEvenRevenue = discreteBreakEvenUnits.multiply(BigDecimal.valueOf(safePricePerUnit))
 
         return PnlModel(
             grossRevenue = r2(safeRevenue),
@@ -100,7 +99,8 @@ object PnlRoiEngine {
             variableCostPerUnit = r2(safeVarCostPerUnit),
             pricePerUnit = r2(safePricePerUnit),
             breakEvenUnits = exactBreakEvenUnits,
-            breakEvenRevenue = r2(breakEvenRevenue),
+            breakEvenRevenue = breakEvenRevenue.setScale(2, RoundingMode.HALF_UP).toDouble(),
+            breakEvenRequiredUnits = discreteBreakEvenUnits,
             isPaybackAchievable = isPaybackAchievable,
             isBreakEvenAttainable = isBreakEvenAttainable
         )

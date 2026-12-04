@@ -108,6 +108,8 @@ open class DealRepository(
                                 planFactActualDays = (doc.getLong("planFactActualDays") ?: 0L).toInt(),
                                 planFactActualPenalties = doc.getDouble("planFactActualPenalties") ?: 0.0,
                                 planFactCapitalRate = doc.getDouble("planFactCapitalRate") ?: 0.0,
+                                planFactActualFields = (doc.getLong("planFactActualFields") ?: 0L).toInt(),
+                                planFactPlanIsNpvAdjusted = doc.getBoolean("planFactPlanIsNpvAdjusted") ?: false,
                                 hasDealTermsSnapshot = doc.getBoolean("hasDealTermsSnapshot") ?: false,
                                 approvalStatus = doc.getString("approvalStatus")?.takeIf {
                                     it in listOf("DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED")
@@ -132,6 +134,7 @@ open class DealRepository(
                                 financingGraceTenureMonths = (doc.getLong("financingGraceTenureMonths") ?: 0L).toInt(),
                                 financingGraceInterestRatePct = doc.getDouble("financingGraceInterestRatePct") ?: 0.0,
                                 financingPostGraceInterestRatePct = doc.getDouble("financingPostGraceInterestRatePct") ?: 0.0,
+                                financingHasPostGraceRate = doc.getBoolean("financingHasPostGraceRate") ?: false,
                                 financingCustomPayment = doc.getDouble("financingCustomPayment") ?: 0.0,
                                 hasPnlSnapshot = doc.getBoolean("hasPnlSnapshot") ?: false,
                                 pnlRevenue = doc.getDouble("pnlRevenue") ?: 0.0,
@@ -215,6 +218,8 @@ open class DealRepository(
                     "planFactActualDays" to safeDeal.planFactActualDays,
                     "planFactActualPenalties" to safeDeal.planFactActualPenalties,
                     "planFactCapitalRate" to safeDeal.planFactCapitalRate,
+                    "planFactActualFields" to safeDeal.planFactActualFields,
+                    "planFactPlanIsNpvAdjusted" to safeDeal.planFactPlanIsNpvAdjusted,
                     "hasDealTermsSnapshot" to safeDeal.hasDealTermsSnapshot,
                     "approvalStatus" to safeDeal.approvalStatus,
                     "dealSellingPrice" to safeDeal.dealSellingPrice,
@@ -235,6 +240,7 @@ open class DealRepository(
                     "financingGraceTenureMonths" to safeDeal.financingGraceTenureMonths,
                     "financingGraceInterestRatePct" to safeDeal.financingGraceInterestRatePct,
                     "financingPostGraceInterestRatePct" to safeDeal.financingPostGraceInterestRatePct,
+                    "financingHasPostGraceRate" to safeDeal.financingHasPostGraceRate,
                     "financingCustomPayment" to safeDeal.financingCustomPayment,
                     "hasPnlSnapshot" to safeDeal.hasPnlSnapshot,
                     "pnlRevenue" to safeDeal.pnlRevenue,
@@ -329,6 +335,7 @@ open class DealRepository(
             planFactActualDays = deal.planFactActualDays.coerceIn(0, 3650),
             planFactActualPenalties = safeDouble(deal.planFactActualPenalties, 0.0, 1_000_000_000_000.0),
             planFactCapitalRate = safeDouble(deal.planFactCapitalRate, 0.0, 1000.0),
+            planFactActualFields = deal.planFactActualFields.coerceIn(0, 31),
             hasDealTermsSnapshot = deal.hasDealTermsSnapshot,
             approvalStatus = deal.approvalStatus.takeIf {
                 it in listOf("DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED")

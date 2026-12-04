@@ -477,7 +477,7 @@ fun AnalyticsPnlScreen(
                                 Text(
                                     text = when {
                                         !hasBreakEvenInputs -> "—"
-                                        isAttainable -> "${kotlin.math.ceil(pnl.breakEvenUnits).toInt()} ${tr("units / licenses", "шт. / лицензий")}"
+                                        isAttainable -> "${pnl.breakEvenRequiredUnits.toPlainString()} ${tr("units / licenses", "шт. / лицензий")}"
                                         else -> tr("Unattainable (Price ≤ Cost)", "Недостижимо (Цена ≤ Себест.)")
                                     },
                                     style = MaterialTheme.typography.titleMedium,

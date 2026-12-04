@@ -250,6 +250,7 @@ class WorkspaceDraftStorage(
             p["pf.aDays"] = kamVault.planFactActualDays.value
             p["pf.aPen"] = kamVault.planFactActualPenalties.value
             p["pf.capRate"] = kamVault.planFactCapitalRate.value
+            p["pf.planNpvAdjusted"] = kamVault.planFactPlanIsNpvAdjusted.value.toString()
 
             p["kam.shelf"] = kamVault.kamBaseShelfPrice.value
             p["kam.cogs"] = kamVault.kamBaseCogs.value
@@ -488,6 +489,7 @@ class WorkspaceDraftStorage(
             p.getProperty("pf.aDays")?.let { kamVault.planFactActualDays.value = it }
             p.getProperty("pf.aPen")?.let { kamVault.planFactActualPenalties.value = it }
             p.getProperty("pf.capRate")?.let { kamVault.planFactCapitalRate.value = it }
+            kamVault.planFactPlanIsNpvAdjusted.value = p.getProperty("pf.planNpvAdjusted").toBoolean()
 
             p.getProperty("kam.shelf")?.let { kamVault.kamBaseShelfPrice.value = it }
             p.getProperty("kam.cogs")?.let { kamVault.kamBaseCogs.value = it }

@@ -56,7 +56,8 @@ data class FinancingSnapshot(
     val graceTenureMonths: Int = 0,
     val graceInterestRatePct: Double = 0.0,
     val postGraceInterestRatePct: Double = 0.0,
-    val customPayment: Double = 0.0
+    val customPayment: Double = 0.0,
+    val hasPostGraceRate: Boolean = false
 ) {
     val hasData: Boolean
         get() = principal > 0.0 || annualRatePct > 0.0 || tenureMonths > 0 ||
@@ -105,6 +106,12 @@ class KamAndVaultController(
     val planFactActualDays = MutableStateFlow("")
     val planFactActualPenalties = MutableStateFlow("")
     val planFactCapitalRate = MutableStateFlow("")
+    val planFactPlanIsNpvAdjusted = MutableStateFlow(false)
+
+    private val planFactActualInputs = listOf(
+        planFactActualPrice, planFactActualVolume, planFactActualCost,
+        planFactActualDays, planFactActualPenalties
+    )
 
     private val _planFactResult = MutableStateFlow(
         PlanFactVarianceEngine.calculate(
@@ -222,41 +229,65 @@ class KamAndVaultController(
     val dealScoringResult: StateFlow<DealScoringResult> = _dealScoringResult.asStateFlow()
 
     fun updatePlanFactCalculations() {
-        val hasAnyActual = planFactActualPrice.value.isNotBlank() ||
-            planFactActualVolume.value.isNotBlank() ||
-            planFactActualCost.value.isNotBlank() ||
-            planFactActualDays.value.isNotBlank() ||
-            planFactActualPenalties.value.isNotBlank()
+        val volume = planFactActualVolume.value.trim().toIntOrNull()?.takeIf { it >= 0 }
+        val price = planFactActualPrice.value.toCleanDouble()
+        val cost = planFactActualCost.value.toCleanDouble()?.takeIf { it >= 0 }
+        val days = planFactActualDays.value.trim().toIntOrNull()?.takeIf { it >= 0 }
+        val penalties = planFactActualPenalties.value.toCleanDouble()?.takeIf { it >= 0 }
+        val hasCompleteActual = volume != null && (volume == 0 || (price != null && cost != null)) &&
+            (planFactActualDays.value.isBlank() || days != null) &&
+            (planFactActualPenalties.value.isBlank() || penalties != null)
 
         _planFactResult.value = PlanFactVarianceEngine.calculate(
             planPrice = planFactPlanPrice.value.toCleanDouble() ?: 0.0,
             planVolume = planFactPlanVolume.value.toCleanInt() ?: 0,
             planCost = planFactPlanCost.value.toCleanDouble() ?: 0.0,
             planDays = planFactPlanDays.value.toCleanInt() ?: 0,
-            actualPrice = planFactActualPrice.value.toCleanDouble() ?: 0.0,
-            actualVolume = planFactActualVolume.value.toCleanInt() ?: 0,
-            actualCost = planFactActualCost.value.toCleanDouble() ?: 0.0,
-            actualDays = planFactActualDays.value.toCleanInt() ?: 0,
-            actualPenalties = planFactActualPenalties.value.toCleanDouble() ?: 0.0,
+            actualPrice = price ?: 0.0,
+            actualVolume = volume ?: 0,
+            actualCost = cost ?: 0.0,
+            actualDays = days ?: 0,
+            actualPenalties = penalties ?: 0.0,
             capitalRatePct = planFactCapitalRate.value.toCleanDouble() ?: 0.0,
-            hasActualData = hasAnyActual
+            hasActualData = hasCompleteActual,
+            planPriceIsNpvAdjusted = planFactPlanIsNpvAdjusted.value
         )
     }
 
+    fun restorePlanFactActuals(deal: SavedDeal) {
+        val values = listOf(
+            deal.planFactActualPrice, deal.planFactActualVolume.toDouble(), deal.planFactActualCost,
+            deal.planFactActualDays.toDouble(), deal.planFactActualPenalties
+        )
+        planFactActualInputs.forEachIndexed { index, input ->
+            val value = values[index]
+            val recorded = (deal.planFactActualFields and (1 shl index)) != 0
+            input.value = if (recorded || value != 0.0) session.formatCleanNum(value) else ""
+        }
+    }
+
     fun attachPlanFact(deal: SavedDeal): SavedDeal = deal.copy(
-        hasPlanFactData = planFactPlanPrice.value.isNotBlank() ||
-            planFactPlanVolume.value.isNotBlank() ||
-            planFactActualPrice.value.isNotBlank() ||
-            planFactActualVolume.value.isNotBlank() ||
-            planFactActualPenalties.value.isNotBlank(),
+        hasPlanFactData = listOf(
+            planFactPlanPrice, planFactPlanVolume, planFactPlanCost, planFactPlanDays, planFactCapitalRate
+        ).any { it.value.isNotBlank() } || planFactActualInputs.any { it.value.isNotBlank() },
+        planFactPlanIsNpvAdjusted = planFactPlanIsNpvAdjusted.value,
+        // Store presence separately so a recorded zero survives a save and reload.
+        planFactActualFields = planFactActualInputs.withIndex().fold(0) { fields, (index, input) ->
+            val valid = when (input) {
+                planFactActualPrice -> input.value.toCleanDouble() != null
+                planFactActualVolume, planFactActualDays -> input.value.trim().toIntOrNull()?.let { it >= 0 } == true
+                else -> input.value.toCleanDouble()?.let { it >= 0 } == true
+            }
+            if (valid) fields or (1 shl index) else fields
+        },
         planFactPlanPrice = planFactPlanPrice.value.toCleanDouble() ?: 0.0,
         planFactPlanVolume = planFactPlanVolume.value.toCleanInt() ?: 0,
         planFactPlanCost = planFactPlanCost.value.toCleanDouble() ?: 0.0,
         planFactPlanDays = planFactPlanDays.value.toCleanInt() ?: 0,
         planFactActualPrice = planFactActualPrice.value.toCleanDouble() ?: 0.0,
-        planFactActualVolume = planFactActualVolume.value.toCleanInt() ?: 0,
+        planFactActualVolume = planFactActualVolume.value.trim().toIntOrNull() ?: 0,
         planFactActualCost = planFactActualCost.value.toCleanDouble() ?: 0.0,
-        planFactActualDays = planFactActualDays.value.toCleanInt() ?: 0,
+        planFactActualDays = planFactActualDays.value.trim().toIntOrNull() ?: 0,
         planFactActualPenalties = planFactActualPenalties.value.toCleanDouble() ?: 0.0,
         planFactCapitalRate = planFactCapitalRate.value.toCleanDouble() ?: 0.0
     )
@@ -315,7 +346,8 @@ class KamAndVaultController(
         financingGraceTenureMonths = if (snapshot.hasData && snapshot.isGraceEnabled) snapshot.graceTenureMonths.coerceAtLeast(0) else 0,
         financingGraceInterestRatePct = if (snapshot.hasData && snapshot.isGraceEnabled) snapshot.graceInterestRatePct.coerceAtLeast(0.0) else 0.0,
         financingPostGraceInterestRatePct = if (snapshot.hasData && snapshot.isGraceEnabled) snapshot.postGraceInterestRatePct.coerceAtLeast(0.0) else 0.0,
-        financingCustomPayment = if (snapshot.hasData) snapshot.customPayment.coerceAtLeast(0.0) else 0.0
+        financingCustomPayment = if (snapshot.hasData) snapshot.customPayment.coerceAtLeast(0.0) else 0.0,
+        financingHasPostGraceRate = snapshot.hasData && snapshot.isGraceEnabled && snapshot.hasPostGraceRate
     )
 
     fun attachPnlSnapshot(

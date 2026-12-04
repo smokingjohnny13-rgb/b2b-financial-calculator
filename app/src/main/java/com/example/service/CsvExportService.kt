@@ -135,7 +135,7 @@ object CsvExportService {
             sb.append("EBITDA,${pnl.ebitda},${if (pnl.grossRevenue > 0) String.format(Locale.US, "%.1f", pnl.ebitda / pnl.grossRevenue * 100.0) else "0.0"}%\n")
             sb.append("Net Profit,${pnl.netProfit},${if (pnl.grossRevenue > 0) String.format(Locale.US, "%.1f", pnl.netProfit / pnl.grossRevenue * 100.0) else "0.0"}%\n")
             sb.append("Net ROI %,${pnl.roiPct},%,Return on invested capital\n")
-            val breakEvenUnitsCell = if (!pnl.isBreakEvenAttainable) "Unattainable" else kotlin.math.ceil(pnl.breakEvenUnits).toInt().toString()
+            val breakEvenUnitsCell = if (!pnl.isBreakEvenAttainable) "Unattainable" else pnl.breakEvenRequiredUnits.toPlainString()
             val breakEvenRevCell = if (!pnl.isBreakEvenAttainable) "Unattainable" else pnl.breakEvenRevenue.toString()
             val paybackCell = if (!pnl.isPaybackAchievable) "Does not pay back" else pnl.paybackMonths.toString()
             sb.append("Break-Even Units,$breakEvenUnitsCell,Units,Zero-profit sales volume (rounded up)\n")
