@@ -1,14 +1,14 @@
 # NotaBigDeal — Enterprise B2B Pricing Engine, Deal Desk & Negotiation Workstation
 
-[![Download Signed APK v1.4.5](https://img.shields.io/badge/DOWNLOAD_APK-v1.4.5_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)
-**👉 [Direct Download: Signed APK v1.4.5](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)** &nbsp;|&nbsp; [🌐 Product Page](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
+[![Download Signed APK v1.4.6](https://img.shields.io/badge/DOWNLOAD_APK-v1.4.6_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
+**👉 [Direct Download: Signed APK v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)** &nbsp;|&nbsp; [🌐 Product Page](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
 
 [![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026--35%2C%20compileSdk%2036)-green.svg)](https://developer.android.com)
-[![Release](https://img.shields.io/badge/Release-Signed%20APK%20v1.4.5-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)
+[![Release](https://img.shields.io/badge/Release-Signed%20APK%20v1.4.6-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
 [![AlternativeTo](https://img.shields.io/badge/AlternativeTo-NotaBigDeal-00AEEF.svg)](https://alternativeto.net/software/notabigdeal/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20M3-4285F4.svg)](https://developer.android.com/jetpack/compose)
-[![Tests](https://img.shields.io/badge/Tests-88%20Unit%20%2B%206%20Firestore%20Rules%20(100%25)-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-102%20Unit%20%2B%207%20Firestore%20Rules%20(100%25)-brightgreen.svg)]()
 [![Architecture](https://img.shields.io/badge/Architecture-Modular%20MVVM%20%2B%20AppContainer%20DI-orange.svg)]()
 [![AI Engine](https://img.shields.io/badge/AI-Gemini%203.8%20Flash%20%2B%200ms%20Offline-blueviolet.svg)]()
 [![Reports](https://img.shields.io/badge/Reports-2--Page%20Vector%20PDF%20%2B%20Excel%2FCSV%20(BOM)-red.svg)]()
@@ -49,12 +49,13 @@ a commercial leader needs answers within seconds:
 
 ---
 
-## What's New in v1.4.5
+## What's New in v1.4.6
 
-- **Unified 4-Tab Navigation (17 Financial Modules)**: Replaced duplicate module/tab routes with 4 clear workspaces (**Pricing**, **Finance**, **Import & P&L**, and **Deal Vault**) powered by isolated module views (`ModulesHubScreen`) and native back-stack handling.
-- **Global Batch Volume (`pcs`)**: Added a top-bar batch/contract volume parameter that transparently scales per-unit prices and costs (FOB Landed Cost, Price Waterfall, KAM Corridor) into total contract P&L, Financing, and Deal Scoring.
-- **Zero-Default Clean Slate**: Removed pre-filled dummy values across calculators so every module starts cleanly at zero without false risk alerts.
-- **Anti-Double-Discounting & Transfer Precision**: Separated base nominal contract price from NPV payment-deferral adjustments, preserved exact decimal transfer from FOB Landed Cost to Margin (`formatCleanNum`), and routed Deal Scoring jumps directly to the Traffic-Light approval tab.
+- **Isolated Deal & Bank Loan Snapshots**: Commercial deal terms, rates, and P&L payback now reload identically without cross-contaminating bank financing fields (`principal`, `interestRatePct`, `tenureMonths`) or leaking prior OPEX, CapEx, and Plan–Fact actuals.
+- **Fee-Adjusted Factoring Arbitrage (`CashGapEngine`)**: Withheld factoring commissions are deducted upfront from immediate cash before sizing residual bridge overdraft, and 0% advances can never falsely beat overdrafts.
+- **8-Decimal Precision & Loss Preservation**: `formatCleanNum`, Plan–Fact imports, and FOB Landed Cost component multipliers retain up to 8 decimals (`BigDecimal`), while high-logistics losses stay accurately negative below zero (`DealScoringEngine`).
+- **Exact Break-Even Ceilings & Cents Schedule Reconciliation**: P&L and Promo break-even engines round discrete units upward before revenue checks, and integer-cent amortization guarantees payment sums match totals across annuity, differentiated, grace, and floating modes.
+- **Currency, Trade-Credit & Demo-Free PDF Safeguards**: Unknown FX codes resolve safely to `0.0` instead of `1.0`, same-day trade credit marks APR undefined, and unmodeled PDF proposal sections display `"—"` / `"Not modeled"` instead of hardcoded sample numbers.
 
 ---
 
@@ -62,7 +63,7 @@ a commercial leader needs answers within seconds:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                        NotaBigDeal v1.4.5 — 4 Workspaces & 17 Modules                              │
+│                        NotaBigDeal v1.4.6 — 4 Workspaces & 17 Modules                              │
 ├──────────────────────────┬──────────────────────────────┬─────────────────────────┬────────────────┤
 │         PRICING          │           FINANCE            │      IMPORT & P&L       │   DEAL VAULT   │
 │ • Margin & Markup        │ • Credit & Loan + IRR        │ • Landed Cost (FOB)     │ • Scoring Desk │
@@ -268,15 +269,15 @@ com.example
   - **Obsidian Executive Dark**: Deep midnight palette (`#0B101D`) with emerald accents (`#10B981`) designed to reduce visual fatigue during evening sessions;
   - **Nordic Light Slate**: Soft glare-free paper palette (`#F4F6F9`) with crisp slate typography (`#0F172A`) for boardroom projectors and daylight;
 - **Zero Third-Party PDF/Excel Bloat**: Pure native vector canvas and byte-stream CSV generation with zero external heavy libraries, zero memory leaks, and native `ACTION_SEND` intent sharing;
-- **Comprehensive Automated Testing**: 88 active JVM unit tests (plus 1 `@Ignore` Robolectric environment test) covering financial math, zero-default parity, controllers, amortization, Tornado sensitivities, factoring arbitrage, OCR sanitization, and CSV exports, plus 6 Firestore emulator security rule tests.
+- **Comprehensive Automated Testing**: 102 active JVM unit tests (plus 1 `@Ignore` Robolectric environment test) covering financial math, zero-default parity, controllers, amortization, factoring arbitrage, sub-cent precision, state isolation, PDF zero-demo guards, OCR sanitization, and CSV exports, plus 7 Firestore emulator security rule tests.
 
 ---
 
 ## Release, Installation & Build
 
-### Signed Final Release (`v1.4.5`)
-The production release (`NotaBigDeal-v1.4.5.apk`) is signed with release keys via GitHub Actions and hardened for deployment:
-- **Download**: Get **`NotaBigDeal-v1.4.5.apk`** from **[GitHub Release v1.4.5](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)**;
+### Signed Final Release (`v1.4.6`)
+The production release (`NotaBigDeal-v1.4.6.apk`) is signed with release keys via GitHub Actions and hardened for deployment:
+- **Download**: Get **`NotaBigDeal-v1.4.6.apk`** from **[GitHub Release v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)**;
 - **App Directory & Reviews**: Official page on **[AlternativeTo](https://alternativeto.net/software/notabigdeal/)**;
 - **CI/CD Pipeline**: Automated release workflow (`.github/workflows/build-apk.yml`) triggered on `v*` / `V*` tags builds a key-signed release APK (`assembleRelease`);
 - **Release Hardening**: R8/ProGuard code obfuscation and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`), Firebase App Check integration, release-build PII log redaction, and `FLAG_SECURE` executive privacy lock.
@@ -305,7 +306,7 @@ Execute the JVM test suite and Firestore security rule tests:
 gradle :app:testDebugUnitTest
 firebase emulators:exec --only firestore "node --test firestore.test.js"
 ```
-*(88 active JVM unit tests + 6 Firestore rule tests, 100% passing)*.
+*(102 active JVM unit tests + 7 Firestore rule tests, 100% passing)*.
 
 ---
 
@@ -325,11 +326,11 @@ firebase emulators:exec --only firestore "node --test firestore.test.js"
 
 Developed for commercial directors, enterprise Key Account Managers, and financial analysts.
 
-- **GitHub Repository & Release (`v1.4.5`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.5)
+- **GitHub Repository & Release (`v1.4.6`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
 - **AlternativeTo (Download & Community Page)**: [alternativeto.net/software/notabigdeal/](https://alternativeto.net/software/notabigdeal/)
 - **LinkedIn (Commercial Licensing & Inquiries)**: [www.linkedin.com/in/snitkor](https://www.linkedin.com/in/snitkor)
 - **Privacy Policy**: [smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html)
-- **App Name**: **NotaBigDeal** (`v1.4.5` Signed Release)
+- **App Name**: **NotaBigDeal** (`v1.4.6` Signed Release)
 - **License**: Dual-Licensed — [GNU AGPLv3](LICENSE) / Commercial License (see [NOTICE](NOTICE))
 
 ---
