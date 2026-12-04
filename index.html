@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NotaBigDeal — Offline B2B Deal &amp; Margin Workstation for Android</title>
-  <meta name="description" content="NotaBigDeal v1.4.7 is an open-source, offline-first Android commercial negotiation workstation for KAMs, BDMs, and CFOs. 17 integrated financial engines across Pricing, Finance, Import &amp; P&amp;L, and Deal Vault." />
+  <title>NotaBigDeal v1.4.8 — B2B Deal &amp; Margin Calculator for Android</title>
+  <meta name="description" content="NotaBigDeal v1.4.8 improves loan restoration, plan-versus-actual reporting, whole-unit break-even, and landed cost calculations in an offline-first Android app for B2B teams." />
   <meta name="keywords" content="NotaBigDeal, B2B financial calculator, Net-Net margin waterfall, WACC payment terms calculator, FOB landed cost, factoring vs overdraft, CPQ alternative Android, KAM negotiation app, BDM sales tool" />
-  <meta property="og:title" content="NotaBigDeal v1.4.7 — Offline B2B Deal &amp; Margin Workstation" />
-  <meta property="og:description" content="Protect your deal margin at the negotiation table. 17 financial engines: Net-Net Waterfall, Give-Get &amp; KAM Corridor, WACC &amp; Factoring, Import FOB, AI Audit &amp; OCR, and PDF Proposals on Android." />
+  <meta property="og:title" content="NotaBigDeal v1.4.8 — B2B Deal &amp; Margin Calculator" />
+  <meta property="og:description" content="Model margins, financing, and import costs on Android. See what changed in v1.4.8 and download the latest available signed APK." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/" />
 
@@ -24,7 +24,7 @@
       "price": "0",
       "priceCurrency": "USD"
     },
-    "description": "Offline-first Android commercial negotiation workstation for Key Account Managers, Business Development Managers, and CFOs. Includes 17 financial modules across Pricing, Finance, Import & P&L, and Deal Vault with global batch scaling, AI Deal Audit, OCR scanner, and Vector PDF export.",
+    "description": "Offline-first Android calculator for B2B pricing, financing, landed cost, and deal reviews, with PDF and CSV export.",
     "downloadUrl": "https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.7/NotaBigDeal-v1.4.7.apk",
     "softwareVersion": "1.4.7"
   }
@@ -437,10 +437,10 @@
     <div class="container nav">
       <div class="brand">
         <span>NotaBigDeal</span>
-        <span class="brand-badge">v1.4.7 Android</span>
+        <span class="brand-badge">v1.4.8 Android</span>
       </div>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#whats-new">v1.4.7</a>
+        <a href="#whats-new">v1.4.8</a>
         <a href="#workspaces">Workspaces</a>
         <a href="#features">Engines</a>
         <a href="#roles">Who It's For</a>
@@ -455,11 +455,11 @@
       <div class="pill">Offline-First Commercial Negotiation Workstation</div>
       <h1>Protect Your Deal Margin at the Negotiation Table</h1>
       <p>
-        NotaBigDeal replaces fragile Excel spreadsheets and heavy CPQ tools with an instant Android financial workstation built for B2B sales, procurement, key account management, and CFO deal reviews.
+        Model B2B margins, payment terms, and landed costs on Android. Compare financing options and turn your calculations into PDF proposals or CSV reports for deal review.
       </p>
       <div class="cta-group">
         <a class="btn-primary" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.7/NotaBigDeal-v1.4.7.apk" target="_blank" rel="noopener">
-          Download Signed APK (v1.4.7)
+          Download v1.4.7 Signed APK
         </a>
         <a class="btn-secondary" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">
           View Source &amp; Docs on GitHub
@@ -469,23 +469,24 @@
         </a>
       </div>
       <div class="meta-note">
-        Free &amp; Open-Source (AGPLv3) &bull; Signed Release APK &bull; Android 8.0+ &bull; 100% Offline Core
+        Free &amp; open-source (AGPLv3) &bull; Android 8.0+ &bull; Offline calculations<br />
+        The v1.4.8 release has no APK attached yet. The download above is v1.4.7.
       </div>
     </section>
 
     <section id="whats-new">
       <div class="release-banner">
         <div class="release-header">
-          <h2>What&rsquo;s New in v1.4.7</h2>
-          <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.7" target="_blank" rel="noopener">View v1.4.7 Release Notes &rarr;</a>
+          <h2>What&rsquo;s New in v1.4.8</h2>
+          <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/1.4.8" target="_blank" rel="noopener">View v1.4.8 on GitHub &rarr;</a>
         </div>
         <ul class="release-list">
-          <li><strong>Full Loan &amp; P&amp;L Reload Snapshots:</strong> Saved deals now persist and restore down payments, amortization schemes, grace periods, custom installments, OPEX, CapEx, fixed costs, and contract duration without drift.</li>
-          <li><strong>Missing-FX Credit Guard:</strong> Multi-currency tranches with unknown FX codes display a <em>No FX rate</em> status, suppress zero-debt totals, and block applying invalid weighted rates.</li>
-          <li><strong>Pending Actuals Plan&ndash;Fact Status:</strong> Blank actual fields remain explicitly distinct across the UI, Vector PDF (Section 9), and CSV export (Section 5) instead of triggering false profit erosion.</li>
-          <li><strong>Signed Logistics-Loss Propagation:</strong> Negative Net-Net unit realization caused by high logistics transfers accurately into Plan&ndash;Fact and P&amp;L models without clamping to zero.</li>
-          <li><strong>Exact Landed Cost Reconciliation &amp; Reverse Floor:</strong> Direct landed cost reconciles itemized component rounding deltas to the final total, while Reverse mode floors Max FOB so costs never overshoot budget.</li>
-          <li><strong>Finite-Horizon P&amp;L Payback:</strong> Payback checks whether cumulative net profit actually recovers CapEx within the modeled contract horizon instead of assuming perpetual cash flows.</li>
+          <li><strong>Loan snapshots:</strong> An explicit 0% post-grace rate stays at 0% when a saved deal is reopened.</li>
+          <li><strong>Plan vs. actual:</strong> Recorded zeros are preserved, and incomplete actuals stay pending across the app and exports. Only complete actuals can be transferred to P&amp;L.</li>
+          <li><strong>Payment terms:</strong> If a planned price already reflects net present value, the plan no longer deducts the cost of deferral a second time.</li>
+          <li><strong>Break-even:</strong> The minimum whole-unit quantity is calculated before display rounding. The app, PDF, and CSV use that same quantity.</li>
+          <li><strong>Reverse landed cost:</strong> The budget is shown separately from the calculated total, which matches the itemized breakdown.</li>
+          <li><strong>Multi-currency financing:</strong> A missing exchange rate on a tranche with zero allocation no longer blocks the calculation for funded tranches.</li>
         </ul>
       </div>
     </section>
@@ -581,7 +582,7 @@
           <div class="tag">Intelligence &amp; OCR</div>
           <h3>Dual-Core AI Audit &amp; Scanner</h3>
           <p>
-            Run Gemini 3.8 Flash deal risk audits (with instant 0 ms offline fallback) and scan invoices or supplier quotes via Camera or zero-permission Photo Picker.
+            Run an optional Gemini deal-risk audit when online or use local risk scoring offline. Capture invoices and supplier quotes with the camera or Android Photo Picker.
           </p>
         </div>
         <div class="card">
@@ -620,11 +621,11 @@
       <div class="faq-list">
         <div class="faq-item">
           <h4>Does NotaBigDeal work offline during live client meetings?</h4>
-          <p>Yes. All 17 financial engines, local workspace drafts (<code>SharedPreferences</code>), 0 ms offline deal scoring, and PDF/CSV exports work locally with zero internet connection. Network access is only used if you trigger live Central Bank FX updates, Cloud AI Audit, or optional Google Sign-In Cloud Vault sync.</p>
+          <p>Yes. The core financial calculators, local drafts, deal scoring, and PDF/CSV exports work offline. Live exchange-rate updates, cloud AI audits, and optional Google Sign-In and Firestore sync require an internet connection.</p>
         </div>
         <div class="faq-item">
-          <h4>How do I install NotaBigDeal v1.4.7 on Android?</h4>
-          <p>Download the signed <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.7/NotaBigDeal-v1.4.7.apk" target="_blank" rel="noopener"><code>NotaBigDeal-v1.4.7.apk</code></a> from the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.7" target="_blank" rel="noopener">v1.4.7 GitHub Release</a>, open it on Android 8.0 or higher, and allow installation from your browser or file manager.</p>
+          <h4>How do I install NotaBigDeal on Android?</h4>
+          <p>Download the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.7/NotaBigDeal-v1.4.7.apk" target="_blank" rel="noopener">signed v1.4.7 APK</a> and open it on Android 8.0 or newer. If prompted, allow your browser or file manager to install the APK. Check the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/1.4.8" target="_blank" rel="noopener">v1.4.8 release page</a> for the signed APK when it is attached.</p>
         </div>
         <div class="faq-item">
           <h4>What license does NotaBigDeal use?</h4>
@@ -639,7 +640,7 @@
       <div>&copy; 2026 NotaBigDeal &bull; Built by Roman Snitko</div>
       <div class="footer-links">
         <a href="privacy.html">Privacy Policy</a>
-        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.7" target="_blank" rel="noopener">Release v1.4.7</a>
+        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/1.4.8" target="_blank" rel="noopener">Release v1.4.8</a>
         <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">GitHub Repository</a>
         <a href="https://alternativeto.net/software/notabigdeal/" target="_blank" rel="noopener">AlternativeTo</a>
       </div>
