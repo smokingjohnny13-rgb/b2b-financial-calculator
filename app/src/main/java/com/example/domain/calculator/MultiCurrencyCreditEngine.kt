@@ -115,9 +115,11 @@ object MultiCurrencyCreditEngine {
 
             // Use exact unrounded cross-rate internally so low-unit base currencies (e.g. KZT, JPY) avoid truncation drift
             val exactSpotRate = when {
-                input.currencyCode.equals(baseCurrencyCode, ignoreCase = true) -> 1.0
-                baseCurr.rateToBaseUsd > 0.0 -> legCurr.rateToBaseUsd / baseCurr.rateToBaseUsd
-                else -> 1.0
+                input.currencyCode.equals(baseCurrencyCode, ignoreCase = true) ->
+                    if (baseCurr.rateToBaseUsd > 0.0) 1.0 else 0.0
+                baseCurr.rateToBaseUsd > 0.0 && legCurr.rateToBaseUsd > 0.0 ->
+                    legCurr.rateToBaseUsd / baseCurr.rateToBaseUsd
+                else -> 0.0
             }
             val displaySpotRate = if (exactSpotRate < 0.1) {
                 round(exactSpotRate * 1_000_000.0) / 1_000_000.0

@@ -298,7 +298,7 @@ class DealApprovalAndScoringTest {
         pricing.updateLandedCostCalculations()
         pricing.transferLandedCostToMarginSolver()
         assertTrue(pricing.marginState.value.cost >= 20000.0)
-        assertEquals("12.50", session.formatCleanNum(12.5))
+        assertEquals("12.5", session.formatCleanNum(12.5))
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -351,7 +351,9 @@ class DealApprovalAndScoringTest {
 
             val saved = vm.savedDeals.value.firstOrNull()
             assertNotNull(saved)
-            assertEquals(18.0, saved!!.interestRatePct, 0.01) // True annual rate, NOT 2.96%
+            assertFalse(saved!!.hasFinancingSnapshot)
+            assertEquals(0.0, saved.interestRatePct, 0.01) // Commercial rate must not leak into bank loan interestRatePct
+            assertEquals(18.0, saved.dealFinancingAnnualRatePct, 0.01)
             assertEquals(expectedPayback, saved.paybackMonths, 0.01) // P&L payback, NOT 60/30 = 2.0
             assertTrue(saved.hasDealTermsSnapshot)
             assertEquals("APPROVED", saved.approvalStatus)
@@ -359,6 +361,10 @@ class DealApprovalAndScoringTest {
 
             // Mutate form fields drastically before reloading
             vm.dealTitle.value = "Other Draft"
+            vm.principalAmount.value = "999999"
+            vm.annualInterestRate.value = "25"
+            vm.tenureMonths.value = "36"
+            vm.updateFinancing()
             vm.dealApprovalSellingPrice.value = "500"
             vm.dealApprovalCostPrice.value = "400"
             vm.dealApprovalVolumeUnits.value = "99"
@@ -370,12 +376,14 @@ class DealApprovalAndScoringTest {
             vm.recalculateDealScoring()
             vm.rejectDeal("Temp reject")
 
-            // Reload saved deal
+            // Reload saved deal: commercial fields restored, transient loan fields cleared
             vm.loadDeal(saved)
 
             assertEquals("Audit Round-Trip Deal", vm.dealTitle.value)
             assertEquals(DealApprovalStatus.APPROVED, vm.dealApprovalStatus.value)
-            assertEquals("18", vm.annualInterestRate.value)
+            assertEquals("", vm.principalAmount.value)
+            assertEquals("", vm.annualInterestRate.value)
+            assertEquals("", vm.tenureMonths.value)
             assertEquals("100", vm.dealApprovalSellingPrice.value)
             assertEquals("10", vm.dealApprovalVolumeUnits.value)
             assertEquals("10", vm.dealApprovalDiscountPct.value)
@@ -387,6 +395,31 @@ class DealApprovalAndScoringTest {
             assertEquals(expectedScoring.totalRevenue, reloadedScoring.totalRevenue, 0.01)
             assertEquals(expectedScoring.netNetPrice, reloadedScoring.netNetPrice, 0.01)
             assertEquals(expectedScoring.profitAfterCostOfCapital, reloadedScoring.profitAfterCostOfCapital, 0.05)
+
+            // Simultaneous Bank Loan + Commercial Deal co-exist cleanly on save and reload
+            vm.principalAmount.value = "200000"
+            vm.annualInterestRate.value = "12"
+            vm.tenureMonths.value = "24"
+            vm.updateFinancing()
+            vm.approveDeal()
+
+            val savedWithLoan = vm.savedDeals.value.firstOrNull { it.hasFinancingSnapshot }
+            assertNotNull(savedWithLoan)
+            assertEquals(200000.0, savedWithLoan!!.financingPrincipal, 0.01)
+            assertEquals(12.0, savedWithLoan.interestRatePct, 0.01)
+            assertEquals(24, savedWithLoan.tenureMonths)
+            assertEquals(18.0, savedWithLoan.dealFinancingAnnualRatePct, 0.01)
+
+            vm.principalAmount.value = ""
+            vm.annualInterestRate.value = ""
+            vm.tenureMonths.value = ""
+            vm.dealApprovalFinancingRate.value = ""
+            vm.loadDeal(savedWithLoan)
+
+            assertEquals("200000", vm.principalAmount.value)
+            assertEquals("12", vm.annualInterestRate.value)
+            assertEquals("24", vm.tenureMonths.value)
+            assertEquals("18", vm.dealApprovalFinancingRate.value)
 
             // Legacy deal (hasDealTermsSnapshot = false) must NOT double-discount or reuse form volume
             val legacyDeal = com.example.data.model.SavedDeal(

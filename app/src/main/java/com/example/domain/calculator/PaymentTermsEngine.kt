@@ -90,10 +90,20 @@ object PaymentTermsEngine {
 
         // Annualized Cost of Trade Credit (APR of forgoing early payment discount)
         // Formula: [Discount% / (100 - Discount%)] * [365 / (ProlongedDays - DiscountDays)]
-        val netDays = max(1, prolongedDays - cashDiscountTermsDays)
-        val discFactor = if (cashDiscountPct < 100.0) cashDiscountPct / (100.0 - cashDiscountPct) else 1.0
-        val tradeCreditApr = discFactor * (365.0 / netDays.toDouble()) * 100.0
-        val tradeCreditCompoundEar = ((1.0 + discFactor).pow(365.0 / netDays.toDouble()) - 1.0) * 100.0
+        // Undefined when prolongedDays <= cashDiscountTermsDays (no net credit period beyond cash discount window).
+        val netDays = prolongedDays - cashDiscountTermsDays
+        val isTradeCreditAprDefined = netDays > 0 && cashDiscountPct >= 0.0 && cashDiscountPct < 100.0
+        val discFactor = if (cashDiscountPct < 100.0 && cashDiscountPct >= 0.0) cashDiscountPct / (100.0 - cashDiscountPct) else 0.0
+        val tradeCreditApr = if (isTradeCreditAprDefined) {
+            discFactor * (365.0 / netDays.toDouble()) * 100.0
+        } else {
+            0.0
+        }
+        val tradeCreditCompoundEar = if (isTradeCreditAprDefined) {
+            ((1.0 + discFactor).pow(365.0 / netDays.toDouble()) - 1.0) * 100.0
+        } else {
+            0.0
+        }
 
         return PaymentTermsProlongation(
             dealAmount = r2(dealAmount),
@@ -106,7 +116,8 @@ object PaymentTermsEngine {
             additionalFinancingCost = r2(additionalFinancingCost),
             effectiveDiscountIncreasePts = r2(effectiveDiscountDelta),
             tradeCreditApr = r2(tradeCreditApr),
-            tradeCreditCompoundEarPct = r2(tradeCreditCompoundEar)
+            tradeCreditCompoundEarPct = r2(tradeCreditCompoundEar),
+            isTradeCreditAprDefined = isTradeCreditAprDefined
         )
     }
 }
@@ -122,5 +133,6 @@ data class PaymentTermsProlongation(
     val additionalFinancingCost: Double,
     val effectiveDiscountIncreasePts: Double,
     val tradeCreditApr: Double,
-    val tradeCreditCompoundEarPct: Double = tradeCreditApr
+    val tradeCreditCompoundEarPct: Double = tradeCreditApr,
+    val isTradeCreditAprDefined: Boolean = true
 )

@@ -1,7 +1,9 @@
 package com.example.domain.calculator
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.round
 
 data class PromoScenarioPoint(
     val volumeLiftPct: Double,
@@ -33,12 +35,15 @@ data class PromoBreakEvenResult(
     val simulatedProfit: Double,
     val simulatedProfitDelta: Double,
     val simulatedIsProfitable: Boolean,
-    val scenarioTable: List<PromoScenarioPoint>
+    val scenarioTable: List<PromoScenarioPoint>,
+    val breakEvenRequiredUnits: Int = ceil(breakEvenTotalVolume).toInt()
 )
 
 object PromoBreakEvenEngine {
 
-    private fun r2(value: Double): Double = round(value * 100.0) / 100.0
+    private fun r2(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
 
     /**
      * Calculates Promo Break-Even requirements:
@@ -74,7 +79,8 @@ object PromoBreakEvenEngine {
                 simulatedProfit = 0.0,
                 simulatedProfitDelta = 0.0,
                 simulatedIsProfitable = false,
-                scenarioTable = emptyList()
+                scenarioTable = emptyList(),
+                breakEvenRequiredUnits = 0
             )
         }
 
@@ -83,23 +89,40 @@ object PromoBreakEvenEngine {
         val safeDiscount = max(0.0, promoDiscountPct).coerceAtMost(99.0)
         val safeBaseVol = max(1, baseVolume)
 
-        val baseUnitMargin = safePrice - safeCost
-        val baseMarginPct = if (safePrice > 0) (baseUnitMargin / safePrice) * 100.0 else 0.0
-        val baseGrossProfit = safeBaseVol * baseUnitMargin
+        val hundred = BigDecimal(100)
+        val priceBd = BigDecimal.valueOf(safePrice)
+        val costBd = BigDecimal.valueOf(safeCost)
+        val discountFracBd = BigDecimal.valueOf(safeDiscount).divide(hundred, 12, RoundingMode.HALF_UP)
+        val baseVolBd = BigDecimal.valueOf(safeBaseVol.toLong())
 
-        val promoPrice = safePrice * (1.0 - safeDiscount / 100.0)
-        val promoUnitMargin = promoPrice - safeCost
+        val baseUnitMarginBd = priceBd.subtract(costBd)
+        val baseUnitMargin = baseUnitMarginBd.toDouble()
+        val baseMarginPct = if (safePrice > 0) (baseUnitMargin / safePrice) * 100.0 else 0.0
+        val baseGrossProfitBd = baseVolBd.multiply(baseUnitMarginBd)
+        val baseGrossProfit = baseGrossProfitBd.toDouble()
+
+        val promoPriceBd = priceBd.multiply(BigDecimal.ONE.subtract(discountFracBd))
+        val promoUnitMarginBd = promoPriceBd.subtract(costBd)
+        val promoPrice = promoPriceBd.toDouble()
+        val promoUnitMargin = promoUnitMarginBd.toDouble()
         val promoMarginPct = if (promoPrice > 0) (promoUnitMargin / promoPrice) * 100.0 else 0.0
 
-        val isFeasible = promoUnitMargin > 0.001
+        val isFeasible = promoUnitMarginBd > BigDecimal.ZERO && promoUnitMargin > 1e-9
 
         val breakEvenTotalVol: Double
         val breakEvenLiftPct: Double
         val breakEvenDeltaUnits: Double
         val requiredElasticity: Double
+        val breakEvenRequiredUnits: Int
 
         if (isFeasible) {
-            breakEvenTotalVol = baseGrossProfit / promoUnitMargin
+            val exactVolBd = baseGrossProfitBd.divide(promoUnitMarginBd, 8, RoundingMode.HALF_UP).stripTrailingZeros()
+            breakEvenTotalVol = exactVolBd.toDouble()
+            breakEvenRequiredUnits = if (baseGrossProfitBd > BigDecimal.ZERO) {
+                exactVolBd.setScale(0, RoundingMode.CEILING).toInt().coerceAtLeast(safeBaseVol)
+            } else {
+                0
+            }
             breakEvenDeltaUnits = breakEvenTotalVol - safeBaseVol
             breakEvenLiftPct = (breakEvenDeltaUnits / safeBaseVol) * 100.0
             requiredElasticity = if (safeDiscount > 0.0) breakEvenLiftPct / safeDiscount else 0.0
@@ -108,6 +131,7 @@ object PromoBreakEvenEngine {
             breakEvenDeltaUnits = Double.POSITIVE_INFINITY
             breakEvenLiftPct = 9999.0 // Infinite volume needed
             requiredElasticity = 99.0
+            breakEvenRequiredUnits = 0
         }
 
         // Simulation point
@@ -146,8 +170,8 @@ object PromoBreakEvenEngine {
             promoUnitMargin = r2(promoUnitMargin),
             promoMarginPct = r2(promoMarginPct),
             breakEvenVolumeLiftPct = r2(breakEvenLiftPct),
-            breakEvenTotalVolume = if (breakEvenTotalVol.isFinite()) r2(breakEvenTotalVol) else 0.0,
-            breakEvenDeltaUnits = if (breakEvenDeltaUnits.isFinite()) r2(breakEvenDeltaUnits) else 0.0,
+            breakEvenTotalVolume = if (breakEvenTotalVol.isFinite()) breakEvenTotalVol else 0.0,
+            breakEvenDeltaUnits = if (breakEvenDeltaUnits.isFinite()) breakEvenDeltaUnits else 0.0,
             requiredElasticity = r2(requiredElasticity),
             isFeasible = isFeasible,
             simulatedLiftPct = r2(safeSimLift),
@@ -155,7 +179,8 @@ object PromoBreakEvenEngine {
             simulatedProfit = r2(simProfit),
             simulatedProfitDelta = r2(simProfitDelta),
             simulatedIsProfitable = simIsProfitable,
-            scenarioTable = scenarios
+            scenarioTable = scenarios,
+            breakEvenRequiredUnits = breakEvenRequiredUnits
         )
     }
 }

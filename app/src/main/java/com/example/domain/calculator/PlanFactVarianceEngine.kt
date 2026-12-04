@@ -1,8 +1,9 @@
 package com.example.domain.calculator
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.round
 
 enum class PlanFactHealthStatus {
     OUTPERFORMING, // 🟢 План перевыполнен
@@ -59,7 +60,16 @@ data class PlanFactResult(
 
 object PlanFactVarianceEngine {
 
-    private fun r2(value: Double): Double = round(value * 100.0) / 100.0
+    private fun bd(value: Double): BigDecimal =
+        if (value.isFinite()) BigDecimal.valueOf(value) else BigDecimal.ZERO
+
+    private fun r2(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
+
+    private fun cleanUnit(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(8, RoundingMode.HALF_UP).stripTrailingZeros().toDouble()
 
     /**
      * Conducts standard corporate variance bridge decomposition of Net Profit delta:
@@ -89,42 +99,65 @@ object PlanFactVarianceEngine {
         val safePenalties = max(0.0, actualPenalties)
         val safeRate = max(0.0, capitalRatePct) / 100.0
 
+        val planPriceBd = bd(safePlanPrice)
+        val planCostBd = bd(safePlanCost)
+        val planVolBd = BigDecimal.valueOf(safePlanVol.toLong())
+
+        val actPriceBd = bd(safeActPrice)
+        val actCostBd = bd(safeActCost)
+        val actVolBd = BigDecimal.valueOf(safeActVol.toLong())
+
+        val rateBd = bd(max(0.0, capitalRatePct)).divide(BigDecimal(100), 12, RoundingMode.HALF_UP)
+        val yearDaysBd = BigDecimal(365)
+
         // Plan calculations
-        val planRev = safePlanPrice * safePlanVol
-        val planCogs = safePlanCost * safePlanVol
-        val planGross = planRev - planCogs
+        val planRevBd = planPriceBd.multiply(planVolBd)
+        val planCogsBd = planCostBd.multiply(planVolBd)
+        val planGrossBd = planRevBd.subtract(planCogsBd)
+        val planRev = planRevBd.toDouble()
+        val planGross = planGrossBd.toDouble()
         val planMargin = if (planRev > 0) (planGross / planRev) * 100.0 else 0.0
-        val planDeferral = planRev * safeRate * (safePlanDays.toDouble() / 365.0)
-        val planNet = planGross - planDeferral
+        val planDeferralBd = planRevBd.multiply(rateBd)
+            .multiply(BigDecimal.valueOf(safePlanDays.toLong()))
+            .divide(yearDaysBd, 12, RoundingMode.HALF_UP)
+        val planNetBd = planGrossBd.subtract(planDeferralBd)
 
         // Actual calculations
-        val actRev = safeActPrice * safeActVol
-        val actCogs = safeActCost * safeActVol
-        val actGross = actRev - actCogs
+        val actRevBd = actPriceBd.multiply(actVolBd)
+        val actCogsBd = actCostBd.multiply(actVolBd)
+        val actGrossBd = actRevBd.subtract(actCogsBd)
+        val actRev = actRevBd.toDouble()
+        val actGross = actGrossBd.toDouble()
         val actMargin = if (actRev > 0) (actGross / actRev) * 100.0 else 0.0
-        val actDeferral = actRev * safeRate * (safeActDays.toDouble() / 365.0)
-        val actNet = actGross - actDeferral - safePenalties
+        val actDeferralBd = actRevBd.multiply(rateBd)
+            .multiply(BigDecimal.valueOf(safeActDays.toLong()))
+            .divide(yearDaysBd, 12, RoundingMode.HALF_UP)
+        val penaltiesBd = bd(safePenalties)
+        val actNetBd = actGrossBd.subtract(actDeferralBd).subtract(penaltiesBd)
+
+        val planNet = planNetBd.toDouble()
+        val actNet = actNetBd.toDouble()
 
         // Deltas
-        val revDelta = actRev - planRev
+        val revDelta = actRevBd.subtract(planRevBd).toDouble()
         val revDeltaPct = if (planRev > 0) (revDelta / planRev) * 100.0 else 0.0
-        val grossDelta = actGross - planGross
-        val netDelta = actNet - planNet
+        val grossDelta = actGrossBd.subtract(planGrossBd).toDouble()
+        val netDelta = actNetBd.subtract(planNetBd).toDouble()
         val netDeltaPct = if (abs(planNet) > 0.001) (netDelta / abs(planNet)) * 100.0 else 0.0
         val marginDeltaPts = actMargin - planMargin
 
         // 1. Volume Effect: (Q_act - Q_plan) * (P_plan - C_plan)
-        val unitPlanGross = safePlanPrice - safePlanCost
-        val volumeEffect = (safeActVol - safePlanVol).toDouble() * unitPlanGross
+        val unitPlanGrossBd = planPriceBd.subtract(planCostBd)
+        val volumeEffect = actVolBd.subtract(planVolBd).multiply(unitPlanGrossBd).toDouble()
 
         // 2. Price Effect: (P_act - P_plan) * Q_act
-        val priceEffect = (safeActPrice - safePlanPrice) * safeActVol.toDouble()
+        val priceEffect = actPriceBd.subtract(planPriceBd).multiply(actVolBd).toDouble()
 
         // 3. Cost Effect: (C_plan - C_act) * Q_act
-        val costEffect = (safePlanCost - safeActCost) * safeActVol.toDouble()
+        val costEffect = planCostBd.subtract(actCostBd).multiply(actVolBd).toDouble()
 
         // 4. Deferral / Working Capital Effect: -(ActDeferral - PlanDeferral)
-        val deferralEffect = -(actDeferral - planDeferral)
+        val deferralEffect = actDeferralBd.subtract(planDeferralBd).negate().toDouble()
 
         // 5. Penalties / Dispute deduction
         val penaltiesEffect = -safePenalties
@@ -148,27 +181,27 @@ object PlanFactVarianceEngine {
         }
 
         return PlanFactResult(
-            planPrice = r2(safePlanPrice),
+            planPrice = cleanUnit(safePlanPrice),
             planVolume = safePlanVol,
-            planCost = r2(safePlanCost),
+            planCost = cleanUnit(safePlanCost),
             planDays = safePlanDays,
-            actualPrice = r2(safeActPrice),
+            actualPrice = cleanUnit(safeActPrice),
             actualVolume = safeActVol,
-            actualCost = r2(safeActCost),
+            actualCost = cleanUnit(safeActCost),
             actualDays = safeActDays,
             actualPenalties = r2(safePenalties),
             capitalRatePct = r2(capitalRatePct),
             planRevenue = r2(planRev),
-            planCogs = r2(planCogs),
+            planCogs = r2(planCogsBd.toDouble()),
             planGrossProfit = r2(planGross),
             planMarginPct = r2(planMargin),
-            planDeferralCost = r2(planDeferral),
+            planDeferralCost = r2(planDeferralBd.toDouble()),
             planNetProfit = r2(planNet),
             actualRevenue = r2(actRev),
-            actualCogs = r2(actCogs),
+            actualCogs = r2(actCogsBd.toDouble()),
             actualGrossProfit = r2(actGross),
             actualMarginPct = r2(actMargin),
-            actualDeferralCost = r2(actDeferral),
+            actualDeferralCost = r2(actDeferralBd.toDouble()),
             actualNetProfit = r2(actNet),
             revenueDelta = r2(revDelta),
             revenueDeltaPct = r2(revDeltaPct),

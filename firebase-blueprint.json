@@ -48,7 +48,9 @@
         "dealOffInvoiceBonusPct": { "type": "number" },
         "dealLogisticsCostPerUnit": { "type": "number" },
         "dealPaymentTermsDays": { "type": "integer" },
-        "dealFinancingAnnualRatePct": { "type": "number" }
+        "dealFinancingAnnualRatePct": { "type": "number" },
+        "hasFinancingSnapshot": { "type": "boolean", "description": "Whether standalone bank loan financing snapshot is attached" },
+        "financingPrincipal": { "type": "number", "description": "Standalone bank loan principal amount" }
       },
       "required": [
         "id", "title", "clientName", "currencyCode", "dealValue", "interestRatePct",

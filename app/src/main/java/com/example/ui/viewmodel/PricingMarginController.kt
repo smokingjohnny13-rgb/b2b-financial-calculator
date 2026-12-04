@@ -175,7 +175,7 @@ class PricingMarginController(
             vatPct = vatPct,
             brokerFeesPct = brokerPct
         )
-        expressCoeffInput.value = computedCoeff.toString()
+        expressCoeffInput.value = session.formatCleanNum(computedCoeff)
         updateLandedCostCalculations()
     }
 
@@ -183,7 +183,7 @@ class PricingMarginController(
         val fob = fobPriceInput.value.toCleanDouble() ?: 0.0
         val landed = targetLandedCostInput.value.toCleanDouble() ?: 0.0
         val calibrated = LandedCostCalculator.calibrateCoefficient(fob, landed)
-        expressCoeffInput.value = calibrated.toString()
+        expressCoeffInput.value = session.formatCleanNum(calibrated)
         selectedCategory.value = CargoCategory.CUSTOM
         updateLandedCostCalculations()
         session.emitLocalized(
@@ -200,7 +200,8 @@ class PricingMarginController(
         marginCostInput.value = session.formatCleanNum(landedCost)
         val currentPrice = marginPriceInput.value.toCleanDouble() ?: 0.0
         if (currentPrice <= landedCost) {
-            marginPriceInput.value = session.formatCleanNum(landedCost / (1.0 - 0.35))
+            val presetPrice = MarginMarkupSolver.fromCostAndMargin(landedCost, 35.0).sellingPrice
+            marginPriceInput.value = session.formatCleanNum(presetPrice)
         }
         onMarginCostOrPriceChanged()
         session.emitLocalized(

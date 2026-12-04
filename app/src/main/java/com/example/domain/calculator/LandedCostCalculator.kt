@@ -2,13 +2,22 @@ package com.example.domain.calculator
 
 import com.example.data.model.CountryTradeProfile
 import com.example.data.model.LandedCostResult
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.max
-import kotlin.math.round
 
 object LandedCostCalculator {
 
-    private fun r2(value: Double): Double = round(value * 100.0) / 100.0
-    private fun r4(value: Double): Double = round(value * 10000.0) / 10000.0
+    private fun bd(value: Double): BigDecimal =
+        if (value.isFinite()) BigDecimal.valueOf(value) else BigDecimal.ZERO
+
+    private fun r2(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
+
+    private fun cleanCoeff(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(8, RoundingMode.HALF_UP).stripTrailingZeros().toDouble()
 
     val COUNTRY_PROFILES = listOf(
         CountryTradeProfile(
@@ -91,13 +100,9 @@ object LandedCostCalculator {
     )
 
     /**
-     * Builds the exact custom express coefficient from component percentages.
+     * Builds the exact custom express coefficient from component percentages without premature r4 rounding.
      * Formula:
-     * CIF = FOB * (1 + freightRate)
-     * Customs value + Duty = CIF * (1 + dutyRate)
-     * Value with VAT = (Customs value + Duty) * (1 + vatRate)
-     * Landed Cost = Value with VAT + (FOB * brokerFeesRate)
-     * Multiplier = Landed Cost / FOB = (1 + freightRate) * (1 + dutyRate) * (1 + vatRate) + brokerFeesRate
+     * Multiplier = (1 + freightRate) * (1 + dutyRate) * (1 + vatRate) + brokerFeesRate
      */
     fun buildCoefficientFromComponents(
         logisticsPct: Double,
@@ -105,13 +110,17 @@ object LandedCostCalculator {
         vatPct: Double,
         brokerFeesPct: Double
     ): Double {
-        val f = max(0.0, logisticsPct / 100.0)
-        val d = max(0.0, dutyPct / 100.0)
-        val v = max(0.0, vatPct / 100.0)
-        val b = max(0.0, brokerFeesPct / 100.0)
+        val hundred = BigDecimal(100)
+        val f = bd(max(0.0, logisticsPct)).divide(hundred, 12, RoundingMode.HALF_UP)
+        val d = bd(max(0.0, dutyPct)).divide(hundred, 12, RoundingMode.HALF_UP)
+        val v = bd(max(0.0, vatPct)).divide(hundred, 12, RoundingMode.HALF_UP)
+        val b = bd(max(0.0, brokerFeesPct)).divide(hundred, 12, RoundingMode.HALF_UP)
 
-        val multiplier = (1.0 + f) * (1.0 + d) * (1.0 + v) + b
-        return r4(multiplier)
+        val multiplier = BigDecimal.ONE.add(f)
+            .multiply(BigDecimal.ONE.add(d))
+            .multiply(BigDecimal.ONE.add(v))
+            .add(b)
+        return multiplier.setScale(8, RoundingMode.HALF_UP).stripTrailingZeros().toDouble()
     }
 
     /**
@@ -132,35 +141,43 @@ object LandedCostCalculator {
         val safeVatPct = max(0.0, vatPct)
         val safeBrokerPct = max(0.0, brokerFeesPct)
 
-        val landedCost = safeFob * safeCoeff
+        val hundred = BigDecimal(100)
+        val fobBd = bd(safeFob)
+        val coeffBd = bd(safeCoeff)
+        val landedCostBd = fobBd.multiply(coeffBd)
+        val landedCost = landedCostBd.toDouble()
         val totalOverhead = landedCost - safeFob
 
-        // Itemized breakdown based on component proportions
-        val freightAmount = safeFob * (safeLogPct / 100.0)
-        val cif = safeFob + freightAmount
-        val dutyAmount = cif * (safeDutyPct / 100.0)
-        val vatAmount = (cif + dutyAmount) * (safeVatPct / 100.0)
-        val brokerAmount = safeFob * (safeBrokerPct / 100.0)
+        // Itemized breakdown in BigDecimal
+        val freightBd = fobBd.multiply(bd(safeLogPct).divide(hundred, 12, RoundingMode.HALF_UP))
+        val cifBd = fobBd.add(freightBd)
+        val dutyBd = cifBd.multiply(bd(safeDutyPct).divide(hundred, 12, RoundingMode.HALF_UP))
+        val vatBd = cifBd.add(dutyBd).multiply(bd(safeVatPct).divide(hundred, 12, RoundingMode.HALF_UP))
+        val brokerBd = fobBd.multiply(bd(safeBrokerPct).divide(hundred, 12, RoundingMode.HALF_UP))
 
         val componentCoeff = buildCoefficientFromComponents(safeLogPct, safeDutyPct, safeVatPct, safeBrokerPct)
         val roundedFob = r2(safeFob)
         val roundedLanded = r2(landedCost)
+        val roundedFreight = r2(freightBd.toDouble())
+        val roundedDuty = r2(dutyBd.toDouble())
+        val roundedVat = r2(vatBd.toDouble())
+        val roundedBroker = r2(brokerBd.toDouble())
         val roundedComponentsSum = r2(
-            roundedFob + r2(freightAmount) + r2(dutyAmount) + r2(vatAmount) + r2(brokerAmount)
+            roundedFob + roundedFreight + roundedDuty + roundedVat + roundedBroker
         )
-        val hasManualOverride = safeFob > 0.0 && kotlin.math.abs(r4(safeCoeff) - componentCoeff) > 0.0005
+        val hasManualOverride = safeFob > 0.0 && kotlin.math.abs(safeCoeff - componentCoeff) > 1e-6
         val adjustmentAmount = if (hasManualOverride) r2(roundedLanded - roundedComponentsSum) else 0.0
 
         val totalOverheadPct = if (safeFob > 0.0) ((landedCost - safeFob) / safeFob) * 100.0 else 0.0
 
         return LandedCostResult(
             fobPrice = roundedFob,
-            coefficient = r4(safeCoeff),
+            coefficient = cleanCoeff(safeCoeff),
             landedCost = roundedLanded,
-            freightAmount = r2(freightAmount),
-            customsDutyAmount = r2(dutyAmount),
-            importVatAmount = r2(vatAmount),
-            brokerFeesAmount = r2(brokerAmount),
+            freightAmount = roundedFreight,
+            customsDutyAmount = roundedDuty,
+            importVatAmount = roundedVat,
+            brokerFeesAmount = roundedBroker,
             totalOverheadAmount = r2(totalOverhead),
             totalOverheadPct = r2(totalOverheadPct),
             isReverseCalculation = false,
@@ -207,6 +224,9 @@ object LandedCostCalculator {
      */
     fun calibrateCoefficient(fobPrice: Double, landedCost: Double): Double {
         if (fobPrice <= 0.0 || landedCost <= 0.0) return 0.0
-        return r4(landedCost / fobPrice)
+        return BigDecimal.valueOf(landedCost)
+            .divide(BigDecimal.valueOf(fobPrice), 6, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+            .toDouble()
     }
 }

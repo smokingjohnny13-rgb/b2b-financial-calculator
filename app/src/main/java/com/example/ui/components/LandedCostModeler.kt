@@ -96,8 +96,12 @@ fun LandedCostModeler(
     val currentLang = LocalAppLanguage.current
     val formatClean: (Double) -> String = { v ->
         if (!v.isFinite() || v <= 0.0) ""
-        else if (v % 1.0 == 0.0) v.toLong().toString()
-        else String.format(Locale.US, "%.2f", v)
+        else {
+            val bd = java.math.BigDecimal.valueOf(v)
+                .setScale(8, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+            if (bd.compareTo(java.math.BigDecimal.ZERO) == 0) "" else bd.toPlainString()
+        }
     }
 
     var selectedCategory by remember { mutableStateOf(initialCategory) }

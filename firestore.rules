@@ -58,7 +58,8 @@ service cloud.firestore {
                'dealNominalSellingPriceBeforeNpv', 'dealIsNpvAdjusted',
                'dealCostPrice', 'dealVolumeUnits', 'dealOnInvoiceDiscountPct',
                'dealOffInvoiceBonusPct', 'dealLogisticsCostPerUnit',
-               'dealPaymentTermsDays', 'dealFinancingAnnualRatePct'
+               'dealPaymentTermsDays', 'dealFinancingAnnualRatePct',
+               'hasFinancingSnapshot', 'financingPrincipal'
              ]) &&
              data.id == dealId &&
              isValidId(data.id) &&
@@ -100,7 +101,9 @@ service cloud.firestore {
              (!('dealOffInvoiceBonusPct' in data) || (isFiniteNumber(data.dealOffInvoiceBonusPct) && data.dealOffInvoiceBonusPct >= 0 && data.dealOffInvoiceBonusPct <= 100)) &&
              (!('dealLogisticsCostPerUnit' in data) || (isFiniteNumber(data.dealLogisticsCostPerUnit) && data.dealLogisticsCostPerUnit >= 0 && data.dealLogisticsCostPerUnit <= 1000000000000)) &&
              (!('dealPaymentTermsDays' in data) || (data.dealPaymentTermsDays is int && data.dealPaymentTermsDays >= 0 && data.dealPaymentTermsDays <= 3650)) &&
-             (!('dealFinancingAnnualRatePct' in data) || (isFiniteNumber(data.dealFinancingAnnualRatePct) && data.dealFinancingAnnualRatePct >= 0 && data.dealFinancingAnnualRatePct <= 1000));
+             (!('dealFinancingAnnualRatePct' in data) || (isFiniteNumber(data.dealFinancingAnnualRatePct) && data.dealFinancingAnnualRatePct >= 0 && data.dealFinancingAnnualRatePct <= 1000)) &&
+             (!('hasFinancingSnapshot' in data) || data.hasFinancingSnapshot is bool) &&
+             (!('financingPrincipal' in data) || (isFiniteNumber(data.financingPrincipal) && data.financingPrincipal >= 0 && data.financingPrincipal <= 1000000000000));
     }
 
     function isValidClientProfile(data, userId, clientId) {

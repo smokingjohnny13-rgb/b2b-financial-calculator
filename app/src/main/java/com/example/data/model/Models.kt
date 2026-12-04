@@ -160,5 +160,7 @@ data class SavedDeal(
     val dealOffInvoiceBonusPct: Double = 0.0,
     val dealLogisticsCostPerUnit: Double = 0.0,
     val dealPaymentTermsDays: Int = 0,
-    val dealFinancingAnnualRatePct: Double = 0.0
+    val dealFinancingAnnualRatePct: Double = 0.0,
+    val hasFinancingSnapshot: Boolean = false,
+    val financingPrincipal: Double = 0.0
 )

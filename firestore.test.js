@@ -227,6 +227,16 @@ test("Accepts full Deal Desk snapshot payload and rejects invalid snapshot bound
       dealLogisticsCostPerUnit: 2.0,
       dealPaymentTermsDays: 60,
       dealFinancingAnnualRatePct: 18.0,
+      hasFinancingSnapshot: true,
+      financingPrincipal: 200000.0,
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_fin_principal").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_fin_principal"),
+      hasFinancingSnapshot: true,
+      financingPrincipal: -10.0,
     })
   );
 

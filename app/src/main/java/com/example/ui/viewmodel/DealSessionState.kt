@@ -224,11 +224,10 @@ class DealSessionState(
 
     fun formatCleanNum(value: Double): String {
         if (!value.isFinite()) return "0"
-        return if (value % 1.0 == 0.0 && value >= Long.MIN_VALUE && value <= Long.MAX_VALUE) {
-            value.toLong().toString()
-        } else {
-            String.format(Locale.US, "%.2f", value)
-        }
+        val bd = java.math.BigDecimal.valueOf(value)
+            .setScale(8, java.math.RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+        return if (bd.compareTo(java.math.BigDecimal.ZERO) == 0) "0" else bd.toPlainString()
     }
 
     fun clearNominalNpvTracking() {

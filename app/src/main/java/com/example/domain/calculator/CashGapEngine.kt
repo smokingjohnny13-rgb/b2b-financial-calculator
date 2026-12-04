@@ -120,11 +120,11 @@ object CashGapEngine {
             prepayDay0 * safeRate * (safeDio.toDouble() / 365.0) +
                 supplierBal * safeRate * (max(0, safeDio - safeDpo).toDouble() / 365.0)
 
-        // 2) Post-invoice [DIO, DIO + DSO]: advance arrives at DIO; finance any uncovered cumulative outlay.
+        // 2) Post-invoice [DIO, DIO + DSO]: factor withholds totalFactCost upfront, leaving netImmediateCash to cover outlays.
         val dsoBeforeDpo = max(0, minOf(safeDpo, totalOutDays) - safeDio)
         val dsoAfterDpo = max(0, totalOutDays - max(safeDio, safeDpo))
-        val uncoveredPrepayDuringDso = max(0.0, prepayDay0 - advanceAmount)
-        val uncoveredTotalDuringDso = max(0.0, safeCogs - advanceAmount)
+        val uncoveredPrepayDuringDso = max(0.0, prepayDay0 - netImmediateCash)
+        val uncoveredTotalDuringDso = max(0.0, safeCogs - netImmediateCash)
         val postInvoiceResidualCost =
             uncoveredPrepayDuringDso * safeRate * (dsoBeforeDpo.toDouble() / 365.0) +
                 uncoveredTotalDuringDso * safeRate * (dsoAfterDpo.toDouble() / 365.0)
@@ -132,7 +132,9 @@ object CashGapEngine {
         val bridgeOverdraftCost = preInvoiceBridgeCost + postInvoiceResidualCost
         val factoringScenarioTotalCost = totalFactCost + bridgeOverdraftCost
         val savingsVsOverdraft = totalOverdraftCost - factoringScenarioTotalCost
-        val isFactoringCheaper = isFactoringApplicable && factoringScenarioTotalCost < totalOverdraftCost
+        val isFactoringCheaper = isFactoringApplicable &&
+            netImmediateCash > 0.0 &&
+            factoringScenarioTotalCost < totalOverdraftCost
 
         // Supplier balance is only a pre-collection cash deficit if DPO falls before customer payment (DIO + DSO)
         val peakDeficit = if (safeDpo < totalOutDays) safeCogs else prepayDay0

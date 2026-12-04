@@ -43,6 +43,17 @@ import kotlinx.coroutines.launch
  * Controller for Deal Scoring, Approval Desk, KAM Negotiation Corridor/SLA,
  * Give-Get Balancing, Commercial Analyst tools, Plan-Fact Variance, Clients, and Deal Vault.
  */
+data class FinancingSnapshot(
+    val principal: Double = 0.0,
+    val annualRatePct: Double = 0.0,
+    val tenureMonths: Int = 0,
+    val frequency: PaymentFrequency = PaymentFrequency.MONTHLY,
+    val periodicPayment: Double = 0.0
+) {
+    val hasData: Boolean
+        get() = principal > 0.0 || annualRatePct > 0.0 || tenureMonths > 0
+}
+
 class KamAndVaultController(
     private val scope: CoroutineScope,
     private val session: DealSessionState,
@@ -51,7 +62,8 @@ class KamAndVaultController(
     private val fxStressProvider: () -> FxStressTestResult,
     private val cashGapProvider: () -> CashGapResult,
     private val hurdleRateProvider: () -> Double,
-    private val pnlProvider: () -> PnlModel = { PnlModel() }
+    private val pnlProvider: () -> PnlModel = { PnlModel() },
+    private val financingSnapshotProvider: () -> FinancingSnapshot = { FinancingSnapshot() }
 ) {
     val savedDeals: StateFlow<List<SavedDeal>> = dealRepository.deals
     val isSyncing: StateFlow<Boolean> = dealRepository.isSyncing
@@ -251,6 +263,18 @@ class KamAndVaultController(
         )
     }
 
+    fun attachFinancingSnapshot(
+        deal: SavedDeal,
+        snapshot: FinancingSnapshot = financingSnapshotProvider()
+    ): SavedDeal = deal.copy(
+        hasFinancingSnapshot = snapshot.hasData,
+        financingPrincipal = if (snapshot.hasData) snapshot.principal.coerceAtLeast(0.0) else 0.0,
+        interestRatePct = if (snapshot.hasData) snapshot.annualRatePct.coerceAtLeast(0.0) else 0.0,
+        tenureMonths = if (snapshot.hasData) snapshot.tenureMonths.coerceAtLeast(0) else 0,
+        frequency = snapshot.frequency,
+        periodicPayment = if (snapshot.hasData) snapshot.periodicPayment.coerceAtLeast(0.0) else 0.0
+    )
+
     fun dismissLegacyDealNotice() {
         loadedLegacyDealSummary.value = null
     }
@@ -266,29 +290,41 @@ class KamAndVaultController(
         marginPct: Double,
         markupPct: Double,
         roiPct: Double,
-        paybackMonths: Double
+        paybackMonths: Double,
+        hasFinancingSnapshot: Boolean = false,
+        financingPrincipal: Double = 0.0
     ) {
         scope.launch {
-            val deal = attachDealTermsSnapshot(
-                attachPlanFact(
-                    SavedDeal(
-                        title = session.dealTitle.value,
-                        clientName = session.clientName.value,
-                        currencyCode = session.selectedCurrency.value,
-                        dealValue = principal,
-                        interestRatePct = interestRatePct,
-                        tenureMonths = tenureMonths,
-                        frequency = frequency,
-                        periodicPayment = periodicPayment,
-                        ltv = ltv,
-                        ltvCacRatio = ltvCacRatio,
-                        marginPct = marginPct,
-                        markupPct = markupPct,
-                        roiPct = roiPct,
-                        paybackMonths = paybackMonths,
-                        updatedAt = System.currentTimeMillis()
-                    )
+            val finSnapshot = if (hasFinancingSnapshot) {
+                FinancingSnapshot(
+                    principal = financingPrincipal,
+                    annualRatePct = interestRatePct,
+                    tenureMonths = tenureMonths,
+                    frequency = frequency,
+                    periodicPayment = periodicPayment
                 )
+            } else {
+                FinancingSnapshot(frequency = frequency)
+            }
+            val deal = attachFinancingSnapshot(
+                attachDealTermsSnapshot(
+                    attachPlanFact(
+                        SavedDeal(
+                            title = session.dealTitle.value,
+                            clientName = session.clientName.value,
+                            currencyCode = session.selectedCurrency.value,
+                            dealValue = principal,
+                            ltv = ltv,
+                            ltvCacRatio = ltvCacRatio,
+                            marginPct = marginPct,
+                            markupPct = markupPct,
+                            roiPct = roiPct,
+                            paybackMonths = paybackMonths,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                ),
+                snapshot = finSnapshot
             )
             dealRepository.saveDeal(deal)
                 .onSuccess {
@@ -494,30 +530,28 @@ class KamAndVaultController(
         val calculatedRoiPct = if (totalDealCost > 0.0) {
             kotlin.math.round(((currentScoring.profitAfterCostOfCapital / totalDealCost) * 100.0) * 100.0) / 100.0
         } else 0.0
-        val annualRatePct = dealApprovalFinancingRate.value.toCleanDouble()
-            ?: currentScoring.financingAnnualRatePct
         val pnl = pnlProvider()
         val realPaybackMonths = if (pnl.initialInvestment > 0.0 && pnl.isPaybackAchievable) {
             pnl.paybackMonths
         } else {
             0.0
         }
-        val newDeal = attachDealTermsSnapshot(
-            attachPlanFact(
-                SavedDeal(
-                    title = session.dealTitle.value,
-                    clientName = client?.name ?: session.clientName.value,
-                    currencyCode = session.activeCurrency.value.code,
-                    dealValue = currentScoring.totalRevenue,
-                    interestRatePct = annualRatePct,
-                    tenureMonths = (currentScoring.paymentTermsDays / 30).coerceAtLeast(1),
-                    marginPct = currentScoring.netNetMarginPct,
-                    markupPct = if (currentScoring.costPrice > 0) ((currentScoring.netNetPrice - currentScoring.costPrice) / currentScoring.costPrice) * 100.0 else 0.0,
-                    roiPct = calculatedRoiPct,
-                    paybackMonths = realPaybackMonths
-                )
-            ),
-            status = DealApprovalStatus.APPROVED
+        val newDeal = attachFinancingSnapshot(
+            attachDealTermsSnapshot(
+                attachPlanFact(
+                    SavedDeal(
+                        title = session.dealTitle.value,
+                        clientName = client?.name ?: session.clientName.value,
+                        currencyCode = session.activeCurrency.value.code,
+                        dealValue = currentScoring.totalRevenue,
+                        marginPct = currentScoring.netNetMarginPct,
+                        markupPct = if (currentScoring.costPrice > 0) ((currentScoring.netNetPrice - currentScoring.costPrice) / currentScoring.costPrice) * 100.0 else 0.0,
+                        roiPct = calculatedRoiPct,
+                        paybackMonths = realPaybackMonths
+                    )
+                ),
+                status = DealApprovalStatus.APPROVED
+            )
         )
         scope.launch {
             val saveResult = dealRepository.saveDeal(newDeal)

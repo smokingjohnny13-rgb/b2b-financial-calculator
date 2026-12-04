@@ -101,7 +101,8 @@ class BigDealViewModel(
         fxStressProvider = { workingCapital.fxStressResult.value },
         cashGapProvider = { workingCapital.cashGapResult.value },
         hurdleRateProvider = { workingCapital.hurdleCorporateRate.value.toCleanDouble() ?: 0.0 },
-        pnlProvider = { workingCapital.pnlModel.value }
+        pnlProvider = { workingCapital.pnlModel.value },
+        financingSnapshotProvider = ::currentFinancingSnapshot
     )
     val aiExport = AiAndExportDelegate(
         scope = viewModelScope,
@@ -896,7 +897,11 @@ class BigDealViewModel(
 
     fun importPlanFromCurrentDeal() {
         val scoring = dealScoringResult.value
-        val sp = if (scoring.netNetPrice > 0.0) scoring.netNetPrice else (dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0)
+        val sp = if (scoring.volumeUnits > 0 && scoring.sellingPrice > 0.0) {
+            kotlin.math.max(0.0, scoring.netNetPrice)
+        } else {
+            dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
+        }
         val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
         val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 0.0
         val days = dealApprovalPaymentDays.value.toCleanInt() ?: 0
@@ -907,13 +912,6 @@ class BigDealViewModel(
         planFactPlanCost.value = if (cp > 0.0) session.formatCleanNum(cp) else ""
         planFactPlanDays.value = if (days > 0) days.toString() else ""
         planFactCapitalRate.value = if (rate > 0.0) session.formatCleanNum(rate) else ""
-
-        if ((planFactActualPrice.value.toCleanDouble() ?: 0.0) <= 0.0 && sp > 0.0) {
-            planFactActualPrice.value = planFactPlanPrice.value
-            planFactActualVolume.value = planFactPlanVolume.value
-            planFactActualCost.value = planFactPlanCost.value
-            planFactActualDays.value = planFactPlanDays.value
-        }
 
         updatePlanFactCalculations()
         session.emitLocalized(
@@ -1052,28 +1050,41 @@ class BigDealViewModel(
 
     fun dismissLegacyDealNotice() = kamVault.dismissLegacyDealNotice()
 
+    private fun currentFinancingSnapshot(): FinancingSnapshot {
+        val finPrincipal = principalAmount.value.toCleanDouble() ?: 0.0
+        val finRate = annualInterestRate.value.toCleanDouble() ?: 0.0
+        val finTenure = tenureMonths.value.toCleanInt() ?: 0
+        return FinancingSnapshot(
+            principal = finPrincipal,
+            annualRatePct = finRate,
+            tenureMonths = finTenure,
+            frequency = paymentFrequency.value,
+            periodicPayment = amortization.value.periodicPayment
+        )
+    }
+
     fun saveCurrentDeal() {
         val currentScoring = dealScoringResult.value
+        val fin = currentFinancingSnapshot()
         val activeDealValue = if (currentScoring.totalRevenue > 0.0) {
             currentScoring.totalRevenue
         } else {
-            principalAmount.value.toCleanDouble() ?: 0.0
+            fin.principal
         }
-        val activeRate = dealApprovalFinancingRate.value.toCleanDouble()
-            ?: annualInterestRate.value.toCleanDouble()
-            ?: 0.0
         kamVault.saveDealScenario(
             principal = activeDealValue,
-            interestRatePct = activeRate,
-            tenureMonths = tenureMonths.value.toCleanInt() ?: 0,
-            frequency = paymentFrequency.value,
-            periodicPayment = amortization.value.periodicPayment,
+            interestRatePct = fin.annualRatePct,
+            tenureMonths = fin.tenureMonths,
+            frequency = fin.frequency,
+            periodicPayment = fin.periodicPayment,
             ltv = ltvMetrics.value.ltv,
             ltvCacRatio = ltvMetrics.value.ltvCacRatio,
             marginPct = if (currentScoring.totalRevenue > 0.0) currentScoring.netNetMarginPct else marginState.value.marginPct,
             markupPct = marginState.value.markupPct,
             roiPct = pnlModel.value.roiPct,
-            paybackMonths = if (pnlModel.value.initialInvestment > 0.0 && pnlModel.value.isPaybackAchievable) pnlModel.value.paybackMonths else 0.0
+            paybackMonths = if (pnlModel.value.initialInvestment > 0.0 && pnlModel.value.isPaybackAchievable) pnlModel.value.paybackMonths else 0.0,
+            hasFinancingSnapshot = fin.hasData,
+            financingPrincipal = fin.principal
         )
     }
 
@@ -1082,16 +1093,41 @@ class BigDealViewModel(
         clientName.value = deal.clientName
         selectedCurrency.value = deal.currencyCode
         activeCurrency.value = CurrencyEngine.findByCode(deal.currencyCode, customCurrencies.value)
-        principalAmount.value = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
-        annualInterestRate.value = if (deal.interestRatePct > 0.0) session.formatCleanNum(deal.interestRatePct) else ""
-        tenureMonths.value = if (deal.tenureMonths > 0) deal.tenureMonths.toString() else ""
-        paymentFrequency.value = deal.frequency
+
+        if (deal.hasFinancingSnapshot) {
+            principalAmount.value = if (deal.financingPrincipal > 0.0) session.formatCleanNum(deal.financingPrincipal) else ""
+            annualInterestRate.value = if (deal.interestRatePct > 0.0) session.formatCleanNum(deal.interestRatePct) else ""
+            tenureMonths.value = if (deal.tenureMonths > 0) deal.tenureMonths.toString() else ""
+            paymentFrequency.value = deal.frequency
+        } else if (!deal.hasDealTermsSnapshot && (deal.dealValue > 0.0 || deal.interestRatePct > 0.0 || deal.tenureMonths > 0)) {
+            principalAmount.value = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
+            annualInterestRate.value = if (deal.interestRatePct > 0.0) session.formatCleanNum(deal.interestRatePct) else ""
+            tenureMonths.value = if (deal.tenureMonths > 0) deal.tenureMonths.toString() else ""
+            paymentFrequency.value = deal.frequency
+        } else {
+            principalAmount.value = ""
+            annualInterestRate.value = ""
+            tenureMonths.value = ""
+            paymentFrequency.value = PaymentFrequency.MONTHLY
+        }
+        downPayment.value = ""
+        isGracePeriodEnabled.value = false
+        graceTenureMonths.value = ""
+        graceInterestRate.value = ""
+        postGraceInterestRate.value = ""
+        customMonthlyPayment.value = ""
 
         updateFinancing()
         updateMultiCreditCalculations()
 
         val restoredStatus = enumValues<DealApprovalStatus>().firstOrNull { it.name == deal.approvalStatus }
             ?: DealApprovalStatus.DRAFT
+
+        // Clear transient P&L OPEX/CapEx/Fixed Cost inputs before restoring deal P&L so prior form entries never leak
+        pnlOpex.value = ""
+        pnlInvestment.value = ""
+        pnlDurationMonths.value = ""
+        fixedCosts.value = ""
 
         if (deal.hasDealTermsSnapshot) {
             dealApprovalSellingPrice.value = if (deal.dealSellingPrice > 0.0) session.formatCleanNum(deal.dealSellingPrice) else ""
@@ -1117,7 +1153,11 @@ class BigDealViewModel(
             kamVault.loadedLegacyDealSummary.value = null
 
             val scoring = dealScoringResult.value
-            val restoredNetUnit = if (scoring.netNetPrice > 0.0) scoring.netNetPrice else deal.dealSellingPrice
+            val restoredNetUnit = if (scoring.volumeUnits > 0 && scoring.sellingPrice > 0.0) {
+                kotlin.math.max(0.0, scoring.netNetPrice)
+            } else {
+                deal.dealSellingPrice
+            }
             val restoredCogsUnit = if (deal.dealCostPrice > 0.0) deal.dealCostPrice else 0.0
             onMarginCostOrPriceChanged(
                 newCost = if (restoredCogsUnit > 0.0) session.formatCleanNum(restoredCogsUnit) else "",
@@ -1177,7 +1217,11 @@ class BigDealViewModel(
             planFactCapitalRate.value = if (deal.planFactCapitalRate > 0.0) session.formatCleanNum(deal.planFactCapitalRate) else ""
         } else if (deal.hasDealTermsSnapshot) {
             val scoring = dealScoringResult.value
-            val planUnit = if (scoring.netNetPrice > 0.0) scoring.netNetPrice else deal.dealSellingPrice
+            val planUnit = if (scoring.volumeUnits > 0 && scoring.sellingPrice > 0.0) {
+                kotlin.math.max(0.0, scoring.netNetPrice)
+            } else {
+                deal.dealSellingPrice
+            }
             val priceStr = if (planUnit > 0.0) session.formatCleanNum(planUnit) else ""
             val costStr = if (deal.dealCostPrice > 0.0) session.formatCleanNum(deal.dealCostPrice) else ""
             val volStr = if (deal.dealVolumeUnits > 0) deal.dealVolumeUnits.toString() else ""
@@ -1187,11 +1231,11 @@ class BigDealViewModel(
             planFactPlanVolume.value = volStr
             planFactPlanCost.value = costStr
             planFactPlanDays.value = daysStr
-            planFactActualPrice.value = priceStr
-            planFactActualVolume.value = volStr
-            planFactActualCost.value = costStr
-            planFactActualDays.value = daysStr
-            planFactActualPenalties.value = "0"
+            planFactActualPrice.value = ""
+            planFactActualVolume.value = ""
+            planFactActualCost.value = ""
+            planFactActualDays.value = ""
+            planFactActualPenalties.value = ""
             planFactCapitalRate.value = rateStr
         } else {
             planFactPlanPrice.value = ""
@@ -1232,26 +1276,24 @@ class BigDealViewModel(
             (dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0) *
                 (dealApprovalVolumeUnits.value.toCleanInt() ?: 0)
         }
-        return kamVault.attachDealTermsSnapshot(
-            SavedDeal(
-                title = dealTitle.value,
-                clientName = clientName.value,
-                currencyCode = activeCurrency.value.code,
-                dealValue = if (currentDealValue > 0.0) currentDealValue else (principalAmount.value.toCleanDouble() ?: 0.0),
-                interestRatePct = dealApprovalFinancingRate.value.toCleanDouble()
-                    ?: annualInterestRate.value.toCleanDouble()
-                    ?: 0.0,
-                tenureMonths = tenureMonths.value.toCleanInt() ?: 0,
-                frequency = paymentFrequency.value,
-                periodicPayment = amortization.value.periodicPayment,
-                ltv = ltvMetrics.value.ltv,
-                ltvCacRatio = ltvMetrics.value.ltvCacRatio,
-                marginPct = if (scoringRevenue > 0.0) scoring.netNetMarginPct else marginState.value.marginPct,
-                markupPct = marginState.value.markupPct,
-                roiPct = pnlModel.value.roiPct,
-                paybackMonths = if (pnlModel.value.initialInvestment > 0.0 && pnlModel.value.isPaybackAchievable) pnlModel.value.paybackMonths else 0.0,
-                updatedAt = System.currentTimeMillis()
-            )
+        val fin = currentFinancingSnapshot()
+        return kamVault.attachFinancingSnapshot(
+            kamVault.attachDealTermsSnapshot(
+                SavedDeal(
+                    title = dealTitle.value,
+                    clientName = clientName.value,
+                    currencyCode = activeCurrency.value.code,
+                    dealValue = if (currentDealValue > 0.0) currentDealValue else fin.principal,
+                    ltv = ltvMetrics.value.ltv,
+                    ltvCacRatio = ltvMetrics.value.ltvCacRatio,
+                    marginPct = if (scoringRevenue > 0.0) scoring.netNetMarginPct else marginState.value.marginPct,
+                    markupPct = marginState.value.markupPct,
+                    roiPct = pnlModel.value.roiPct,
+                    paybackMonths = if (pnlModel.value.initialInvestment > 0.0 && pnlModel.value.isPaybackAchievable) pnlModel.value.paybackMonths else 0.0,
+                    updatedAt = System.currentTimeMillis()
+                )
+            ),
+            snapshot = fin
         )
     }
 

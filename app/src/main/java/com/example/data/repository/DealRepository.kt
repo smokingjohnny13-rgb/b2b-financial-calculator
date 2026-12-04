@@ -120,7 +120,9 @@ open class DealRepository(
                                 dealOffInvoiceBonusPct = doc.getDouble("dealOffInvoiceBonusPct") ?: 0.0,
                                 dealLogisticsCostPerUnit = doc.getDouble("dealLogisticsCostPerUnit") ?: 0.0,
                                 dealPaymentTermsDays = (doc.getLong("dealPaymentTermsDays") ?: 0L).toInt(),
-                                dealFinancingAnnualRatePct = doc.getDouble("dealFinancingAnnualRatePct") ?: 0.0
+                                dealFinancingAnnualRatePct = doc.getDouble("dealFinancingAnnualRatePct") ?: 0.0,
+                                hasFinancingSnapshot = doc.getBoolean("hasFinancingSnapshot") ?: false,
+                                financingPrincipal = doc.getDouble("financingPrincipal") ?: 0.0
                             )
                         } catch (_: Exception) {
                             null
@@ -205,7 +207,9 @@ open class DealRepository(
                     "dealOffInvoiceBonusPct" to safeDeal.dealOffInvoiceBonusPct,
                     "dealLogisticsCostPerUnit" to safeDeal.dealLogisticsCostPerUnit,
                     "dealPaymentTermsDays" to safeDeal.dealPaymentTermsDays,
-                    "dealFinancingAnnualRatePct" to safeDeal.dealFinancingAnnualRatePct
+                    "dealFinancingAnnualRatePct" to safeDeal.dealFinancingAnnualRatePct,
+                    "hasFinancingSnapshot" to safeDeal.hasFinancingSnapshot,
+                    "financingPrincipal" to safeDeal.financingPrincipal
                 )
                 db.collection("users").document(uid).collection("deals")
                     .document(safeDeal.id)
@@ -303,7 +307,9 @@ open class DealRepository(
             dealOffInvoiceBonusPct = safeDouble(deal.dealOffInvoiceBonusPct, 0.0, 100.0),
             dealLogisticsCostPerUnit = safeDouble(deal.dealLogisticsCostPerUnit, 0.0, 1_000_000_000_000.0),
             dealPaymentTermsDays = deal.dealPaymentTermsDays.coerceIn(0, 3650),
-            dealFinancingAnnualRatePct = safeDouble(deal.dealFinancingAnnualRatePct, 0.0, 1000.0)
+            dealFinancingAnnualRatePct = safeDouble(deal.dealFinancingAnnualRatePct, 0.0, 1000.0),
+            hasFinancingSnapshot = deal.hasFinancingSnapshot,
+            financingPrincipal = safeDouble(deal.financingPrincipal, 0.0, 1_000_000_000_000.0)
         )
     }
 

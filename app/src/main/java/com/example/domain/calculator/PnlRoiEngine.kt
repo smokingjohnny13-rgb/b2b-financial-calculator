@@ -1,12 +1,16 @@
 package com.example.domain.calculator
 
 import com.example.data.model.PnlModel
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.round
 
 object PnlRoiEngine {
 
-    private fun r2(value: Double): Double = round(value * 100.0) / 100.0
+    private fun r2(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
 
     /**
      * Compute comprehensive PnL and ROI analytics.
@@ -53,12 +57,27 @@ object PnlRoiEngine {
             0.0
         }
 
-        // Break-even analysis
+        // Break-even analysis using BigDecimal so 2500.10 / 25 stays 100.004 (ceil = 101)
         val safeFixedCosts = max(0.0, fixedCosts)
-        val unitContribution = pricePerUnit - variableCostPerUnit
+        val safePricePerUnit = max(0.0, pricePerUnit)
+        val safeVarCostPerUnit = max(0.0, variableCostPerUnit)
+        val unitContributionBd = BigDecimal.valueOf(safePricePerUnit).subtract(BigDecimal.valueOf(safeVarCostPerUnit))
+        val unitContribution = unitContributionBd.toDouble()
         val isBreakEvenAttainable = safeFixedCosts <= 0.0 || unitContribution > 0.0
-        val breakEvenUnits = if (unitContribution > 0.0) safeFixedCosts / unitContribution else 0.0
-        val breakEvenRevenue = breakEvenUnits * pricePerUnit
+        val exactBreakEvenUnits = if (unitContribution > 0.0 && safeFixedCosts > 0.0) {
+            BigDecimal.valueOf(safeFixedCosts)
+                .divide(unitContributionBd, 8, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+                .toDouble()
+        } else {
+            0.0
+        }
+        val discreteBreakEvenUnits = if (unitContribution > 0.0 && safeFixedCosts > 0.0) {
+            ceil(exactBreakEvenUnits)
+        } else {
+            0.0
+        }
+        val breakEvenRevenue = discreteBreakEvenUnits * safePricePerUnit
 
         return PnlModel(
             grossRevenue = r2(safeRevenue),
@@ -74,9 +93,9 @@ object PnlRoiEngine {
             roiPct = r2(roiPct),
             paybackMonths = r2(paybackMonths),
             fixedCosts = r2(safeFixedCosts),
-            variableCostPerUnit = r2(variableCostPerUnit),
-            pricePerUnit = r2(pricePerUnit),
-            breakEvenUnits = r2(breakEvenUnits),
+            variableCostPerUnit = r2(safeVarCostPerUnit),
+            pricePerUnit = r2(safePricePerUnit),
+            breakEvenUnits = exactBreakEvenUnits,
             breakEvenRevenue = r2(breakEvenRevenue),
             isPaybackAchievable = isPaybackAchievable,
             isBreakEvenAttainable = isBreakEvenAttainable

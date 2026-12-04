@@ -2,16 +2,26 @@ package com.example.domain.calculator
 
 import com.example.data.model.DealScoringLevel
 import com.example.data.model.DealScoringResult
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.max
-import kotlin.math.round
 
 object DealScoringEngine {
 
-    private fun r2(value: Double): Double = round(value * 100.0) / 100.0
+    private fun bd(value: Double): BigDecimal =
+        if (value.isFinite()) BigDecimal.valueOf(value) else BigDecimal.ZERO
+
+    private fun r2(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
+
+    private fun cleanUnit(value: Double): Double =
+        if (!value.isFinite()) 0.0
+        else BigDecimal.valueOf(value).setScale(8, RoundingMode.HALF_UP).stripTrailingZeros().toDouble()
 
     /**
      * Calculates complete Deal Scoring & Approval economics:
-     * 1. Net-Net Price: Selling Price * (1 - Discount%) * (1 - Bonus%)
+     * 1. Net-Net Price: Selling Price * (1 - Discount%) * (1 - Bonus%) - Logistics
      * 2. Margin: Gross Margin % and Net-Net Margin %
      * 3. Cost of Deferral (Стоимость отсрочки): Deal Value * Annual Rate * (Days / 365)
      * 4. Risk & Traffic Light (Светофор: 🟢 Прибыльная / 🟡 Пограничная / 🔴 Уничтожает маржу)
@@ -37,13 +47,13 @@ object DealScoringEngine {
             val emptyVerdictEn = "AWAITING INPUT: Enter contract parameters"
             return DealScoringResult(
                 scoringLevel = DealScoringLevel.BORDERLINE,
-                sellingPrice = r2(max(0.0, sellingPrice)),
-                costPrice = r2(max(0.0, costPrice)),
+                sellingPrice = cleanUnit(max(0.0, sellingPrice)),
+                costPrice = cleanUnit(max(0.0, costPrice)),
                 volumeUnits = max(0, volumeUnits),
-                onInvoiceDiscountPct = r2(onInvoiceDiscountPct.coerceIn(0.0, 100.0)),
-                offInvoiceBonusPct = r2(offInvoiceBonusPct.coerceIn(0.0, 100.0)),
+                onInvoiceDiscountPct = cleanUnit(onInvoiceDiscountPct.coerceIn(0.0, 100.0)),
+                offInvoiceBonusPct = cleanUnit(offInvoiceBonusPct.coerceIn(0.0, 100.0)),
                 paymentTermsDays = max(0, paymentTermsDays),
-                financingAnnualRatePct = r2(max(0.0, financingAnnualRatePct)),
+                financingAnnualRatePct = cleanUnit(max(0.0, financingAnnualRatePct)),
                 netNetPrice = 0.0,
                 grossMarginPct = 0.0,
                 netNetMarginPct = 0.0,
@@ -65,7 +75,7 @@ object DealScoringEngine {
                 actionableGuidanceEn = emptyGuidanceEn,
                 actionableGuidanceRu = emptyGuidanceRu,
                 canAutoApprove = false,
-                logisticsCostPerUnit = r2(max(0.0, logisticsCostPerUnit)),
+                logisticsCostPerUnit = cleanUnit(max(0.0, logisticsCostPerUnit)),
                 isNpvAdjusted = isPriceAlreadyNpvAdjusted
             )
         }
@@ -77,22 +87,36 @@ object DealScoringEngine {
         val safeDiscountPct = onInvoiceDiscountPct.coerceIn(0.0, 100.0)
         val safeBonusPct = offInvoiceBonusPct.coerceIn(0.0, 100.0)
         val safeRatePct = max(0.0, financingAnnualRatePct)
-        val safeDiscount = safeDiscountPct / 100.0
-        val safeBonus = safeBonusPct / 100.0
+
+        val hundred = BigDecimal(100)
+        val priceBd = bd(safePrice)
+        val costBd = bd(safeCost)
+        val volBd = BigDecimal.valueOf(safeVolume.toLong())
+        val logisticsBd = bd(safeLogistics)
+        val discFracBd = bd(safeDiscountPct).divide(hundred, 12, RoundingMode.HALF_UP)
+        val bonusFracBd = bd(safeBonusPct).divide(hundred, 12, RoundingMode.HALF_UP)
         val safeDays = max(0, paymentTermsDays)
         val safeRate = safeRatePct / 100.0
 
-        // 1. Net-Net (including unit logistics cost)
-        val invoicePrice = max(0.0, safePrice * (1.0 - safeDiscount))
-        val netNetPrice = max(0.0, invoicePrice * (1.0 - safeBonus) - safeLogistics)
+        // 1. Exact Net-Net unit price (preserve negative values if logistics exceed realized invoice price)
+        val invoicePriceBd = priceBd.multiply(BigDecimal.ONE.subtract(discFracBd)).max(BigDecimal.ZERO)
+        val netInvoicePriceBd = invoicePriceBd.multiply(BigDecimal.ONE.subtract(bonusFracBd))
+        val netNetPriceBd = netInvoicePriceBd.subtract(logisticsBd)
+        val netNetPrice = netNetPriceBd.toDouble()
+        val netInvoicePrice = netInvoicePriceBd.toDouble()
 
-        // 2. Margin
-        val grossMarginPct = if (safePrice > 0) ((safePrice - safeCost) / safePrice) * 100.0 else 0.0
-        val netNetMarginPct = if (netNetPrice > 0) ((netNetPrice - safeCost) / netNetPrice) * 100.0 else 0.0
+        // 2. Margin (guard denominator so negative netNetPrice never flips margin positive)
+        val grossMarginPct = if (safePrice > 0.0) ((safePrice - safeCost) / safePrice) * 100.0 else 0.0
+        val netNetMarginPct = when {
+            netNetPrice > 0.0 -> ((netNetPrice - safeCost) / netNetPrice) * 100.0
+            netInvoicePrice > 0.0 -> ((netNetPrice - safeCost) / netInvoicePrice) * 100.0
+            else -> 0.0
+        }
         val marginErosionPts = grossMarginPct - netNetMarginPct
 
         // 3. Cost of Deferral (avoid double-discounting if sellingPrice already includes NPV adjustment)
-        val totalRevenue = netNetPrice * safeVolume
+        val totalRevenueBd = netNetPriceBd.max(BigDecimal.ZERO).multiply(volBd)
+        val totalRevenue = totalRevenueBd.toDouble()
         val costOfDeferralAmount = if (isPriceAlreadyNpvAdjusted) {
             0.0
         } else {
@@ -105,8 +129,8 @@ object DealScoringEngine {
         }
 
         // Profits
-        val totalGrossProfit = (safePrice - safeCost) * safeVolume
-        val totalNetNetProfit = (netNetPrice - safeCost) * safeVolume
+        val totalGrossProfit = priceBd.subtract(costBd).multiply(volBd).toDouble()
+        val totalNetNetProfit = netNetPriceBd.subtract(costBd).multiply(volBd).toDouble()
         val profitAfterCostOfCapital = totalNetNetProfit - costOfDeferralAmount
 
         // 4. Deal Risk & Traffic Light Scoring (Светофор)
@@ -172,14 +196,14 @@ object DealScoringEngine {
 
         return DealScoringResult(
             scoringLevel = scoringLevel,
-            sellingPrice = r2(safePrice),
-            costPrice = r2(safeCost),
+            sellingPrice = cleanUnit(safePrice),
+            costPrice = cleanUnit(safeCost),
             volumeUnits = safeVolume,
-            onInvoiceDiscountPct = r2(safeDiscountPct),
-            offInvoiceBonusPct = r2(safeBonusPct),
+            onInvoiceDiscountPct = cleanUnit(safeDiscountPct),
+            offInvoiceBonusPct = cleanUnit(safeBonusPct),
             paymentTermsDays = safeDays,
-            financingAnnualRatePct = r2(safeRatePct),
-            netNetPrice = r2(netNetPrice),
+            financingAnnualRatePct = cleanUnit(safeRatePct),
+            netNetPrice = cleanUnit(netNetPrice),
             grossMarginPct = r2(grossMarginPct),
             netNetMarginPct = r2(netNetMarginPct),
             marginErosionPts = r2(marginErosionPts),
@@ -200,7 +224,7 @@ object DealScoringEngine {
             actionableGuidanceEn = actionableGuidanceEn,
             actionableGuidanceRu = actionableGuidanceRu,
             canAutoApprove = scoringLevel == DealScoringLevel.PROFITABLE,
-            logisticsCostPerUnit = r2(safeLogistics),
+            logisticsCostPerUnit = cleanUnit(safeLogistics),
             isNpvAdjusted = isPriceAlreadyNpvAdjusted
         )
     }

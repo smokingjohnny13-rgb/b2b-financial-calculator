@@ -42,45 +42,76 @@ object CurrencyEngine {
         }
     }
 
-    fun findByCode(code: String, customList: List<CurrencyRate> = DEFAULT_CURRENCIES): CurrencyRate {
-        return customList.find { it.code.equals(code, ignoreCase = true) }
-            ?: CurrencyRate(code.uppercase(), code.uppercase(), code.uppercase(), 1.0)
+    fun findKnownByCode(code: String, customList: List<CurrencyRate> = DEFAULT_CURRENCIES): CurrencyRate? {
+        return customList.find { it.code.equals(code.trim(), ignoreCase = true) }
     }
 
-    /**
-     * Converts an amount from source currency to target currency using base USD rates.
-     * Formula: (amount / sourceRate) * targetRate
-     */
-    fun convert(
+    fun isKnownCurrency(code: String, customList: List<CurrencyRate> = DEFAULT_CURRENCIES): Boolean {
+        val found = findKnownByCode(code, customList) ?: return false
+        return found.rateToBaseUsd.isFinite() && found.rateToBaseUsd > 0.0
+    }
+
+    fun findByCode(code: String, customList: List<CurrencyRate> = DEFAULT_CURRENCIES): CurrencyRate {
+        val trimmed = code.trim().uppercase()
+        return findKnownByCode(trimmed, customList)
+            ?: CurrencyRate(trimmed, trimmed, trimmed, 0.0)
+    }
+
+    fun convertOrNull(
         amount: Double,
         sourceCode: String,
         targetCode: String,
         rates: List<CurrencyRate> = DEFAULT_CURRENCIES
-    ): Double {
-        if (sourceCode.equals(targetCode, ignoreCase = true)) return amount
+    ): Double? {
+        if (!amount.isFinite()) return null
+        if (sourceCode.trim().equals(targetCode.trim(), ignoreCase = true)) {
+            return if (isKnownCurrency(sourceCode, rates)) amount else null
+        }
 
-        val source = rates.find { it.code.equals(sourceCode, ignoreCase = true) } ?: return amount
-        val target = rates.find { it.code.equals(targetCode, ignoreCase = true) } ?: return amount
-
-        if (source.rateToBaseUsd <= 0.0) return 0.0
+        val source = findKnownByCode(sourceCode, rates) ?: return null
+        val target = findKnownByCode(targetCode, rates) ?: return null
+        if (source.rateToBaseUsd <= 0.0 || target.rateToBaseUsd <= 0.0) return null
 
         val amountInUsd = amount / source.rateToBaseUsd
         val converted = amountInUsd * target.rateToBaseUsd
         return round(converted * 100.0) / 100.0
     }
 
+    fun getCrossRateOrNull(
+        sourceCode: String,
+        targetCode: String,
+        rates: List<CurrencyRate> = DEFAULT_CURRENCIES
+    ): Double? {
+        if (sourceCode.trim().equals(targetCode.trim(), ignoreCase = true)) {
+            return if (isKnownCurrency(sourceCode, rates)) 1.0 else null
+        }
+
+        val source = findKnownByCode(sourceCode, rates) ?: return null
+        val target = findKnownByCode(targetCode, rates) ?: return null
+        if (source.rateToBaseUsd <= 0.0 || target.rateToBaseUsd <= 0.0) return null
+
+        val rate = target.rateToBaseUsd / source.rateToBaseUsd
+        return round(rate * 10000.0) / 10000.0
+    }
+
     /**
-     * Calculates the direct cross rate: 1 Source = X Target
+     * Converts an amount from source currency to target currency using base USD rates.
+     * Returns 0.0 if either currency code is unknown or has a non-positive rate.
+     */
+    fun convert(
+        amount: Double,
+        sourceCode: String,
+        targetCode: String,
+        rates: List<CurrencyRate> = DEFAULT_CURRENCIES
+    ): Double = convertOrNull(amount, sourceCode, targetCode, rates) ?: 0.0
+
+    /**
+     * Calculates the direct cross rate: 1 Source = X Target.
+     * Returns 0.0 if either currency code is unknown or has a non-positive rate.
      */
     fun getCrossRate(
         sourceCode: String,
         targetCode: String,
         rates: List<CurrencyRate> = DEFAULT_CURRENCIES
-    ): Double {
-        val source = rates.find { it.code.equals(sourceCode, ignoreCase = true) } ?: return 1.0
-        val target = rates.find { it.code.equals(targetCode, ignoreCase = true) } ?: return 1.0
-        if (source.rateToBaseUsd <= 0.0) return 0.0
-        val rate = target.rateToBaseUsd / source.rateToBaseUsd
-        return round(rate * 10000.0) / 10000.0
-    }
+    ): Double = getCrossRateOrNull(sourceCode, targetCode, rates) ?: 0.0
 }

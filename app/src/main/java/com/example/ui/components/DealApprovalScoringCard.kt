@@ -253,11 +253,18 @@ fun DealApprovalScoringCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val unitPriceFmt = remember {
+                java.text.NumberFormat.getNumberInstance(java.util.Locale.US).apply {
+                    minimumFractionDigits = 2
+                    maximumFractionDigits = 6
+                    isGroupingUsed = false
+                }
+            }
             // Pillar 1: Net-Net
             MetricBox(
                 title = tr("1. NET-NET PRICE", "1. NET-NET ЦЕНА"),
-                primaryValue = "$sym ${"%.2f".format(scoringResult.netNetPrice)}",
-                subtitle = "${tr("Gross", "Базовая")}: $sym ${"%.2f".format(scoringResult.sellingPrice)}",
+                primaryValue = "$sym ${unitPriceFmt.format(scoringResult.netNetPrice)}",
+                subtitle = "${tr("Gross", "Базовая")}: $sym ${unitPriceFmt.format(scoringResult.sellingPrice)}",
                 icon = Icons.Default.Payments,
                 accentColor = if (isAwaitingInput) neutralAccent else ElectricCyan,
                 modifier = Modifier.weight(1f)

@@ -187,7 +187,7 @@ fun PromoBreakEvenCard(
                                 color = EmeraldPrimary
                             )
                             Text(
-                                text = "${tr("Must sell", "Нужно продать")}: ${result.breakEvenTotalVolume.toInt()} ${tr("units", "шт")} (+${result.breakEvenDeltaUnits.toInt()} ${tr("units", "шт")})",
+                                text = "${tr("Must sell", "Нужно продать")}: ${result.breakEvenRequiredUnits} ${tr("units", "шт")} (+${kotlin.math.max(0, result.breakEvenRequiredUnits - result.baseVolume)} ${tr("units", "шт")})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
