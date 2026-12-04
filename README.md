@@ -8,7 +8,7 @@
 [![AlternativeTo](https://img.shields.io/badge/AlternativeTo-NotaBigDeal-00AEEF.svg)](https://alternativeto.net/software/notabigdeal/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20M3-4285F4.svg)](https://developer.android.com/jetpack/compose)
-[![Tests](https://img.shields.io/badge/Tests-102%20Unit%20%2B%207%20Firestore%20Rules%20(100%25)-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-109%20Unit%20%2B%207%20Firestore%20Rules%20(100%25)-brightgreen.svg)]()
 [![Architecture](https://img.shields.io/badge/Architecture-Modular%20MVVM%20%2B%20AppContainer%20DI-orange.svg)]()
 [![AI Engine](https://img.shields.io/badge/AI-Gemini%203.8%20Flash%20%2B%200ms%20Offline-blueviolet.svg)]()
 [![Reports](https://img.shields.io/badge/Reports-2--Page%20Vector%20PDF%20%2B%20Excel%2FCSV%20(BOM)-red.svg)]()
@@ -49,9 +49,17 @@ a commercial leader needs answers within seconds:
 
 ---
 
-## What's New in v1.4.6
+## What's New (Latest Code & v1.4.6 Release)
 
-- **Isolated Deal & Bank Loan Snapshots**: Commercial deal terms, rates, and P&L payback now reload identically without cross-contaminating bank financing fields (`principal`, `interestRatePct`, `tenureMonths`) or leaking prior OPEX, CapEx, and Plan–Fact actuals.
+### Latest Updates on `main` (Post-v1.4.6)
+- **Full Financing & P&L Reload Snapshots**: `SavedDeal` and `DealRepository` now persist and restore `downPayment`, amortization scheme, grace period/custom installment parameters, and full P&L drivers (`OPEX`, `CapEx`, duration, fixed costs, unit price/cost) across save/load and Firestore.
+- **Missing-FX Guard in Multi-Currency Credit**: Tranches with unknown FX codes mark `hasMissingFxRates` (`"No FX rate"` status), zero out portfolio repayment/rate totals instead of displaying `0` debt, and block overwriting financing rates.
+- **Explicit `PENDING_ACTUALS` Plan–Fact Status**: Blank actuals remain distinct from zero actuals across UI, PDF (Section 9), and CSV (Section 5) so plan-only underwriting never triggers false profit erosion (`EROSION`).
+- **Signed Logistics-Loss Propagation & Finite Horizon Payback**: Negative Net-Net unit prices from high logistics carry through into Plan–Fact imports and P&L reloads; P&L payback requires `netProfit >= initialInvestment` within the modeled contract horizon.
+- **Exact Landed Cost Reconciliation & Conservative Reverse FOB**: Direct mode explicitly reconciles component rounding deltas to the rounded total, and Reverse mode floors Max FOB (`RoundingMode.FLOOR`) so `maxFob * K <= targetLandedCost`.
+
+### Signed Release `v1.4.6` Highlights
+- **Isolated Deal & Bank Loan Snapshots**: Commercial deal terms, rates, and P&L payback reload identically without cross-contaminating bank financing fields or leaking stale OPEX, CapEx, and Plan–Fact actuals.
 - **Fee-Adjusted Factoring Arbitrage (`CashGapEngine`)**: Withheld factoring commissions are deducted upfront from immediate cash before sizing residual bridge overdraft, and 0% advances can never falsely beat overdrafts.
 - **8-Decimal Precision & Loss Preservation**: `formatCleanNum`, Plan–Fact imports, and FOB Landed Cost component multipliers retain up to 8 decimals (`BigDecimal`), while high-logistics losses stay accurately negative below zero (`DealScoringEngine`).
 - **Exact Break-Even Ceilings & Cents Schedule Reconciliation**: P&L and Promo break-even engines round discrete units upward before revenue checks, and integer-cent amortization guarantees payment sums match totals across annuity, differentiated, grace, and floating modes.
@@ -198,7 +206,8 @@ Native on-device spreadsheet generator with UTF-8 BOM (`\uFEFF`) and RFC 4180 es
   1. *Executive Metrics & Approval*: Net-Net Price, Margin %, Margin Erosion, Cost of Deferral, Risk Score;
   2. *Net Working Capital (NWC) & Factoring Arbitrage P2*: DSO, DIO, DPO, CCC, AR/Inv/AP, advance rate, factoring fee, effective APR, and bank overdraft comparison;
   3. *Contract P&L & Break-Even*: Gross Revenue, COGS, OPEX, EBITDA, Net Profit, ROI %, and Break-Even units and revenue;
-  4. *Financing Amortization Schedule*: Complete continuous schedule of periods, installment payments, principal repaid, interest paid, and remaining balance.
+  4. *Financing Amortization Schedule*: Complete continuous schedule of periods, installment payments, principal repaid, interest paid, and remaining balance;
+  5. *Plan-Fact Variance Bridge*: Planned vs actual execution metrics, `Pending` markers when actuals are empty, and 5-factor net profit bridge decomposition.
 - **Deal Vault Portfolio Registry**: One-click portfolio export with total value, weighted margin, and individual contract terms.
 - Native Android Share Sheet integration to dispatch directly to Google Drive, Telegram, WhatsApp, Gmail, or MS Excel.
 
@@ -225,7 +234,7 @@ Deconstructs contract performance variance between planned underwriting and actu
   - **DSO Deferral / Working Capital Drag**: $-(CostOfCarry_{fact} - CostOfCarry_{plan})$
   - **Penalties & Claims**: Direct contract deduction impact.
 - **Mathematical Exactness**: The sum of all 5 factors is rigorously identical to the change in net profit ($\Delta \text{Net Profit}$) without fudge factors;
-- **Traffic Light Deal Health**: Automated classification into *Outperforming*, *Acceptable Variance*, and *Critical Margin Erosion* with bilingual executive commentary;
+- **Traffic Light Deal Health**: Automated classification into *Outperforming*, *Acceptable Variance*, *Critical Margin Erosion*, and *Pending Actuals* (when execution actuals have not been entered yet) with bilingual executive commentary;
 - **1-Click Deal Desk Interoperability**: Instant import of planned baseline from the active deal (`importPlanFromCurrentDeal()`) and push of actual contract results into P&L (`applyFactToPnl()`).
 
 ---
@@ -269,7 +278,7 @@ com.example
   - **Obsidian Executive Dark**: Deep midnight palette (`#0B101D`) with emerald accents (`#10B981`) designed to reduce visual fatigue during evening sessions;
   - **Nordic Light Slate**: Soft glare-free paper palette (`#F4F6F9`) with crisp slate typography (`#0F172A`) for boardroom projectors and daylight;
 - **Zero Third-Party PDF/Excel Bloat**: Pure native vector canvas and byte-stream CSV generation with zero external heavy libraries, zero memory leaks, and native `ACTION_SEND` intent sharing;
-- **Comprehensive Automated Testing**: 102 active JVM unit tests (plus 1 `@Ignore` Robolectric environment test) covering financial math, zero-default parity, controllers, amortization, factoring arbitrage, sub-cent precision, state isolation, PDF zero-demo guards, OCR sanitization, and CSV exports, plus 7 Firestore emulator security rule tests.
+- **Comprehensive Automated Testing**: 109 active JVM unit tests (plus 1 `@Ignore` Robolectric environment test) covering financial math, zero-default parity, controllers, amortization, factoring arbitrage, sub-cent precision, full financing/P&L/deal snapshots, missing-FX guards, pending actuals, PDF zero-demo guards, OCR sanitization, and CSV exports, plus 7 Firestore emulator security rule tests.
 
 ---
 
@@ -306,7 +315,7 @@ Execute the JVM test suite and Firestore security rule tests:
 gradle :app:testDebugUnitTest
 firebase emulators:exec --only firestore "node --test firestore.test.js"
 ```
-*(102 active JVM unit tests + 7 Firestore rule tests, 100% passing)*.
+*(109 active JVM unit tests + 7 Firestore rule tests, 100% passing)*.
 
 ---
 

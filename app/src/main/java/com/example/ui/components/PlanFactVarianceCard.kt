@@ -86,12 +86,14 @@ fun PlanFactVarianceCard(
         PlanFactHealthStatus.OUTPERFORMING -> EmeraldPrimary
         PlanFactHealthStatus.ACCEPTABLE -> GoldAccent
         PlanFactHealthStatus.EROSION -> MaterialTheme.colorScheme.error
+        PlanFactHealthStatus.PENDING_ACTUALS -> ElectricCyan
     }
 
     val statusIcon = when (planFact.status) {
         PlanFactHealthStatus.OUTPERFORMING -> Icons.Default.CheckCircle
         PlanFactHealthStatus.ACCEPTABLE -> Icons.Default.Warning
         PlanFactHealthStatus.EROSION -> Icons.AutoMirrored.Filled.TrendingDown
+        PlanFactHealthStatus.PENDING_ACTUALS -> Icons.Default.Info
     }
 
     Box(
@@ -192,6 +194,7 @@ fun PlanFactVarianceCard(
             }
 
             // Summary 3-KPI Dashboard Row (Revenue, Margin %, Net Profit)
+            val isPendingActuals = !planFact.hasActualData || planFact.status == PlanFactHealthStatus.PENDING_ACTUALS
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -200,9 +203,10 @@ fun PlanFactVarianceCard(
                 PlanFactMetricBox(
                     title = if (isRu) "Выручка" else "Revenue",
                     planStr = viewModel.formatCurrency(planFact.planRevenue),
-                    actualStr = viewModel.formatCurrency(planFact.actualRevenue),
-                    deltaStr = "${if (planFact.revenueDelta >= 0) "+" else ""}${viewModel.formatCurrency(planFact.revenueDelta)} (${if (planFact.revenueDeltaPct >= 0) "+" else ""}${planFact.revenueDeltaPct}%)",
+                    actualStr = if (isPendingActuals) (if (isRu) "Не внесён" else "Pending") else viewModel.formatCurrency(planFact.actualRevenue),
+                    deltaStr = if (isPendingActuals) "—" else "${if (planFact.revenueDelta >= 0) "+" else ""}${viewModel.formatCurrency(planFact.revenueDelta)} (${if (planFact.revenueDeltaPct >= 0) "+" else ""}${planFact.revenueDeltaPct}%)",
                     isPositive = planFact.revenueDelta >= 0,
+                    isNeutral = isPendingActuals,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -210,9 +214,10 @@ fun PlanFactVarianceCard(
                 PlanFactMetricBox(
                     title = if (isRu) "Маржа" else "Margin %",
                     planStr = "${planFact.planMarginPct}%",
-                    actualStr = "${planFact.actualMarginPct}%",
-                    deltaStr = "${if (planFact.marginPctDeltaPts >= 0) "+" else ""}${planFact.marginPctDeltaPts} п.п.",
+                    actualStr = if (isPendingActuals) "—" else "${planFact.actualMarginPct}%",
+                    deltaStr = if (isPendingActuals) "—" else "${if (planFact.marginPctDeltaPts >= 0) "+" else ""}${planFact.marginPctDeltaPts} п.п.",
                     isPositive = planFact.marginPctDeltaPts >= 0,
+                    isNeutral = isPendingActuals,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -220,9 +225,10 @@ fun PlanFactVarianceCard(
                 PlanFactMetricBox(
                     title = if (isRu) "Чистая прибыль" else "Net Profit",
                     planStr = viewModel.formatCurrency(planFact.planNetProfit),
-                    actualStr = viewModel.formatCurrency(planFact.actualNetProfit),
-                    deltaStr = "${if (planFact.netProfitDelta >= 0) "+" else ""}${viewModel.formatCurrency(planFact.netProfitDelta)}",
+                    actualStr = if (isPendingActuals) (if (isRu) "Ожидает факта" else "Awaiting") else viewModel.formatCurrency(planFact.actualNetProfit),
+                    deltaStr = if (isPendingActuals) "—" else "${if (planFact.netProfitDelta >= 0) "+" else ""}${viewModel.formatCurrency(planFact.netProfitDelta)}",
                     isPositive = planFact.netProfitDelta >= 0,
+                    isNeutral = isPendingActuals,
                     modifier = Modifier.weight(1.15f)
                 )
             }
@@ -395,7 +401,7 @@ fun PlanFactVarianceCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "${if (planFact.netProfitDelta >= 0) "+" else ""}${viewModel.formatCurrency(planFact.netProfitDelta)}",
+                    text = if (isPendingActuals) "—" else "${if (planFact.netProfitDelta >= 0) "+" else ""}${viewModel.formatCurrency(planFact.netProfitDelta)}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = statusColor,
@@ -418,7 +424,8 @@ fun PlanFactVarianceCard(
                     label = if (isRu) "1. Фактор объема партии (Volume Effect)" else "1. Volume Effect",
                     subtext = if (isRu) "ΔQ × (План Цена - План Себестоимость)" else "ΔQ × Unit Plan Margin",
                     amount = planFact.volumeEffectProfit,
-                    currencySym = sym
+                    currencySym = sym,
+                    isPending = isPendingActuals
                 )
 
                 // 2. Price Factor
@@ -426,7 +433,8 @@ fun PlanFactVarianceCard(
                     label = if (isRu) "2. Ценовой фактор (Price Effect)" else "2. Price Effect",
                     subtext = if (isRu) "(Факт Цена - План Цена) × Факт Объем" else "ΔP × Actual Volume",
                     amount = planFact.priceEffectProfit,
-                    currencySym = sym
+                    currencySym = sym,
+                    isPending = isPendingActuals
                 )
 
                 // 3. Cost Factor
@@ -434,7 +442,8 @@ fun PlanFactVarianceCard(
                     label = if (isRu) "3. Фактор себестоимости (COGS Effect)" else "3. Cost / COGS Effect",
                     subtext = if (isRu) "(План Себест. - Факт Себест.) × Факт Объем" else "ΔCost × Actual Volume",
                     amount = planFact.costEffectProfit,
-                    currencySym = sym
+                    currencySym = sym,
+                    isPending = isPendingActuals
                 )
 
                 // 4. Working Capital / Deferral Factor
@@ -442,16 +451,18 @@ fun PlanFactVarianceCard(
                     label = if (isRu) "4. Фактор задержки оплаты (DSO Drag)" else "4. Payment Deferral (DSO Drag)",
                     subtext = if (isRu) "Стоимость отвлечения денег сверх плана" else "Working capital financing variance",
                     amount = planFact.dsoDeferralEffectProfit,
-                    currencySym = sym
+                    currencySym = sym,
+                    isPending = isPendingActuals
                 )
 
                 // 5. Penalties
-                if (planFact.actualPenalties > 0.0) {
+                if (!isPendingActuals && planFact.actualPenalties > 0.0) {
                     BridgeFactorRow(
                         label = if (isRu) "5. Штрафы, претензии и рекламации" else "5. Penalties & Commercial Claims",
                         subtext = if (isRu) "Прямые списания и компенсации" else "Direct contractual write-offs",
                         amount = planFact.penaltiesEffectProfit,
-                        currencySym = sym
+                        currencySym = sym,
+                        isPending = false
                     )
                 }
             }
@@ -489,7 +500,8 @@ private fun PlanFactMetricBox(
     actualStr: String,
     deltaStr: String,
     isPositive: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isNeutral: Boolean = false
 ) {
     Box(
         modifier = modifier
@@ -514,7 +526,7 @@ private fun PlanFactMetricBox(
                     text = actualStr,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isNeutral) ElectricCyan else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -530,7 +542,11 @@ private fun PlanFactMetricBox(
                 text = deltaStr,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isPositive) EmeraldPrimary else MaterialTheme.colorScheme.error,
+                color = when {
+                    isNeutral -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isPositive -> EmeraldPrimary
+                    else -> MaterialTheme.colorScheme.error
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -543,10 +559,15 @@ private fun BridgeFactorRow(
     label: String,
     subtext: String,
     amount: Double,
-    currencySym: String
+    currencySym: String,
+    isPending: Boolean = false
 ) {
     val isPositive = amount >= 0.0
-    val color = if (isPositive) EmeraldPrimary else MaterialTheme.colorScheme.error
+    val color = when {
+        isPending -> MaterialTheme.colorScheme.onSurfaceVariant
+        isPositive -> EmeraldPrimary
+        else -> MaterialTheme.colorScheme.error
+    }
     val sign = if (isPositive) "+" else ""
 
     Row(
@@ -569,7 +590,7 @@ private fun BridgeFactorRow(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "$sign$currencySym${String.format(java.util.Locale.US, "%,.2f", amount)}",
+            text = if (isPending) "—" else "$sign$currencySym${String.format(java.util.Locale.US, "%,.2f", amount)}",
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
             color = color,

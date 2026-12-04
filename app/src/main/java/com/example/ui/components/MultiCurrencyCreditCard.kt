@@ -205,16 +205,26 @@ fun MultiCurrencyCreditCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val hasForeignLeg = result.legs.any { !it.currencyCode.equals(result.baseCurrency, ignoreCase = true) }
+                val missingList = result.missingFxCurrencyCodes.joinToString(", ")
                 MetricCard(
                     title = tr("Rate with Hedge", "Ставка с хеджем"),
-                    value = "${result.weightedEffectiveRateWithHedgePct}%",
-                    subtitle = "${tr("Base rate", "Базовая ставка")}: ${result.weightedInterestRatePct}%",
+                    value = if (result.hasMissingFxRates) tr("No FX rate", "Нет курса") else "${result.weightedEffectiveRateWithHedgePct}%",
+                    subtitle = if (result.hasMissingFxRates) {
+                        tr("Missing: $missingList", "Нет курса: $missingList")
+                    } else {
+                        "${tr("Base rate", "Базовая ставка")}: ${result.weightedInterestRatePct}%"
+                    },
                     badgeText = when {
+                        result.hasMissingFxRates -> tr("Blocked", "Заблокировано")
                         !isHedgeEnabled -> tr("No hedge", "Без страховки")
                         !hasForeignLeg -> tr("Domestic (0% FX)", "Своя валюта (0% FX)")
                         else -> "+${hedgeCostInput}% ${tr("insurance", "страховка")}"
                     },
-                    badgeColor = if (isHedgeEnabled) EmeraldPrimary else GoldAccent,
+                    badgeColor = when {
+                        result.hasMissingFxRates -> MaterialTheme.colorScheme.error
+                        isHedgeEnabled -> EmeraldPrimary
+                        else -> GoldAccent
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
@@ -222,14 +232,27 @@ fun MultiCurrencyCreditCard(
                 )
                 MetricCard(
                     title = tr("Total Repayment", "Итого к возврату"),
-                    value = viewModel.formatCurrency(if (isHedgeEnabled) result.totalRepaymentInBaseHedged else result.totalRepaymentInBaseUnhedged),
-                    subtitle = if (isHedgeEnabled) tr("Fixed forward rate", "С фиксацией курса") else tr("Devaluation risk", "С риском девальвации"),
-                    badgeText = if (result.isHedgeAdvantageous && isHedgeEnabled) {
-                        "${tr("Benefit", "Выгода")}: ${viewModel.formatCurrency(result.totalFxRiskDeltaInBase)}"
+                    value = if (result.hasMissingFxRates) {
+                        tr("No FX rate", "Нет курса")
                     } else {
-                        "${tr("Nominal", "Номинал")}: ${viewModel.formatCurrency(result.dealAmountInBase)}"
+                        viewModel.formatCurrency(if (isHedgeEnabled) result.totalRepaymentInBaseHedged else result.totalRepaymentInBaseUnhedged)
                     },
-                    badgeColor = if (result.isHedgeAdvantageous && isHedgeEnabled) EmeraldPrimary else ElectricCyan,
+                    subtitle = when {
+                        result.hasMissingFxRates -> tr("FX rate required", "Требуется курс валюты")
+                        isHedgeEnabled -> tr("Fixed forward rate", "С фиксацией курса")
+                        else -> tr("Devaluation risk", "С риском девальвации")
+                    },
+                    badgeText = when {
+                        result.hasMissingFxRates -> tr("No rate", "Нет курса")
+                        result.isHedgeAdvantageous && isHedgeEnabled ->
+                            "${tr("Benefit", "Выгода")}: ${viewModel.formatCurrency(result.totalFxRiskDeltaInBase)}"
+                        else -> "${tr("Nominal", "Номинал")}: ${viewModel.formatCurrency(result.dealAmountInBase)}"
+                    },
+                    badgeColor = when {
+                        result.hasMissingFxRates -> MaterialTheme.colorScheme.error
+                        result.isHedgeAdvantageous && isHedgeEnabled -> EmeraldPrimary
+                        else -> ElectricCyan
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
@@ -405,6 +428,7 @@ fun MultiCurrencyCreditCard(
             // Action Button: Apply Rate to Financing
             Button(
                 onClick = { viewModel.applyCreditHedgedRateToFinancing() },
+                enabled = !result.hasMissingFxRates,
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -416,7 +440,14 @@ fun MultiCurrencyCreditCard(
                 Icon(Icons.Default.AccountBalance, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "${tr("Apply rate", "Применить ставку")} ${result.weightedEffectiveRateWithHedgePct}% ${tr("to deal financing", "к финансированию сделки")}",
+                    text = if (result.hasMissingFxRates) {
+                        tr(
+                            "No FX rate for ${result.missingFxCurrencyCodes.joinToString(", ")} — total calculation blocked",
+                            "Нет курса для ${result.missingFxCurrencyCodes.joinToString(", ")} — расчёт заблокирован"
+                        )
+                    } else {
+                        "${tr("Apply rate", "Применить ставку")} ${result.weightedEffectiveRateWithHedgePct}% ${tr("to deal financing", "к финансированию сделки")}"
+                    },
                     fontWeight = FontWeight.Bold,
                     color = Color.Black,
                     fontSize = 12.sp,
@@ -469,9 +500,13 @@ private fun CurrencyLegCardItem(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "1 $baseCurrencyCode = ${leg.spotCrossRate} ${leg.currencyCode}",
+                        text = if (!leg.hasValidFxRate) {
+                            tr("No FX rate for ${leg.currencyCode}", "Нет курса для ${leg.currencyCode}")
+                        } else {
+                            "1 $baseCurrencyCode = ${leg.spotCrossRate} ${leg.currencyCode}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (!leg.hasValidFxRate) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp
                     )
                 }
@@ -502,7 +537,11 @@ private fun CurrencyLegCardItem(
                         fontSize = 10.sp
                     )
                     Text(
-                        text = "${leg.currencySymbol} ${String.format(Locale.US, "%,.0f", leg.principalInCurrency)}",
+                        text = if (!leg.hasValidFxRate) {
+                            "—"
+                        } else {
+                            "${leg.currencySymbol} ${String.format(Locale.US, "%,.0f", leg.principalInCurrency)}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -543,10 +582,14 @@ private fun CurrencyLegCardItem(
                         textAlign = TextAlign.End
                     )
                     Text(
-                        text = formatBaseCurrency(displayedRepayment),
+                        text = if (!leg.hasValidFxRate) tr("No FX rate", "Нет курса") else formatBaseCurrency(displayedRepayment),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (isHedgeEnabled || !isForeign) EmeraldPrimary else GoldAccent,
+                        color = when {
+                            !leg.hasValidFxRate -> MaterialTheme.colorScheme.error
+                            isHedgeEnabled || !isForeign -> EmeraldPrimary
+                            else -> GoldAccent
+                        },
                         softWrap = false,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

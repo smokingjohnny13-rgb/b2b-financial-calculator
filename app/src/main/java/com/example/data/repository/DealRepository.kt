@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.model.AmortizationScheme
 import com.example.data.model.PaymentFrequency
 import com.example.data.model.SavedDeal
 import com.google.firebase.auth.FirebaseAuth
@@ -122,7 +123,25 @@ open class DealRepository(
                                 dealPaymentTermsDays = (doc.getLong("dealPaymentTermsDays") ?: 0L).toInt(),
                                 dealFinancingAnnualRatePct = doc.getDouble("dealFinancingAnnualRatePct") ?: 0.0,
                                 hasFinancingSnapshot = doc.getBoolean("hasFinancingSnapshot") ?: false,
-                                financingPrincipal = doc.getDouble("financingPrincipal") ?: 0.0
+                                financingPrincipal = doc.getDouble("financingPrincipal") ?: 0.0,
+                                financingDownPayment = doc.getDouble("financingDownPayment") ?: 0.0,
+                                financingScheme = doc.getString("financingScheme")?.takeIf {
+                                    it in listOf(AmortizationScheme.ANNUITY.name, AmortizationScheme.DIFFERENTIATED.name)
+                                } ?: AmortizationScheme.ANNUITY.name,
+                                financingIsGraceEnabled = doc.getBoolean("financingIsGraceEnabled") ?: false,
+                                financingGraceTenureMonths = (doc.getLong("financingGraceTenureMonths") ?: 0L).toInt(),
+                                financingGraceInterestRatePct = doc.getDouble("financingGraceInterestRatePct") ?: 0.0,
+                                financingPostGraceInterestRatePct = doc.getDouble("financingPostGraceInterestRatePct") ?: 0.0,
+                                financingCustomPayment = doc.getDouble("financingCustomPayment") ?: 0.0,
+                                hasPnlSnapshot = doc.getBoolean("hasPnlSnapshot") ?: false,
+                                pnlRevenue = doc.getDouble("pnlRevenue") ?: 0.0,
+                                pnlCogs = doc.getDouble("pnlCogs") ?: 0.0,
+                                pnlOpex = doc.getDouble("pnlOpex") ?: 0.0,
+                                pnlInvestment = doc.getDouble("pnlInvestment") ?: 0.0,
+                                pnlDurationMonths = doc.getDouble("pnlDurationMonths") ?: 0.0,
+                                pnlFixedCosts = doc.getDouble("pnlFixedCosts") ?: 0.0,
+                                pnlUnitPrice = doc.getDouble("pnlUnitPrice") ?: 0.0,
+                                pnlUnitCost = doc.getDouble("pnlUnitCost") ?: 0.0
                             )
                         } catch (_: Exception) {
                             null
@@ -209,7 +228,23 @@ open class DealRepository(
                     "dealPaymentTermsDays" to safeDeal.dealPaymentTermsDays,
                     "dealFinancingAnnualRatePct" to safeDeal.dealFinancingAnnualRatePct,
                     "hasFinancingSnapshot" to safeDeal.hasFinancingSnapshot,
-                    "financingPrincipal" to safeDeal.financingPrincipal
+                    "financingPrincipal" to safeDeal.financingPrincipal,
+                    "financingDownPayment" to safeDeal.financingDownPayment,
+                    "financingScheme" to safeDeal.financingScheme,
+                    "financingIsGraceEnabled" to safeDeal.financingIsGraceEnabled,
+                    "financingGraceTenureMonths" to safeDeal.financingGraceTenureMonths,
+                    "financingGraceInterestRatePct" to safeDeal.financingGraceInterestRatePct,
+                    "financingPostGraceInterestRatePct" to safeDeal.financingPostGraceInterestRatePct,
+                    "financingCustomPayment" to safeDeal.financingCustomPayment,
+                    "hasPnlSnapshot" to safeDeal.hasPnlSnapshot,
+                    "pnlRevenue" to safeDeal.pnlRevenue,
+                    "pnlCogs" to safeDeal.pnlCogs,
+                    "pnlOpex" to safeDeal.pnlOpex,
+                    "pnlInvestment" to safeDeal.pnlInvestment,
+                    "pnlDurationMonths" to safeDeal.pnlDurationMonths,
+                    "pnlFixedCosts" to safeDeal.pnlFixedCosts,
+                    "pnlUnitPrice" to safeDeal.pnlUnitPrice,
+                    "pnlUnitCost" to safeDeal.pnlUnitCost
                 )
                 db.collection("users").document(uid).collection("deals")
                     .document(safeDeal.id)
@@ -284,11 +319,11 @@ open class DealRepository(
             paybackMonths = safeDouble(deal.paybackMonths, 0.0, 100_000.0),
             updatedAt = deal.updatedAt.coerceAtLeast(0L),
             createdBy = ownerId,
-            planFactPlanPrice = safeDouble(deal.planFactPlanPrice, 0.0, 1_000_000_000_000.0),
+            planFactPlanPrice = safeDouble(deal.planFactPlanPrice, -1_000_000_000_000.0, 1_000_000_000_000.0),
             planFactPlanVolume = deal.planFactPlanVolume.coerceAtLeast(0),
             planFactPlanCost = safeDouble(deal.planFactPlanCost, 0.0, 1_000_000_000_000.0),
             planFactPlanDays = deal.planFactPlanDays.coerceIn(0, 3650),
-            planFactActualPrice = safeDouble(deal.planFactActualPrice, 0.0, 1_000_000_000_000.0),
+            planFactActualPrice = safeDouble(deal.planFactActualPrice, -1_000_000_000_000.0, 1_000_000_000_000.0),
             planFactActualVolume = deal.planFactActualVolume.coerceAtLeast(0),
             planFactActualCost = safeDouble(deal.planFactActualCost, 0.0, 1_000_000_000_000.0),
             planFactActualDays = deal.planFactActualDays.coerceIn(0, 3650),
@@ -309,7 +344,25 @@ open class DealRepository(
             dealPaymentTermsDays = deal.dealPaymentTermsDays.coerceIn(0, 3650),
             dealFinancingAnnualRatePct = safeDouble(deal.dealFinancingAnnualRatePct, 0.0, 1000.0),
             hasFinancingSnapshot = deal.hasFinancingSnapshot,
-            financingPrincipal = safeDouble(deal.financingPrincipal, 0.0, 1_000_000_000_000.0)
+            financingPrincipal = safeDouble(deal.financingPrincipal, 0.0, 1_000_000_000_000.0),
+            financingDownPayment = safeDouble(deal.financingDownPayment, 0.0, 1_000_000_000_000.0),
+            financingScheme = deal.financingScheme.takeIf {
+                it in listOf(AmortizationScheme.ANNUITY.name, AmortizationScheme.DIFFERENTIATED.name)
+            } ?: AmortizationScheme.ANNUITY.name,
+            financingIsGraceEnabled = deal.financingIsGraceEnabled,
+            financingGraceTenureMonths = deal.financingGraceTenureMonths.coerceIn(0, 600),
+            financingGraceInterestRatePct = safeDouble(deal.financingGraceInterestRatePct, 0.0, 1000.0),
+            financingPostGraceInterestRatePct = safeDouble(deal.financingPostGraceInterestRatePct, 0.0, 1000.0),
+            financingCustomPayment = safeDouble(deal.financingCustomPayment, 0.0, 1_000_000_000_000.0),
+            hasPnlSnapshot = deal.hasPnlSnapshot,
+            pnlRevenue = safeDouble(deal.pnlRevenue, -1_000_000_000_000.0, 1_000_000_000_000.0),
+            pnlCogs = safeDouble(deal.pnlCogs, 0.0, 1_000_000_000_000.0),
+            pnlOpex = safeDouble(deal.pnlOpex, 0.0, 1_000_000_000_000.0),
+            pnlInvestment = safeDouble(deal.pnlInvestment, 0.0, 1_000_000_000_000.0),
+            pnlDurationMonths = safeDouble(deal.pnlDurationMonths, 0.0, 600.0),
+            pnlFixedCosts = safeDouble(deal.pnlFixedCosts, 0.0, 1_000_000_000_000.0),
+            pnlUnitPrice = safeDouble(deal.pnlUnitPrice, -1_000_000_000_000.0, 1_000_000_000_000.0),
+            pnlUnitCost = safeDouble(deal.pnlUnitCost, 0.0, 1_000_000_000_000.0)
         )
     }
 

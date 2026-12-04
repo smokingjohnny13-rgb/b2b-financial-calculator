@@ -260,6 +260,46 @@ class CsvExportServiceTest {
     }
 
     @Test
+    fun `test buildActiveDealCsv renders Pending actuals for plan-only Plan-Fact`() {
+        val deal = SavedDeal(
+            id = "DEAL-PF-PENDING",
+            title = "Plan Only Deal",
+            clientName = "Future Corp",
+            currencyCode = "USD",
+            hasPlanFactData = true,
+            planFactPlanPrice = 100.0,
+            planFactPlanVolume = 10,
+            planFactPlanCost = 60.0
+        )
+
+        val planFact = PlanFactVarianceEngine.calculate(
+            planPrice = 100.0,
+            planVolume = 10,
+            planCost = 60.0,
+            planDays = 0,
+            actualPrice = 0.0,
+            actualVolume = 0,
+            actualCost = 0.0,
+            actualDays = 0,
+            hasActualData = false
+        )
+
+        val csv = CsvExportService.buildActiveDealCsv(
+            deal = deal,
+            scoring = null,
+            cashGap = null,
+            pnl = null,
+            amortization = emptyList(),
+            planFact = planFact
+        )
+
+        assertTrue(csv.contains("--- 5. PLAN-FACT VARIANCE BRIDGE ---"))
+        assertTrue(csv.contains("Net Profit,400.0,Pending,—,USD"))
+        assertTrue(csv.contains("1. Volume Effect,-,-,—,USD"))
+        assertTrue(csv.contains("Variance Bridge Status,PENDING_ACTUALS"))
+    }
+
+    @Test
     fun `test glossary contains plan_fact_variance formula in EN and RU`() {
         val item = FinancialFormulaGlossary.findById("plan_fact_variance")
         assertNotNull(item)

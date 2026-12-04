@@ -6,9 +6,10 @@ import kotlin.math.abs
 import kotlin.math.max
 
 enum class PlanFactHealthStatus {
-    OUTPERFORMING, // 🟢 План перевыполнен
-    ACCEPTABLE,    // 🟡 Допустимое отклонение
-    EROSION        // 🔴 Эрозия прибыли
+    OUTPERFORMING,  // 🟢 План перевыполнен
+    ACCEPTABLE,     // 🟡 Допустимое отклонение
+    EROSION,        // 🔴 Эрозия прибыли
+    PENDING_ACTUALS // ⏳ Факт ещё не внесён
 }
 
 data class PlanFactResult(
@@ -55,7 +56,8 @@ data class PlanFactResult(
 
     val status: PlanFactHealthStatus,
     val verdictRu: String,
-    val verdictEn: String
+    val verdictEn: String,
+    val hasActualData: Boolean = true
 )
 
 object PlanFactVarianceEngine {
@@ -85,19 +87,24 @@ object PlanFactVarianceEngine {
         actualCost: Double,
         actualDays: Int,
         actualPenalties: Double = 0.0,
-        capitalRatePct: Double = 0.0
+        capitalRatePct: Double = 0.0,
+        hasActualData: Boolean? = null
     ): PlanFactResult {
-        val safePlanPrice = max(0.0, planPrice)
+        val safePlanPrice = if (planPrice.isFinite()) planPrice else 0.0
         val safePlanVol = max(0, planVolume)
         val safePlanCost = max(0.0, planCost)
         val safePlanDays = max(0, planDays)
 
-        val safeActPrice = max(0.0, actualPrice)
+        val safeActPrice = if (actualPrice.isFinite()) actualPrice else 0.0
         val safeActVol = max(0, actualVolume)
         val safeActCost = max(0.0, actualCost)
         val safeActDays = max(0, actualDays)
         val safePenalties = max(0.0, actualPenalties)
-        val safeRate = max(0.0, capitalRatePct) / 100.0
+
+        val actualsPresent = hasActualData ?: (
+            safeActPrice != 0.0 || safeActVol > 0 || safeActCost != 0.0 ||
+                safeActDays > 0 || safePenalties > 0.0
+            )
 
         val planPriceBd = bd(safePlanPrice)
         val planCostBd = bd(safePlanCost)
@@ -117,10 +124,53 @@ object PlanFactVarianceEngine {
         val planRev = planRevBd.toDouble()
         val planGross = planGrossBd.toDouble()
         val planMargin = if (planRev > 0) (planGross / planRev) * 100.0 else 0.0
-        val planDeferralBd = planRevBd.multiply(rateBd)
+        val planDeferralBd = planRevBd.max(BigDecimal.ZERO).multiply(rateBd)
             .multiply(BigDecimal.valueOf(safePlanDays.toLong()))
             .divide(yearDaysBd, 12, RoundingMode.HALF_UP)
         val planNetBd = planGrossBd.subtract(planDeferralBd)
+        val planNet = planNetBd.toDouble()
+
+        if (!actualsPresent) {
+            return PlanFactResult(
+                planPrice = cleanUnit(safePlanPrice),
+                planVolume = safePlanVol,
+                planCost = cleanUnit(safePlanCost),
+                planDays = safePlanDays,
+                actualPrice = 0.0,
+                actualVolume = 0,
+                actualCost = 0.0,
+                actualDays = 0,
+                actualPenalties = 0.0,
+                capitalRatePct = r2(capitalRatePct),
+                planRevenue = r2(planRev),
+                planCogs = r2(planCogsBd.toDouble()),
+                planGrossProfit = r2(planGross),
+                planMarginPct = r2(planMargin),
+                planDeferralCost = r2(planDeferralBd.toDouble()),
+                planNetProfit = r2(planNet),
+                actualRevenue = 0.0,
+                actualCogs = 0.0,
+                actualGrossProfit = 0.0,
+                actualMarginPct = 0.0,
+                actualDeferralCost = 0.0,
+                actualNetProfit = 0.0,
+                revenueDelta = 0.0,
+                revenueDeltaPct = 0.0,
+                grossProfitDelta = 0.0,
+                netProfitDelta = 0.0,
+                netProfitDeltaPct = 0.0,
+                marginPctDeltaPts = 0.0,
+                volumeEffectProfit = 0.0,
+                priceEffectProfit = 0.0,
+                costEffectProfit = 0.0,
+                dsoDeferralEffectProfit = 0.0,
+                penaltiesEffectProfit = 0.0,
+                status = PlanFactHealthStatus.PENDING_ACTUALS,
+                verdictRu = "Факт ещё не внесён: введите фактические итоги исполнения",
+                verdictEn = "Actuals not entered yet: enter actual execution figures",
+                hasActualData = false
+            )
+        }
 
         // Actual calculations
         val actRevBd = actPriceBd.multiply(actVolBd)
@@ -129,18 +179,16 @@ object PlanFactVarianceEngine {
         val actRev = actRevBd.toDouble()
         val actGross = actGrossBd.toDouble()
         val actMargin = if (actRev > 0) (actGross / actRev) * 100.0 else 0.0
-        val actDeferralBd = actRevBd.multiply(rateBd)
+        val actDeferralBd = actRevBd.max(BigDecimal.ZERO).multiply(rateBd)
             .multiply(BigDecimal.valueOf(safeActDays.toLong()))
             .divide(yearDaysBd, 12, RoundingMode.HALF_UP)
         val penaltiesBd = bd(safePenalties)
         val actNetBd = actGrossBd.subtract(actDeferralBd).subtract(penaltiesBd)
-
-        val planNet = planNetBd.toDouble()
         val actNet = actNetBd.toDouble()
 
         // Deltas
         val revDelta = actRevBd.subtract(planRevBd).toDouble()
-        val revDeltaPct = if (planRev > 0) (revDelta / planRev) * 100.0 else 0.0
+        val revDeltaPct = if (abs(planRev) > 0.001) (revDelta / abs(planRev)) * 100.0 else 0.0
         val grossDelta = actGrossBd.subtract(planGrossBd).toDouble()
         val netDelta = actNetBd.subtract(planNetBd).toDouble()
         val netDeltaPct = if (abs(planNet) > 0.001) (netDelta / abs(planNet)) * 100.0 else 0.0
@@ -172,12 +220,14 @@ object PlanFactVarianceEngine {
             PlanFactHealthStatus.OUTPERFORMING -> "План перевыполнен: чистая прибыль выше плановой на +${r2(netDelta)}"
             PlanFactHealthStatus.ACCEPTABLE -> "Умеренное отклонение: маржа в допустимом коридоре (дельта: ${r2(netDelta)})"
             PlanFactHealthStatus.EROSION -> "Эрозия прибыли: фактическая прибыль существенно ниже плана (дельта: ${r2(netDelta)})"
+            PlanFactHealthStatus.PENDING_ACTUALS -> "Факт ещё не внесён: введите фактические итоги исполнения"
         }
 
         val verdictEn = when (status) {
             PlanFactHealthStatus.OUTPERFORMING -> "Plan outperformed: net profit exceeded target by +${r2(netDelta)}"
             PlanFactHealthStatus.ACCEPTABLE -> "Acceptable variance: margins within corridor (delta: ${r2(netDelta)})"
             PlanFactHealthStatus.EROSION -> "Profit erosion: actual profit significantly behind plan (delta: ${r2(netDelta)})"
+            PlanFactHealthStatus.PENDING_ACTUALS -> "Actuals not entered yet: enter actual execution figures"
         }
 
         return PlanFactResult(
@@ -216,7 +266,8 @@ object PlanFactVarianceEngine {
             penaltiesEffectProfit = r2(penaltiesEffect),
             status = status,
             verdictRu = verdictRu,
-            verdictEn = verdictEn
+            verdictEn = verdictEn,
+            hasActualData = true
         )
     }
 }

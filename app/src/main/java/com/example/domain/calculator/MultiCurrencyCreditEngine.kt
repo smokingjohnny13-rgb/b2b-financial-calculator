@@ -29,7 +29,8 @@ data class CurrencyCreditLegResult(
     val hedgeCostInBase: Double,
     val fxRiskDeltaInBase: Double, // Unhedged - Hedged
     val isHedgeProfitable: Boolean,
-    val isHedged: Boolean
+    val isHedged: Boolean,
+    val hasValidFxRate: Boolean = true
 )
 
 data class MultiCurrencyCreditResult(
@@ -45,7 +46,9 @@ data class MultiCurrencyCreditResult(
     val totalFxRiskDeltaInBase: Double,
     val weightedInterestRatePct: Double,
     val weightedEffectiveRateWithHedgePct: Double,
-    val isHedgeAdvantageous: Boolean
+    val isHedgeAdvantageous: Boolean,
+    val hasMissingFxRates: Boolean = false,
+    val missingFxCurrencyCodes: List<String> = emptyList()
 )
 
 object MultiCurrencyCreditEngine {
@@ -102,6 +105,7 @@ object MultiCurrencyCreditEngine {
         }
 
         val calculatedLegs = mutableListOf<CurrencyCreditLegResult>()
+        val missingFxCodes = mutableListOf<String>()
         var sumRepaymentHedged = 0.0
         var sumRepaymentUnhedged = 0.0
         var sumHedgeCost = 0.0
@@ -121,6 +125,11 @@ object MultiCurrencyCreditEngine {
                     legCurr.rateToBaseUsd / baseCurr.rateToBaseUsd
                 else -> 0.0
             }
+            val hasValidRate = exactSpotRate > 0.0
+            if (!hasValidRate) {
+                missingFxCodes.add(input.currencyCode.uppercase())
+            }
+
             val displaySpotRate = if (exactSpotRate < 0.1) {
                 round(exactSpotRate * 1_000_000.0) / 1_000_000.0
             } else {
@@ -128,6 +137,30 @@ object MultiCurrencyCreditEngine {
             }
 
             val legPrincipalInBase = safeAmount * share
+            if (!hasValidRate) {
+                calculatedLegs.add(
+                    CurrencyCreditLegResult(
+                        currencyCode = input.currencyCode,
+                        currencySymbol = legCurr.symbol,
+                        spotCrossRate = 0.0,
+                        allocationPct = r2(share * 100.0),
+                        principalInBase = r2(legPrincipalInBase),
+                        principalInCurrency = 0.0,
+                        annualRatePct = r2(input.annualRatePct),
+                        interestCostInCurrency = 0.0,
+                        totalRepaymentInCurrency = 0.0,
+                        totalRepaymentInBaseHedged = 0.0,
+                        totalRepaymentInBaseUnhedged = 0.0,
+                        hedgeCostInBase = 0.0,
+                        fxRiskDeltaInBase = 0.0,
+                        isHedgeProfitable = false,
+                        isHedged = input.isHedged,
+                        hasValidFxRate = false
+                    )
+                )
+                continue
+            }
+
             val legPrincipalInCurrency = legPrincipalInBase * exactSpotRate
 
             val borrowRate = max(0.0, input.annualRatePct) / 100.0
@@ -175,12 +208,8 @@ object MultiCurrencyCreditEngine {
                 0.0
             }
 
-            val endRateBasePerLeg = if (exactSpotRate > 0.0) {
-                val basePerUnitStart = 1.0 / exactSpotRate
-                basePerUnitStart * (1.0 + cumulativeFxShift)
-            } else {
-                1.0
-            }
+            val basePerUnitStart = 1.0 / exactSpotRate
+            val endRateBasePerLeg = basePerUnitStart * (1.0 + cumulativeFxShift)
 
             val totalRepaymentInBaseUnhedged = if (!isForeignLeg) {
                 totalRepaymentInBaseAtSpot
@@ -213,11 +242,13 @@ object MultiCurrencyCreditEngine {
                     hedgeCostInBase = r2(hedgeCostInBase),
                     fxRiskDeltaInBase = r2(fxRiskDeltaInBase),
                     isHedgeProfitable = isHedgeProfitable,
-                    isHedged = input.isHedged
+                    isHedged = input.isHedged,
+                    hasValidFxRate = true
                 )
             )
         }
 
+        val anyMissingFx = missingFxCodes.isNotEmpty()
         val totalFxDelta = sumRepaymentUnhedged - sumRepaymentHedged
 
         return MultiCurrencyCreditResult(
@@ -227,13 +258,15 @@ object MultiCurrencyCreditEngine {
             tenureMonths = safeTenure,
             legs = calculatedLegs,
             totalPrincipalInBase = r2(safeAmount),
-            totalRepaymentInBaseHedged = r2(sumRepaymentHedged),
-            totalRepaymentInBaseUnhedged = r2(sumRepaymentUnhedged),
-            totalHedgeCostInBase = r2(sumHedgeCost),
-            totalFxRiskDeltaInBase = r2(totalFxDelta),
-            weightedInterestRatePct = r2(sumWeightedRate),
-            weightedEffectiveRateWithHedgePct = r2(sumWeightedRateHedged),
-            isHedgeAdvantageous = totalFxDelta > 0.0
+            totalRepaymentInBaseHedged = if (anyMissingFx) 0.0 else r2(sumRepaymentHedged),
+            totalRepaymentInBaseUnhedged = if (anyMissingFx) 0.0 else r2(sumRepaymentUnhedged),
+            totalHedgeCostInBase = if (anyMissingFx) 0.0 else r2(sumHedgeCost),
+            totalFxRiskDeltaInBase = if (anyMissingFx) 0.0 else r2(totalFxDelta),
+            weightedInterestRatePct = if (anyMissingFx) 0.0 else r2(sumWeightedRate),
+            weightedEffectiveRateWithHedgePct = if (anyMissingFx) 0.0 else r2(sumWeightedRateHedged),
+            isHedgeAdvantageous = !anyMissingFx && totalFxDelta > 0.0,
+            hasMissingFxRates = anyMissingFx,
+            missingFxCurrencyCodes = missingFxCodes.distinct()
         )
     }
 }

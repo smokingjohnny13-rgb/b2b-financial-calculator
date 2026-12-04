@@ -818,10 +818,11 @@ object PdfExportService {
 
         // --- SECTION 9: PLAN-FACT VARIANCE BRIDGE (5-FACTOR DECOMPOSITION) ---
         val hasModeledPlanFact = planFact != null && (
-            planFact.planPrice > 0.0 || planFact.planVolume > 0 ||
-                planFact.actualPrice > 0.0 || planFact.actualVolume > 0
+            planFact.planPrice != 0.0 || planFact.planVolume > 0 ||
+                planFact.actualPrice != 0.0 || planFact.actualVolume > 0
             )
         if (hasModeledPlanFact && planFact != null) {
+            val isPendingActuals = !planFact.hasActualData || planFact.status == PlanFactHealthStatus.PENDING_ACTUALS
             currentY += 24f
             paint.color = Color.rgb(15, 23, 42)
             paint.textSize = 10f
@@ -837,6 +838,7 @@ object PdfExportService {
                 PlanFactHealthStatus.OUTPERFORMING -> Color.rgb(220, 252, 231) to Color.rgb(21, 128, 61)
                 PlanFactHealthStatus.ACCEPTABLE -> Color.rgb(254, 243, 199) to Color.rgb(180, 83, 9)
                 PlanFactHealthStatus.EROSION -> Color.rgb(254, 226, 226) to Color.rgb(185, 28, 28)
+                PlanFactHealthStatus.PENDING_ACTUALS -> Color.rgb(224, 242, 254) to Color.rgb(3, 105, 161)
             }
             paint.color = badgeBg
             canvas.drawRoundRect(RectF(leftX, currentY, rightX, currentY + 16f), 4f, 4f, paint)
@@ -847,12 +849,21 @@ object PdfExportService {
 
             currentY += 20f
             val fmtSigned = { v: Double -> "${if (v >= 0.0) "+" else ""}${currencyFmt.format(v)}" }
-            val bridgeRows = listOf(
-                Pair("Plan vs Actual Revenue", "${currencyFmt.format(planFact.planRevenue)} -> ${currencyFmt.format(planFact.actualRevenue)}") to Pair("1. Volume Effect (ΔQ × Plan Margin)", fmtSigned(planFact.volumeEffectProfit)),
-                Pair("Gross Margin (Plan -> Fact)", "${percentFmt.format(planFact.planMarginPct)}% -> ${percentFmt.format(planFact.actualMarginPct)}%") to Pair("2. Price Effect (ΔP × Actual Vol)", fmtSigned(planFact.priceEffectProfit)),
-                Pair("Net Profit (Plan -> Fact)", "${currencyFmt.format(planFact.planNetProfit)} -> ${currencyFmt.format(planFact.actualNetProfit)}") to Pair("3. Cost / COGS Effect (ΔCost)", fmtSigned(planFact.costEffectProfit)),
-                Pair("Total Net Profit Variance (Δ)", fmtSigned(planFact.netProfitDelta)) to Pair("4. DSO Drag / 5. Penalties", "${fmtSigned(planFact.dsoDeferralEffectProfit)} / ${fmtSigned(planFact.penaltiesEffectProfit)}")
-            )
+            val bridgeRows = if (isPendingActuals) {
+                listOf(
+                    Pair("Plan vs Actual Revenue", "${currencyFmt.format(planFact.planRevenue)} -> Pending") to Pair("1. Volume Effect (ΔQ × Plan Margin)", "—"),
+                    Pair("Gross Margin (Plan -> Fact)", "${percentFmt.format(planFact.planMarginPct)}% -> —") to Pair("2. Price Effect (ΔP × Actual Vol)", "—"),
+                    Pair("Net Profit (Plan -> Fact)", "${currencyFmt.format(planFact.planNetProfit)} -> Pending") to Pair("3. Cost / COGS Effect (ΔCost)", "—"),
+                    Pair("Total Net Profit Variance (Δ)", "Pending") to Pair("4. DSO Drag / 5. Penalties", "— / —")
+                )
+            } else {
+                listOf(
+                    Pair("Plan vs Actual Revenue", "${currencyFmt.format(planFact.planRevenue)} -> ${currencyFmt.format(planFact.actualRevenue)}") to Pair("1. Volume Effect (ΔQ × Plan Margin)", fmtSigned(planFact.volumeEffectProfit)),
+                    Pair("Gross Margin (Plan -> Fact)", "${percentFmt.format(planFact.planMarginPct)}% -> ${percentFmt.format(planFact.actualMarginPct)}%") to Pair("2. Price Effect (ΔP × Actual Vol)", fmtSigned(planFact.priceEffectProfit)),
+                    Pair("Net Profit (Plan -> Fact)", "${currencyFmt.format(planFact.planNetProfit)} -> ${currencyFmt.format(planFact.actualNetProfit)}") to Pair("3. Cost / COGS Effect (ΔCost)", fmtSigned(planFact.costEffectProfit)),
+                    Pair("Total Net Profit Variance (Δ)", fmtSigned(planFact.netProfitDelta)) to Pair("4. DSO Drag / 5. Penalties", "${fmtSigned(planFact.dsoDeferralEffectProfit)} / ${fmtSigned(planFact.penaltiesEffectProfit)}")
+                )
+            }
 
             for ((col1, col2) in bridgeRows) {
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)

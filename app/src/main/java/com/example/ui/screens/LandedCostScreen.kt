@@ -830,12 +830,19 @@ fun LandedCostScreen(
                                 val adj = result.manualCoeffAdjustmentAmount
                                 val signPrefix = if (adj >= 0.0) "+ " else "- "
                                 BreakdownRow(
-                                    title = tr(
-                                        "6. Manual Coeff Adjustment (${result.coefficient}x vs ${result.componentCoefficient}x)",
-                                        "6. Корректировка ручного коэф. (${result.coefficient}x vs ${result.componentCoefficient}x)"
-                                    ),
+                                    title = if (result.hasManualCoeffOverride) {
+                                        tr(
+                                            "6. Manual Coeff Adjustment (${result.coefficient}x vs ${result.componentCoefficient}x)",
+                                            "6. Корректировка ручного коэф. (${result.coefficient}x vs ${result.componentCoefficient}x)"
+                                        )
+                                    } else {
+                                        tr(
+                                            "6. Component Rounding Reconciliation",
+                                            "6. Поправка округления ставок"
+                                        )
+                                    },
                                     value = "$signPrefix${viewModel.formatCurrency(kotlin.math.abs(adj))}",
-                                    color = GoldAccent
+                                    color = if (result.hasManualCoeffOverride) GoldAccent else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.primary, thickness = 1.dp)

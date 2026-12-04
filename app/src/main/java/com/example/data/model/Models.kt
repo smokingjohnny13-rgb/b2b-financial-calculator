@@ -162,5 +162,21 @@ data class SavedDeal(
     val dealPaymentTermsDays: Int = 0,
     val dealFinancingAnnualRatePct: Double = 0.0,
     val hasFinancingSnapshot: Boolean = false,
-    val financingPrincipal: Double = 0.0
+    val financingPrincipal: Double = 0.0,
+    val financingDownPayment: Double = 0.0,
+    val financingScheme: String = AmortizationScheme.ANNUITY.name,
+    val financingIsGraceEnabled: Boolean = false,
+    val financingGraceTenureMonths: Int = 0,
+    val financingGraceInterestRatePct: Double = 0.0,
+    val financingPostGraceInterestRatePct: Double = 0.0,
+    val financingCustomPayment: Double = 0.0,
+    val hasPnlSnapshot: Boolean = false,
+    val pnlRevenue: Double = 0.0,
+    val pnlCogs: Double = 0.0,
+    val pnlOpex: Double = 0.0,
+    val pnlInvestment: Double = 0.0,
+    val pnlDurationMonths: Double = 0.0,
+    val pnlFixedCosts: Double = 0.0,
+    val pnlUnitPrice: Double = 0.0,
+    val pnlUnitCost: Double = 0.0
 )

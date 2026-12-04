@@ -169,7 +169,7 @@ fun AnalyticsPnlScreen(
                         .fillMaxHeight(),
                     testTag = "card_roi_pct"
                 )
-                val hasPaybackData = pnl.initialInvestment > 0.0 || pnl.grossRevenue > 0.0 || pnl.netProfit != 0.0
+                val hasPaybackData = pnl.initialInvestment > 0.0 || pnl.grossRevenue != 0.0 || pnl.netProfit != 0.0
                 val paybackText = when {
                     !hasPaybackData -> "—"
                     !pnl.isPaybackAchievable -> tr("Not recovered", "Не окупается")
@@ -253,7 +253,12 @@ fun AnalyticsPnlScreen(
                     }
 
                     // Financial line items
-                    PnlRowItem(tr("Gross Contract Revenue", "Выручка по контракту"), viewModel.formatCurrency(pnl.grossRevenue), isPositive = true)
+                    PnlRowItem(
+                        title = tr("Gross Contract Revenue", "Выручка по контракту"),
+                        value = viewModel.formatCurrency(pnl.grossRevenue),
+                        isPositive = pnl.grossRevenue >= 0.0,
+                        valueColor = if (pnl.grossRevenue >= 0.0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                    )
                     PnlRowItem(tr("Direct Delivery / COGS", "Прямая себестоимость / COGS"), "- ${viewModel.formatCurrency(pnl.cogs)}", isDeduction = true)
 
                     HorizontalDivider(color = ExecutiveBorder, thickness = 1.dp)

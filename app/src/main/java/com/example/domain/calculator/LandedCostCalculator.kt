@@ -166,7 +166,7 @@ object LandedCostCalculator {
             roundedFob + roundedFreight + roundedDuty + roundedVat + roundedBroker
         )
         val hasManualOverride = safeFob > 0.0 && kotlin.math.abs(safeCoeff - componentCoeff) > 1e-6
-        val adjustmentAmount = if (hasManualOverride) r2(roundedLanded - roundedComponentsSum) else 0.0
+        val adjustmentAmount = r2(roundedLanded - roundedComponentsSum)
 
         val totalOverheadPct = if (safeFob > 0.0) ((landedCost - safeFob) / safeFob) * 100.0 else 0.0
 
@@ -188,7 +188,7 @@ object LandedCostCalculator {
     }
 
     /**
-     * Reverse Calculation: Target Landed Cost / Express Coefficient = Max Allowable FOB Price
+     * Reverse Calculation: Target Landed Cost / Express Coefficient = Max Allowable FOB Price (floored to 2dp)
      */
     fun calculateReverse(
         targetLandedCost: Double,
@@ -200,10 +200,14 @@ object LandedCostCalculator {
     ): LandedCostResult {
         val safeLanded = max(0.0, targetLandedCost)
         val safeCoeff = max(1.0, coefficient)
-        val maxFob = if (safeCoeff > 0.0) safeLanded / safeCoeff else 0.0
+        val maxFobFloor = if (safeCoeff > 0.0) {
+            bd(safeLanded).divide(bd(safeCoeff), 2, RoundingMode.FLOOR).toDouble()
+        } else {
+            0.0
+        }
 
         val directResult = calculateDirect(
-            fobPrice = maxFob,
+            fobPrice = maxFobFloor,
             coefficient = safeCoeff,
             logisticsPct = logisticsPct,
             dutyPct = dutyPct,
@@ -213,7 +217,7 @@ object LandedCostCalculator {
 
         return directResult.copy(
             landedCost = r2(safeLanded),
-            fobPrice = r2(maxFob),
+            fobPrice = maxFobFloor,
             isReverseCalculation = true
         )
     }

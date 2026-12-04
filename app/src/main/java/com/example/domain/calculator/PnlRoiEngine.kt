@@ -25,7 +25,7 @@ object PnlRoiEngine {
         variableCostPerUnit: Double = 35.0,
         dealDurationMonths: Double = 12.0
     ): PnlModel {
-        val safeRevenue = max(0.0, revenue)
+        val safeRevenue = if (revenue.isFinite()) revenue else 0.0
         val safeCogs = max(0.0, cogs)
         val safeOpex = max(0.0, opex)
         val safeInvestment = max(0.0, initialInvestment)
@@ -48,11 +48,15 @@ object PnlRoiEngine {
             0.0
         }
 
-        // Payback period in months
-        val monthlyNetIncome = if (dealDurationMonths > 0.0) netProfit / dealDurationMonths else 0.0
-        val isPaybackAchievable = safeInvestment <= 0.0 || monthlyNetIncome > 0.0
-        val paybackMonths = if (safeInvestment > 0.0 && monthlyNetIncome > 0.0) {
-            safeInvestment / monthlyNetIncome
+        // Payback period within finite contract horizon
+        val safeDuration = if (dealDurationMonths.isFinite()) max(0.0, dealDurationMonths) else 0.0
+        val isPaybackAchievable = when {
+            safeInvestment <= 0.0 -> true
+            safeDuration <= 0.0 -> false
+            else -> netProfit >= safeInvestment
+        }
+        val paybackMonths = if (safeInvestment > 0.0 && isPaybackAchievable && netProfit > 0.0) {
+            (safeInvestment / netProfit) * safeDuration
         } else {
             0.0
         }

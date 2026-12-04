@@ -229,6 +229,23 @@ test("Accepts full Deal Desk snapshot payload and rejects invalid snapshot bound
       dealFinancingAnnualRatePct: 18.0,
       hasFinancingSnapshot: true,
       financingPrincipal: 200000.0,
+      financingDownPayment: 20000.0,
+      financingScheme: "DIFFERENTIATED",
+      financingIsGraceEnabled: true,
+      financingGraceTenureMonths: 3,
+      financingGraceInterestRatePct: 6.0,
+      financingPostGraceInterestRatePct: 14.5,
+      financingCustomPayment: 0.0,
+      hasPnlSnapshot: true,
+      pnlRevenue: -200.0,
+      pnlCogs: 600.0,
+      pnlOpex: 100.0,
+      pnlInvestment: 500.0,
+      pnlDurationMonths: 12.0,
+      pnlFixedCosts: 50.0,
+      pnlUnitPrice: -20.0,
+      pnlUnitCost: 60.0,
+      planFactPlanPrice: -20.0,
     })
   );
 
@@ -237,6 +254,30 @@ test("Accepts full Deal Desk snapshot payload and rejects invalid snapshot bound
       ...validDealPayload(ALICE_UID, "deal_bad_fin_principal"),
       hasFinancingSnapshot: true,
       financingPrincipal: -10.0,
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_fin_scheme").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_fin_scheme"),
+      hasFinancingSnapshot: true,
+      financingScheme: "INVALID",
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_fin_down").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_fin_down"),
+      hasFinancingSnapshot: true,
+      financingDownPayment: -1.0,
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_pnl_cogs").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_pnl_cogs"),
+      hasPnlSnapshot: true,
+      pnlCogs: -1.0,
     })
   );
 

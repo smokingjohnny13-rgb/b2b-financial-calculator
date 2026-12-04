@@ -431,4 +431,261 @@ class AuditRegressionFixesTest {
             Dispatchers.resetMain()
         }
     }
+
+    // 10. MultiCurrencyCreditEngine: missing FX rate sets hasMissingFxRates and blocks totals / rate apply
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `test unknown currency credit tranche flags missing fx rate and blocks zero-debt total`() {
+        val result = MultiCurrencyCreditEngine.calculate(
+            dealAmount = 1000.0,
+            baseCurrencyCode = "USD",
+            tenureMonths = 12,
+            legsInput = listOf(CurrencyCreditLegInput(currencyCode = "ZZZ", annualRatePct = 10.0, allocationPct = 100.0))
+        )
+        assertTrue(result.hasMissingFxRates)
+        assertEquals(listOf("ZZZ"), result.missingFxCurrencyCodes)
+        assertFalse(result.legs.first().hasValidFxRate)
+        assertEquals(0.0, result.totalRepaymentInBaseHedged, 0.0)
+        assertEquals(0.0, result.totalRepaymentInBaseUnhedged, 0.0)
+        assertEquals(0.0, result.weightedInterestRatePct, 0.0)
+        assertEquals(0.0, result.weightedEffectiveRateWithHedgePct, 0.0)
+        assertFalse(result.isHedgeAdvantageous)
+
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        try {
+            val vm = BigDealViewModel(
+                dealRepository = DealRepository(),
+                authRepository = AuthRepository(),
+                clientRepository = ClientNegotiationRepository()
+            )
+            vm.annualInterestRate.value = "14.5"
+            vm.creditPrincipal.value = "1000"
+            vm.creditTenureMonths.value = "12"
+            vm.creditSelectedCurrencies.value = listOf("ZZZ")
+            vm.updateMultiCreditCalculations()
+
+            assertTrue(vm.multiCreditResult.value.hasMissingFxRates)
+            vm.applyCreditHedgedRateToFinancing()
+            assertEquals("14.5", vm.annualInterestRate.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 11. Financing & P&L snapshots preserve downPayment, scheme, grace, OPEX, CapEx, duration on reload
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `test saved deal preserves full financing and pnl parameters on reload`() {
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        try {
+            val vm = BigDealViewModel(
+                dealRepository = DealRepository(),
+                authRepository = AuthRepository(),
+                clientRepository = ClientNegotiationRepository()
+            )
+            vm.dealTitle.value = "Full Loan & PnL Snapshot"
+            vm.principalAmount.value = "10000"
+            vm.downPayment.value = "2000"
+            vm.annualInterestRate.value = "12"
+            vm.tenureMonths.value = "12"
+            vm.setAmortizationScheme(AmortizationScheme.DIFFERENTIATED)
+            vm.toggleGracePeriod(true)
+            vm.graceTenureMonths.value = "2"
+            vm.graceInterestRate.value = "6"
+            vm.postGraceInterestRate.value = "12"
+            vm.customMonthlyPayment.value = ""
+            vm.updateFinancing()
+            val expectedPayments = vm.amortization.value.totalPayments
+
+            vm.pnlRevenue.value = "25000"
+            vm.pnlCogs.value = "10000"
+            vm.pnlOpex.value = "3000"
+            vm.pnlInvestment.value = "5000"
+            vm.pnlDurationMonths.value = "12"
+            vm.fixedCosts.value = "2000"
+            vm.unitPrice.value = "250"
+            vm.unitCost.value = "100"
+            vm.updatePnlCalculations()
+            val expectedNetProfit = vm.pnlModel.value.netProfit
+
+            vm.saveCurrentDeal()
+            val saved = vm.savedDeals.value.first()
+
+            // Dirty every field before loading back
+            vm.downPayment.value = ""
+            vm.setAmortizationScheme(AmortizationScheme.ANNUITY)
+            vm.toggleGracePeriod(false)
+            vm.pnlOpex.value = ""
+            vm.pnlInvestment.value = ""
+            vm.pnlDurationMonths.value = ""
+            vm.fixedCosts.value = ""
+
+            vm.loadDeal(saved)
+
+            assertEquals("2000", vm.downPayment.value)
+            assertEquals(AmortizationScheme.DIFFERENTIATED, vm.amortizationScheme.value)
+            assertTrue(vm.isGracePeriodEnabled.value)
+            assertEquals("2", vm.graceTenureMonths.value)
+            assertEquals("6", vm.graceInterestRate.value)
+            assertEquals(expectedPayments, vm.amortization.value.totalPayments, 0.01)
+
+            assertEquals("3000", vm.pnlOpex.value)
+            assertEquals("5000", vm.pnlInvestment.value)
+            assertEquals("12", vm.pnlDurationMonths.value)
+            assertEquals("2000", vm.fixedCosts.value)
+            assertEquals(expectedNetProfit, vm.pnlModel.value.netProfit, 0.01)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 12. Plan-Fact empty actuals produce PENDING_ACTUALS instead of EROSION with zero delta
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `test empty plan-fact actuals show PENDING_ACTUALS instead of fake erosion`() {
+        val directPending = PlanFactVarianceEngine.calculate(
+            planPrice = 100.0,
+            planVolume = 10,
+            planCost = 60.0,
+            planDays = 0,
+            actualPrice = 0.0,
+            actualVolume = 0,
+            actualCost = 0.0,
+            actualDays = 0,
+            hasActualData = false
+        )
+        assertEquals(com.example.domain.calculator.PlanFactHealthStatus.PENDING_ACTUALS, directPending.status)
+        assertFalse(directPending.hasActualData)
+        assertEquals(400.0, directPending.planNetProfit, 0.01)
+        assertEquals(0.0, directPending.netProfitDelta, 0.0)
+
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        try {
+            val vm = BigDealViewModel(
+                dealRepository = DealRepository(),
+                authRepository = AuthRepository(),
+                clientRepository = ClientNegotiationRepository()
+            )
+            vm.planFactPlanPrice.value = "100"
+            vm.planFactPlanVolume.value = "10"
+            vm.planFactPlanCost.value = "60"
+            vm.planFactPlanDays.value = "0"
+            vm.planFactActualPrice.value = ""
+            vm.planFactActualVolume.value = ""
+            vm.planFactActualCost.value = ""
+            vm.planFactActualDays.value = ""
+            vm.planFactActualPenalties.value = ""
+            vm.updatePlanFactCalculations()
+
+            val res = vm.planFactResult.value
+            assertEquals(com.example.domain.calculator.PlanFactHealthStatus.PENDING_ACTUALS, res.status)
+            assertFalse(res.hasActualData)
+            assertEquals(400.0, res.planNetProfit, 0.01)
+            assertEquals(0.0, res.netProfitDelta, 0.0)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 13. Logistics loss propagates intact to Plan-Fact and P&L without clamping to zero
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `test negative net-net logistics loss propagates to Plan-Fact and Pnl on transfer and load`() {
+        val mainDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(mainDispatcher)
+        try {
+            val vm = BigDealViewModel(
+                dealRepository = DealRepository(),
+                authRepository = AuthRepository(),
+                clientRepository = ClientNegotiationRepository()
+            )
+            vm.dealTitle.value = "Logistics Loss Deal"
+            vm.dealApprovalSellingPrice.value = "100"
+            vm.dealApprovalCostPrice.value = "60"
+            vm.dealApprovalLogisticsCost.value = "120"
+            vm.dealApprovalVolumeUnits.value = "10"
+            vm.dealApprovalPaymentDays.value = "0"
+            vm.dealApprovalFinancingRate.value = "0"
+            vm.recalculateDealScoring()
+            assertEquals(-800.0, vm.dealScoringResult.value.profitAfterCostOfCapital, 0.01)
+
+            vm.importPlanFromCurrentDeal()
+            assertEquals("-20", vm.planFactPlanPrice.value)
+            assertEquals(-800.0, vm.planFactResult.value.planNetProfit, 0.01)
+
+            // Reload deal with terms snapshot only (no P&L or Plan-Fact stored) -> must keep -20 / -200 rev / -800 profit
+            val termsOnlyDeal = SavedDeal(
+                id = "loss-deal",
+                title = "Logistics Loss Deal",
+                approvalStatus = DealApprovalStatus.APPROVED.name,
+                hasDealTermsSnapshot = true,
+                dealSellingPrice = 100.0,
+                dealCostPrice = 60.0,
+                dealLogisticsCostPerUnit = 120.0,
+                dealVolumeUnits = 10
+            )
+            vm.loadDeal(termsOnlyDeal)
+            assertEquals("-200", vm.pnlRevenue.value)
+            assertEquals(-800.0, vm.pnlModel.value.netProfit, 0.01)
+            assertEquals(-800.0, vm.planFactResult.value.planNetProfit, 0.01)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // 14. LandedCostCalculator reconciles itemized sum to total and floors reverse FOB
+    @Test
+    fun `test landed cost reconciles rounding drift in auto mode and floors reverse FOB`() {
+        val direct = LandedCostCalculator.calculateDirect(
+            fobPrice = 10.0,
+            coefficient = 1.5085,
+            logisticsPct = 15.0,
+            dutyPct = 7.5,
+            vatPct = 20.0,
+            brokerFeesPct = 2.5
+        )
+        assertFalse(direct.hasManualCoeffOverride)
+        assertEquals(15.09, direct.landedCost, 0.001)
+        assertEquals(0.01, direct.manualCoeffAdjustmentAmount, 0.001)
+        val componentsPlusAdj = direct.fobPrice + direct.freightAmount +
+            direct.customsDutyAmount + direct.importVatAmount +
+            direct.brokerFeesAmount + direct.manualCoeffAdjustmentAmount
+        assertEquals(direct.landedCost, componentsPlusAdj, 0.001)
+
+        val reverse = LandedCostCalculator.calculateReverse(
+            targetLandedCost = 100.0,
+            coefficient = 1.51
+        )
+        assertEquals(66.22, reverse.fobPrice, 0.001)
+        assertTrue(reverse.fobPrice * 1.51 <= 100.0)
+    }
+
+    // 15. PnlRoiEngine marks payback unreachable when net profit over contract horizon < CapEx
+    @Test
+    fun `test pnl finite horizon marks payback unachievable when profit below investment`() {
+        // Revenue 1200 -> 20% tax => Net Profit 960; Investment 1000 over 6 months cannot pay back
+        val shortHorizon = PnlRoiEngine.calculate(
+            revenue = 1200.0,
+            cogs = 0.0,
+            opex = 0.0,
+            initialInvestment = 1000.0,
+            dealDurationMonths = 6.0
+        )
+        assertEquals(960.0, shortHorizon.netProfit, 0.01)
+        assertFalse(shortHorizon.isPaybackAchievable)
+        assertEquals(0.0, shortHorizon.paybackMonths, 0.0)
+
+        val fullRecovery = PnlRoiEngine.calculate(
+            revenue = 1200.0,
+            cogs = 0.0,
+            opex = 0.0,
+            initialInvestment = 960.0,
+            dealDurationMonths = 6.0
+        )
+        assertTrue(fullRecovery.isPaybackAchievable)
+        assertEquals(6.0, fullRecovery.paybackMonths, 0.01)
+    }
 }

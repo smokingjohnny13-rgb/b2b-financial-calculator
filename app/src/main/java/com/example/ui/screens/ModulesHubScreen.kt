@@ -448,7 +448,11 @@ private fun ModulesDirectoryView(
                         AppModule.CASH_GAP_FACTORING ->
                             "CCC ${cashGap.cashConversionCycleDays} ${tr("d", "дн")}" to GoldInk
                         AppModule.MULTI_CCY_BASKET ->
-                            "${String.format(Locale.US, "%.1f", multiCredit.weightedEffectiveRateWithHedgePct)}% ${tr("eff.", "эфф.")}" to CyanInk
+                            if (multiCredit.hasMissingFxRates) {
+                                tr("No FX rate", "Нет курса") to MaterialTheme.colorScheme.error
+                            } else {
+                                "${String.format(Locale.US, "%.1f", multiCredit.weightedEffectiveRateWithHedgePct)}% ${tr("eff.", "эфф.")}" to CyanInk
+                            }
                         AppModule.FX_STRESS_ROIC ->
                             "${tr("Wipe", "Ноль")} ${String.format(Locale.US, "%.2f", fxStress.marginWipeoutRate)}" to GoldInk
                         AppModule.LANDED_COST ->
@@ -460,8 +464,12 @@ private fun ModulesDirectoryView(
                         AppModule.TORNADO ->
                             (tornado.dominantFactor?.let { "${tr(it.nameEn, it.nameRu).take(8)} Δ" } ?: "±${tornado.deltaPct.toInt()}%") to CyanInk
                         AppModule.PLAN_FACT ->
-                            "${if (planFact.netProfitDelta >= 0) "+" else ""}${String.format(Locale.US, "%.1f", planFact.netProfitDeltaPct)}%" to
-                                if (planFact.netProfitDelta >= 0) EmeraldInk else MaterialTheme.colorScheme.error
+                            if (!planFact.hasActualData || planFact.status == com.example.domain.calculator.PlanFactHealthStatus.PENDING_ACTUALS) {
+                                tr("Pending", "Нет факта") to CyanInk
+                            } else {
+                                "${if (planFact.netProfitDelta >= 0) "+" else ""}${String.format(Locale.US, "%.1f", planFact.netProfitDeltaPct)}%" to
+                                    if (planFact.netProfitDelta >= 0) EmeraldInk else MaterialTheme.colorScheme.error
+                            }
                         AppModule.SAAS_LTV_FUNNEL ->
                             "LTV/CAC ${String.format(Locale.US, "%.1fx", ltv.ltvCacRatio)}" to CyanInk
                     }
