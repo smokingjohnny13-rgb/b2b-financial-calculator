@@ -494,7 +494,7 @@ class AuditRegressionFixesTest {
             vm.toggleGracePeriod(true)
             vm.graceTenureMonths.value = "2"
             vm.graceInterestRate.value = "6"
-            vm.postGraceInterestRate.value = "12"
+            vm.postGraceInterestRate.value = "0"
             vm.customMonthlyPayment.value = ""
             vm.updateFinancing()
             val expectedPayments = vm.amortization.value.totalPayments
@@ -529,6 +529,7 @@ class AuditRegressionFixesTest {
             assertTrue(vm.isGracePeriodEnabled.value)
             assertEquals("2", vm.graceTenureMonths.value)
             assertEquals("6", vm.graceInterestRate.value)
+            assertEquals("0", vm.postGraceInterestRate.value)
             assertEquals(expectedPayments, vm.amortization.value.totalPayments, 0.01)
 
             assertEquals("3000", vm.pnlOpex.value)
@@ -585,6 +586,22 @@ class AuditRegressionFixesTest {
             assertFalse(res.hasActualData)
             assertEquals(400.0, res.planNetProfit, 0.01)
             assertEquals(0.0, res.netProfitDelta, 0.0)
+
+            vm.pnlRevenue.value = "1234"
+            vm.planFactActualVolume.value = "10"
+            vm.updatePlanFactCalculations()
+            assertFalse(vm.planFactResult.value.hasActualData)
+            vm.applyFactToPnl()
+            assertEquals("1234", vm.pnlRevenue.value)
+
+            vm.planFactActualVolume.value = "0"
+            vm.updatePlanFactCalculations()
+            assertTrue(vm.planFactResult.value.hasActualData)
+            vm.saveCurrentDeal()
+            vm.loadDeal(vm.savedDeals.value.first())
+            assertEquals("0", vm.planFactActualVolume.value)
+            assertTrue(vm.planFactResult.value.hasActualData)
+            assertEquals(-400.0, vm.planFactResult.value.netProfitDelta, 0.01)
         } finally {
             Dispatchers.resetMain()
         }
@@ -661,6 +678,43 @@ class AuditRegressionFixesTest {
         )
         assertEquals(66.22, reverse.fobPrice, 0.001)
         assertTrue(reverse.fobPrice * 1.51 <= 100.0)
+        assertEquals(99.99, reverse.landedCost, 0.001)
+        assertEquals(reverse.landedCost, LandedCostCalculator.calculateDirect(reverse.fobPrice, 1.51).landedCost, 0.001)
+    }
+
+    @Test
+    fun `whole-unit break even uses the unrounded quotient for quantity and revenue`() {
+        val pnl = PnlRoiEngine.calculate(
+            revenue = 0.0, cogs = 0.0, opex = 0.0, initialInvestment = 0.0,
+            fixedCosts = 1_000_000_000.01, pricePerUnit = 1_000_000_000.0, variableCostPerUnit = 0.0
+        )
+        assertEquals("2", pnl.breakEvenRequiredUnits.toPlainString())
+        assertEquals(2_000_000_000.0, pnl.breakEvenRevenue, 0.0)
+    }
+
+    @Test
+    fun `zero allocation with no FX rate does not block the funded tranche`() {
+        val result = MultiCurrencyCreditEngine.calculate(
+            dealAmount = 1000.0, baseCurrencyCode = "USD", tenureMonths = 12,
+            legsInput = listOf(
+                CurrencyCreditLegInput("USD", 10.0, 100.0),
+                CurrencyCreditLegInput("ZZZ", 10.0, 0.0)
+            )
+        )
+        assertFalse(result.hasMissingFxRates)
+        assertEquals(1100.0, result.totalRepaymentInBaseUnhedged, 0.01)
+    }
+
+    @Test
+    fun `NPV adjusted plan skips deferral while actual still uses nominal cash terms`() {
+        val result = PlanFactVarianceEngine.calculate(
+            planPrice = 847.46, planVolume = 1, planCost = 0.0, planDays = 365,
+            actualPrice = 1000.0, actualVolume = 1, actualCost = 0.0, actualDays = 365,
+            capitalRatePct = 18.0, planPriceIsNpvAdjusted = true
+        )
+        assertEquals(0.0, result.planDeferralCost, 0.0)
+        assertEquals(847.46, result.planNetProfit, 0.01)
+        assertEquals(180.0, result.actualDeferralCost, 0.01)
     }
 
     // 15. PnlRoiEngine marks payback unreachable when net profit over contract horizon < CapEx

@@ -360,7 +360,7 @@ fun LandedCostScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = if (!isReverse) viewModel.formatCurrency(result.fobPrice) else viewModel.formatCurrency(result.landedCost),
+                                text = if (!isReverse) viewModel.formatCurrency(result.fobPrice) else viewModel.formatCurrency(targetLanded.replace(',', '.').toDoubleOrNull() ?: 0.0),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,

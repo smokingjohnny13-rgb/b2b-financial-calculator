@@ -275,6 +275,7 @@ class BigDealViewModel(
     val planFactActualDays get() = kamVault.planFactActualDays
     val planFactActualPenalties get() = kamVault.planFactActualPenalties
     val planFactCapitalRate get() = kamVault.planFactCapitalRate
+    val planFactPlanIsNpvAdjusted get() = kamVault.planFactPlanIsNpvAdjusted
     val planFactResult: StateFlow<PlanFactResult> get() = kamVault.planFactResult
 
     val kamBaseShelfPrice get() = kamVault.kamBaseShelfPrice
@@ -396,7 +397,7 @@ class BigDealViewModel(
             hurdleDealRevenue, hurdleNetProfit, hurdleTiedUpCapital, hurdleCycleDays, hurdleCorporateRate,
             planFactPlanPrice, planFactPlanVolume, planFactPlanCost, planFactPlanDays,
             planFactActualPrice, planFactActualVolume, planFactActualCost, planFactActualDays,
-            planFactActualPenalties, planFactCapitalRate,
+            planFactActualPenalties, planFactCapitalRate, planFactPlanIsNpvAdjusted,
             kamBaseShelfPrice, kamBaseCogs, kamActiveScenarioType,
             kamDealAmount, kamFillRatePct, kamPenaltyRatePct, kamTimeSlotPenalty,
             giveConcessionType, giveConcessionValue,
@@ -917,6 +918,7 @@ class BigDealViewModel(
         val days = dealApprovalPaymentDays.value.toCleanInt() ?: 0
         val rate = dealApprovalFinancingRate.value.toCleanDouble() ?: 0.0
 
+        planFactPlanIsNpvAdjusted.value = scoring.isNpvAdjusted
         planFactPlanPrice.value = if (sp != 0.0) session.formatCleanNum(sp) else ""
         planFactPlanVolume.value = if (vol > 0) vol.toString() else ""
         planFactPlanCost.value = if (cp > 0.0) session.formatCleanNum(cp) else ""
@@ -931,8 +933,12 @@ class BigDealViewModel(
     }
 
     fun applyFactToPnl() {
+        updatePlanFactCalculations()
+        val actual = planFactResult.value
+        if (!actual.hasActualData) return
+
         val ap = planFactActualPrice.value.toCleanDouble() ?: 0.0
-        val av = planFactActualVolume.value.toCleanInt() ?: 0
+        val av = actual.actualVolume
         val ac = planFactActualCost.value.toCleanDouble() ?: 0.0
         val totalRev = ap * av
         val totalCogs = ac * av
@@ -1076,7 +1082,8 @@ class BigDealViewModel(
             graceTenureMonths = graceTenureMonths.value.toCleanInt() ?: 0,
             graceInterestRatePct = graceInterestRate.value.toCleanDouble() ?: 0.0,
             postGraceInterestRatePct = postGraceInterestRate.value.toCleanDouble() ?: 0.0,
-            customPayment = customMonthlyPayment.value.toCleanDouble() ?: 0.0
+            customPayment = customMonthlyPayment.value.toCleanDouble() ?: 0.0,
+            hasPostGraceRate = postGraceInterestRate.value.toCleanDouble() != null
         )
     }
 
@@ -1140,7 +1147,9 @@ class BigDealViewModel(
             graceInterestRate.value = if (deal.financingIsGraceEnabled && deal.financingGraceInterestRatePct > 0.0) {
                 session.formatCleanNum(deal.financingGraceInterestRatePct)
             } else ""
-            postGraceInterestRate.value = if (deal.financingIsGraceEnabled && deal.financingPostGraceInterestRatePct > 0.0) {
+            postGraceInterestRate.value = if (deal.financingIsGraceEnabled &&
+                (deal.financingHasPostGraceRate || deal.financingPostGraceInterestRatePct > 0.0)
+            ) {
                 session.formatCleanNum(deal.financingPostGraceInterestRatePct)
             } else ""
             customMonthlyPayment.value = if (deal.financingCustomPayment > 0.0) {
@@ -1285,19 +1294,18 @@ class BigDealViewModel(
             updatePnlCalculations()
         }
 
+        planFactPlanIsNpvAdjusted.value = false
         if (deal.hasPlanFactData) {
+            planFactPlanIsNpvAdjusted.value = deal.planFactPlanIsNpvAdjusted
             planFactPlanPrice.value = if (deal.planFactPlanPrice != 0.0) session.formatCleanNum(deal.planFactPlanPrice) else ""
             planFactPlanVolume.value = if (deal.planFactPlanVolume > 0) deal.planFactPlanVolume.toString() else ""
             planFactPlanCost.value = if (deal.planFactPlanCost > 0.0) session.formatCleanNum(deal.planFactPlanCost) else ""
             planFactPlanDays.value = if (deal.planFactPlanDays > 0) deal.planFactPlanDays.toString() else ""
-            planFactActualPrice.value = if (deal.planFactActualPrice != 0.0) session.formatCleanNum(deal.planFactActualPrice) else ""
-            planFactActualVolume.value = if (deal.planFactActualVolume > 0) deal.planFactActualVolume.toString() else ""
-            planFactActualCost.value = if (deal.planFactActualCost > 0.0) session.formatCleanNum(deal.planFactActualCost) else ""
-            planFactActualDays.value = if (deal.planFactActualDays > 0) deal.planFactActualDays.toString() else ""
-            planFactActualPenalties.value = if (deal.planFactActualPenalties > 0.0) session.formatCleanNum(deal.planFactActualPenalties) else ""
+            kamVault.restorePlanFactActuals(deal)
             planFactCapitalRate.value = if (deal.planFactCapitalRate > 0.0) session.formatCleanNum(deal.planFactCapitalRate) else ""
         } else if (deal.hasDealTermsSnapshot) {
             val scoring = dealScoringResult.value
+            planFactPlanIsNpvAdjusted.value = scoring.isNpvAdjusted
             val planUnit = if (scoring.volumeUnits > 0 && scoring.sellingPrice > 0.0) {
                 scoring.netNetPrice
             } else {

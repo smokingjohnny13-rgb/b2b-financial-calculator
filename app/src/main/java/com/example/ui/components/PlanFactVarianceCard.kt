@@ -251,6 +251,7 @@ fun PlanFactVarianceCard(
                 FinancialInputField(
                     value = planPrice,
                     onValueChange = {
+                        viewModel.planFactPlanIsNpvAdjusted.value = false
                         viewModel.planFactPlanPrice.value = it
                         viewModel.updatePlanFactCalculations()
                     },
@@ -470,6 +471,7 @@ fun PlanFactVarianceCard(
             // Action: Apply Fact to Main P&L
             Button(
                 onClick = { viewModel.applyFactToPnl() },
+                enabled = planFact.hasActualData,
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),

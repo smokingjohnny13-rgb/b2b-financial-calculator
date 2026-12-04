@@ -1,6 +1,8 @@
 package com.example.data.model
 
+import java.math.BigDecimal
 import java.util.UUID
+import kotlin.math.ceil
 
 enum class PaymentFrequency(val displayName: String, val periodsPerYear: Int) {
     WEEKLY("Weekly", 52),
@@ -117,7 +119,8 @@ data class PnlModel(
     val breakEvenUnits: Double = 0.0,
     val breakEvenRevenue: Double = 0.0,
     val isPaybackAchievable: Boolean = true,
-    val isBreakEvenAttainable: Boolean = true
+    val isBreakEvenAttainable: Boolean = true,
+    val breakEvenRequiredUnits: BigDecimal = BigDecimal.valueOf(ceil(breakEvenUnits)).setScale(0)
 )
 
 data class SavedDeal(
@@ -178,5 +181,8 @@ data class SavedDeal(
     val pnlDurationMonths: Double = 0.0,
     val pnlFixedCosts: Double = 0.0,
     val pnlUnitPrice: Double = 0.0,
-    val pnlUnitCost: Double = 0.0
+    val pnlUnitCost: Double = 0.0,
+    val financingHasPostGraceRate: Boolean = false,
+    val planFactActualFields: Int = 0,
+    val planFactPlanIsNpvAdjusted: Boolean = false
 )

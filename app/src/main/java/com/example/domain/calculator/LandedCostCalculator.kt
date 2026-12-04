@@ -215,11 +215,7 @@ object LandedCostCalculator {
             brokerFeesPct = brokerFeesPct
         )
 
-        return directResult.copy(
-            landedCost = r2(safeLanded),
-            fobPrice = maxFobFloor,
-            isReverseCalculation = true
-        )
+        return directResult.copy(isReverseCalculation = true)
     }
 
     /**

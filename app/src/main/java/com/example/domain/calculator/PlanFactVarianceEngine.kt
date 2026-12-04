@@ -88,7 +88,8 @@ object PlanFactVarianceEngine {
         actualDays: Int,
         actualPenalties: Double = 0.0,
         capitalRatePct: Double = 0.0,
-        hasActualData: Boolean? = null
+        hasActualData: Boolean? = null,
+        planPriceIsNpvAdjusted: Boolean = false
     ): PlanFactResult {
         val safePlanPrice = if (planPrice.isFinite()) planPrice else 0.0
         val safePlanVol = max(0, planVolume)
@@ -124,9 +125,13 @@ object PlanFactVarianceEngine {
         val planRev = planRevBd.toDouble()
         val planGross = planGrossBd.toDouble()
         val planMargin = if (planRev > 0) (planGross / planRev) * 100.0 else 0.0
-        val planDeferralBd = planRevBd.max(BigDecimal.ZERO).multiply(rateBd)
-            .multiply(BigDecimal.valueOf(safePlanDays.toLong()))
-            .divide(yearDaysBd, 12, RoundingMode.HALF_UP)
+        val planDeferralBd = if (planPriceIsNpvAdjusted) {
+            BigDecimal.ZERO
+        } else {
+            planRevBd.max(BigDecimal.ZERO).multiply(rateBd)
+                .multiply(BigDecimal.valueOf(safePlanDays.toLong()))
+                .divide(yearDaysBd, 12, RoundingMode.HALF_UP)
+        }
         val planNetBd = planGrossBd.subtract(planDeferralBd)
         val planNet = planNetBd.toDouble()
 

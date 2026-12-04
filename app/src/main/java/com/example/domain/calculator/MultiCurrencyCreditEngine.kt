@@ -126,7 +126,7 @@ object MultiCurrencyCreditEngine {
                 else -> 0.0
             }
             val hasValidRate = exactSpotRate > 0.0
-            if (!hasValidRate) {
+            if (!hasValidRate && share > 0.0) {
                 missingFxCodes.add(input.currencyCode.uppercase())
             }
 

@@ -1434,7 +1434,7 @@ object PdfExportService {
         if (!pnl.isBreakEvenAttainable || (pnl.fixedCosts > 0.0 && pnl.pricePerUnit <= pnl.variableCostPerUnit)) {
             return "Unattainable (Price <= Cost)"
         }
-        val roundedUnits = kotlin.math.ceil(pnl.breakEvenUnits).toInt()
+        val roundedUnits = pnl.breakEvenRequiredUnits.toPlainString()
         return "$roundedUnits units (${currencyFmt.format(pnl.breakEvenRevenue)})"
     }
 
