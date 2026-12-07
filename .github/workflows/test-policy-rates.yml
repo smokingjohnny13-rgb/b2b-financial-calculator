@@ -22,6 +22,57 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Inspect rate source response layouts
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, re, urllib.request, html, io, zipfile, xml.etree.ElementTree as ET
+          urls = {
+            'KZ': ('https://nationalbank.kz/ru/news/grafik-prinyatiya-resheniy-po-bazovoy-stavke', r'установления|ставки\s*,|2026'),
+            'TR': ('https://www.tcmb.gov.tr/wps/wcm/connect/en/tcmb%2Ben/main%2Bmenu/core%2Bfunctions/monetary%2Bpolicy/central%2Bbank%2Binterest%2Brates/1%2Bweek%2Brepo', r'23\.01|start\s*date|interest\s*rate'),
+            'TRBIS': ('https://stats.bis.org/api/v1/data/BIS,WS_CBPOL,1.0/D.TR?lastNObservations=4', ''),
+            'AE': ('https://centralbank.ae/umbraco/surface/interestrate/GetKeyInterestRate', r'Base Rate|baseRate|last updated'),
+            'AEDAILY': ('https://centralbank.ae/en/our-operations/monetary-policy-and-domestic-markets', r'\.xlsx'),
+            'US': ('https://www.federalreserve.gov/monetarypolicy/openmarket.htm', r'2026|Level \(%\)')
+          }
+          def get(url, accept):
+              req=urllib.request.Request(url,headers={'User-Agent':'NotaBigDeal Policy Rates (Android)','Accept':accept})
+              with urllib.request.urlopen(req,timeout=12) as res:
+                  return res.geturl(),res.read(2_000_000)
+          def collect(item):
+              key,(url,pattern)=item
+              try:
+                  final,blob=get(url,'application/vnd.sdmx.data+csv;version=1.0.0' if key=='TRBIS' else 'text/html')
+                  text=blob.decode('utf-8','replace')
+                  compact=re.sub(r'\s+',' ',text)
+                  hits=list(re.finditer(pattern,compact,re.I)) if pattern else []
+                  if key in ['TR','KZ','US']:
+                      rows=re.findall(r'<tr\b[^>]*>.*?</tr\s*>',compact,re.I)
+                      show=[html.unescape(re.sub(r'<[^>]+>','|',row)) for row in rows]
+                      print(key,final,'rows',len(rows),show[:7],show[-5:] if key in ['TR','KZ'] else '')
+                  if key in ['AE','AEDAILY']:
+                      print(key,final,[(compact[max(0,m.start()-110):m.start()+160]) for m in hits[:10]])
+                  if key=='TRBIS': print(key,final,text[:1200])
+                  if key=='AEDAILY':
+                      m=re.search(r'href=["\x27]([^"\x27]*daily-liquidity-indicators[^"\x27]*\.xlsx)',text,re.I)
+                      if m:
+                          from urllib.parse import urljoin
+                          sheet_url=urljoin(final,m.group(1))
+                          _,book=get(sheet_url,'*/*')
+                          with zipfile.ZipFile(io.BytesIO(book)) as z:
+                              for name in z.namelist():
+                                  if name=='xl/workbook.xml' or name=='xl/sharedStrings.xml':
+                                      tree=ET.fromstring(z.read(name))
+                                      vals=[e.text for e in tree.iter() if e.text and re.search(r'date|base rate|policy',e.text,re.I)]
+                                      print(key,'workbook',name,vals[:18])
+                                  if re.fullmatch(r'xl/worksheets/sheet\d+\.xml',name):
+                                      tree=ET.fromstring(z.read(name))
+                                      rows=[(row.attrib.get('r'),[(cell.attrib, ''.join(cell.itertext())) for cell in row]) for row in tree.iter() if row.tag.endswith('}row')]
+                                      print(key,'sheet',name,len(rows),rows[:5])
+              except Exception as exc:
+                  print(key,type(exc).__name__,exc)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              list(pool.map(collect,urls.items()))
+          PY
       - name: Install Android SDK packages
         uses: android-actions/setup-android@v3
         with:
