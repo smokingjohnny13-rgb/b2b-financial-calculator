@@ -84,6 +84,7 @@ import com.example.ui.components.HurdleRoicGuardrailCard
 import com.example.ui.components.MetricCard
 import com.example.ui.components.MultiCurrencyCreditCard
 import com.example.ui.components.PaymentTermsCard
+import com.example.ui.components.PolicyRatesButton
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.tr
@@ -877,6 +878,11 @@ fun FinancingFxScreen(
                                     modifier = Modifier.weight(1f),
                                     testTag = "input_tenure"
                                 )
+                            }
+
+                            PolicyRatesButton(loanCurrency = activeCurrency.code) { rate ->
+                                viewModel.annualInterestRate.value = rate.toBigDecimal().stripTrailingZeros().toPlainString()
+                                viewModel.updateFinancing()
                             }
 
                             Row(
