@@ -6,13 +6,18 @@ import com.example.data.repository.PolicyRateParser
 import com.example.data.repository.PolicyRateSeries
 import com.example.data.repository.PolicyRateSnapshot
 import com.example.data.repository.PolicyRatesRepository
+import com.example.data.repository.getPolicyRatePage
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class PolicyRatesRepositoryTest {
@@ -103,6 +108,25 @@ class PolicyRatesRepositoryTest {
         assertNull(repository.refresh(PolicyRateSeries.USD))
         assertEquals(expected, repository.cached(PolicyRateSeries.USD))
         assertNull(repository.cached(PolicyRateSeries.RUB))
+    }
+
+    @Test
+    fun reportsLiveSourceAvailabilityInCi() {
+        assumeTrue(System.getenv("CHECK_POLICY_RATE_SOURCES") == "1")
+        runBlocking {
+            PolicyRateSeries.entries.map { series ->
+                async {
+                    val response = getPolicyRatePage(series.requestUrl, series.accept)
+                    val rate = response?.let { PolicyRateParser.parse(series, it, LocalDate.now(Clock.systemUTC())) }
+                    val status = when {
+                        response == null -> "unreachable"
+                        rate == null -> "no usable current observation"
+                        else -> "verified"
+                    }
+                    println("Policy source ${series.currency}: $status")
+                }
+            }.awaitAll()
+        }
     }
 
     private data class Fixture(val body: String, val lower: Double, val upper: Double, val date: String)

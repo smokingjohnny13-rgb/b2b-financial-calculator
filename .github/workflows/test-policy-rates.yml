@@ -22,6 +22,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Supply a test-only Android sign-in resource
@@ -31,8 +33,17 @@ jobs:
           <resources><string name="default_web_client_id">local-test.apps.googleusercontent.com</string></resources>
           EOF
       - name: Compile the app and run financing regression tests
+        env:
+          CHECK_POLICY_RATE_SOURCES: '1'
         run: |
           bash ./gradlew --no-daemon :app:testDebugUnitTest \
             --tests com.example.PolicyRatesRepositoryTest \
             --tests com.example.AuditRegressionFixesTest \
             --tests com.example.FinancialArchitectureOptimizationsTest
+      - name: Report live source availability
+        if: always()
+        run: |
+          report=app/build/test-results/testDebugUnitTest/TEST-com.example.PolicyRatesRepositoryTest.xml
+          if [[ -f "$report" ]]; then
+            grep 'Policy source ' "$report" || true
+          fi

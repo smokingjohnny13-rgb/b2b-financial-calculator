@@ -221,7 +221,7 @@ internal object PolicyRateParser {
     private val dailySeries = setOf(PolicyRateSeries.RUB, PolicyRateSeries.PLN, PolicyRateSeries.USD, PolicyRateSeries.AED)
 }
 
-private suspend fun getPolicyRatePage(address: String, accept: String): String? = withContext(Dispatchers.IO) {
+internal suspend fun getPolicyRatePage(address: String, accept: String): String? = withContext(Dispatchers.IO) {
     var connection: HttpsURLConnection? = null
     try {
         connection = (URL(address).openConnection() as HttpsURLConnection).apply {
