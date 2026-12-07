@@ -39,7 +39,7 @@ class PolicyRatesRepositoryTest {
             ),
             PolicyRateSeries.KZT to Fixture(
                 table(
-                    header("Дата установления базовой ставки", "Размер ставки, %", "Коридор базовой ставки, %"),
+                    header("Дата установления базовой ставки", "<b>Размер<br>базовой ставки, %</b>", "Коридор базовой ставки, %"),
                     row("27.10.2026", "15,75", "14,75-16,75"),
                     row("07.12.2026", "<strong>15,25</strong>", "14,25-16,25"),
                     row("27.01.2027", "15,00", "14,00-16,00")
@@ -56,16 +56,17 @@ class PolicyRatesRepositoryTest {
                 3.75, 3.75, "2026-12-07"
             ),
             PolicyRateSeries.USD to Fixture(
-                "observation_date,DFEDTARL,DFEDTARU\n2026-12-07,3.50,3.75\n2026-12-08,.,3.75",
+                fedTable("December 7", "3.50-3.75") + fedTable("December 8", "-3.75"),
                 3.50, 3.75, "2026-12-07"
             ),
             PolicyRateSeries.AED to Fixture(
-                "<p>Last updated: Monday 07 December 2026</p><div>Base Rate</div><strong>3.65%</strong><div>DONIA</div>",
-                3.65, 3.65, "2026-12-07"
+                "<p>Last updated: &#x627;&#x644;&#x627;&#x62B;&#x646;&#x64A;&#x646; 07 &#x62F;&#x64A;&#x633;&#x645;&#x628;&#x631; 2026</p>" +
+                    "<p>Base Rate <span>3.900</span></p><p>DONIA <span>3.775</span></p>",
+                3.90, 3.90, "2026-12-07"
             ),
             PolicyRateSeries.TRY to Fixture(
-                table(header("Start Date", "End Date", "Interest Rate"), row("23.11.2026", "-", "36.00")),
-                36.0, 36.0, "2026-11-23"
+                table(header("DATE", "Borrowing", "Lending"), row("23.10.2026", "-", "36.00")),
+                36.0, 36.0, "2026-10-23"
             )
         )
         assertEquals(PolicyRateSeries.entries.toSet(), fixtures.keys)
@@ -80,16 +81,16 @@ class PolicyRatesRepositoryTest {
 
     @Test
     fun rejectsMissingRangeBoundsReversedRangesStaleDailyDataAndFutureDates() {
-        val header = "observation_date,DFEDTARL,DFEDTARU\n"
         listOf(
-            "2026-12-07,3.75,",
-            "2026-12-07,4.00,3.75",
-            "2026-10-25,3.75,4.00",
-            "2026-12-09,3.75,4.00",
-            "2026-12-07,NaN,4.00"
+            fedTable("December 7", "3.75-"),
+            fedTable("December 7", "4.00-3.75"),
+            fedTable("December 9", "3.75-4.00"),
+            fedTable("December 7", "NaN-4.00")
         ).forEach { record ->
-            assertNull(record, PolicyRateParser.parse(PolicyRateSeries.USD, header + record, today))
+            assertNull(record, PolicyRateParser.parse(PolicyRateSeries.USD, record, today))
         }
+        assertNull(PolicyRateParser.parse(PolicyRateSeries.PLN,
+            "TIME_PERIOD,OBS_VALUE\n2026-10-25,3.75", today))
         assertNull(PolicyRateParser.parse(PolicyRateSeries.AED,
             "<p>Last updated: 07 December 2026</p><div>Base Rate</div><div>DONIA 3.4%</div>", today))
     }
@@ -97,12 +98,12 @@ class PolicyRatesRepositoryTest {
     @Test
     fun failedChecksKeepTheLastSnapshotAndItsOriginalCheckTime() = runTest {
         val cache = MemoryRateCache()
-        var response: String? = "observation_date,DFEDTARL,DFEDTARU\n2026-12-07,3.50,3.75"
+        var response: String? = fedTable("December 7", "3.50-3.75")
         val repository = PolicyRatesRepository(cache, { _, _ -> response }, Clock.fixed(checkedAt, ZoneOffset.UTC))
         val expected = PolicyRateSnapshot(PolicyRateObservation(3.50, 3.75, today.minusDays(1)), checkedAt)
 
         assertEquals(expected, repository.refresh(PolicyRateSeries.USD))
-        response = "observation_date,DFEDTARL,DFEDTARU\n2026-12-06,3.50,3.75"
+        response = fedTable("December 6", "3.50-3.75")
         assertNull(repository.refresh(PolicyRateSeries.USD))
         response = null
         assertNull(repository.refresh(PolicyRateSeries.USD))
@@ -138,6 +139,9 @@ class PolicyRatesRepositoryTest {
             snapshots[series] = snapshot
         }
     }
+
+    private fun fedTable(date: String, rate: String): String =
+        "<h4>2026</h4>" + table(header("Date", "Increase", "Decrease", "Level (%)"), row(date, "0", "0", rate))
 
     private fun header(vararg cells: String): String = htmlRow("th", cells)
     private fun row(vararg cells: String): String = htmlRow("td", cells)

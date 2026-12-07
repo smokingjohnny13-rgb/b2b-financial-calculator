@@ -29,7 +29,7 @@ enum class PolicyRateSeries(
     RUB("RUB", "Bank of Russia key rate", "Ключевая ставка Банка России", "cbr.ru",
         "https://www.cbr.ru/hd_base/KeyRate/"),
     KZT("KZT", "National Bank of Kazakhstan base rate", "Базовая ставка Нацбанка Казахстана", "nationalbank.kz",
-        "https://nationalbank.kz/ru/news/grafik-prinyatiya-resheniy-po-bazovoy-stavke", hasEffectiveDate = true),
+        "https://nationalbank.kz/ru/news/grafik-prinyatiya-resheniy-po-bazovoy-stavke"),
     EUR("EUR", "ECB main refinancing rate", "Ставка основных операций рефинансирования ЕЦБ", "ecb.europa.eu",
         "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html",
         hasEffectiveDate = true),
@@ -37,9 +37,8 @@ enum class PolicyRateSeries(
         "https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.PL",
         requestUrl = "https://stats.bis.org/api/v1/data/BIS,WS_CBPOL,1.0/D.PL?lastNObservations=14",
         accept = "application/vnd.sdmx.data+csv;version=1.0.0"),
-    USD("USD", "Fed funds target range", "Целевой диапазон ставки ФРС", "fred.stlouisfed.org",
-        "https://www.federalreserve.gov/monetarypolicy/openmarket.htm",
-        requestUrl = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFEDTARL,DFEDTARU", accept = "text/csv"),
+    USD("USD", "Fed funds target range", "Целевой диапазон ставки ФРС", "federalreserve.gov",
+        "https://www.federalreserve.gov/monetarypolicy/openmarket.htm", hasEffectiveDate = true),
     AED("AED", "CBUAE overnight deposit base rate", "Базовая ставка ЦБ ОАЭ (ODF)", "centralbank.ae",
         "https://centralbank.ae/umbraco/surface/interestrate/GetKeyInterestRate"),
     TRY("TRY", "CBRT one-week repo rate", "Ставка недельного репо ЦБ Турции", "tcmb.gov.tr",
@@ -118,25 +117,25 @@ internal object PolicyRateParser {
     private val whitespace = Regex("\\s+")
     private val dottedDate = DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)
     private val englishDate = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.US)
+    private val fedDate = DateTimeFormatter.ofPattern("MMMM d uuuu", Locale.US)
+    private val yearHeading = Regex("<h[2-6]\\b[^>]*>(.*?)</h[2-6]\\s*>", htmlOptions)
+    private val rangeSeparator = Regex("\\s*[-–—]\\s*|\\s+to\\s+", RegexOption.IGNORE_CASE)
     private val ecbDay = Regex("(\\d{1,2})\\s+([A-Za-z]{3})[A-Za-z]*\\.?")
+    private val paragraphPattern = Regex("<p\\b[^>]*>(.*?)</p\\s*>", htmlOptions)
     private val uaeDate = Regex("(\\d{1,2}\\s+[\\p{L}]+\\s+\\d{4})")
-    private val uaeRate = Regex("""\bBase Rate\s*(?:\(\s*%\s*\))?\s*[:–-]?\s*([0-9]+(?:[.,][0-9]+)?)\s*%""", RegexOption.IGNORE_CASE)
-
-    private val uaeNamedValue = Regex(
-        """["']?baseRate["']?\s*:\s*["']?([0-9]+(?:[.,][0-9]+)?)(?=\s|["'},;]|$)""",
-        RegexOption.IGNORE_CASE
-    )
+    private val uaeRate = Regex("""Base Rate\s+([0-9]+(?:[.,][0-9]+)?)\s*%?""", RegexOption.IGNORE_CASE)
+    private val numericEntity = Regex("&#(x[0-9a-f]{1,6}|[0-9]{1,7});", RegexOption.IGNORE_CASE)
 
     fun parse(series: PolicyRateSeries, body: String, today: LocalDate): PolicyRateObservation? {
         val candidates = when (series) {
             PolicyRateSeries.BYN -> localTable(body, "размер ставки рефинансирования", dateColumn = 0, rateColumn = 1)
             PolicyRateSeries.RUB -> localTable(body, "ставка", dateColumn = 0, rateColumn = 1, columnCount = 2)
-            PolicyRateSeries.KZT -> localTable(body, "размер ставки", dateColumn = 0, rateColumn = 1)
+            PolicyRateSeries.KZT -> localTable(body, "размер базовой ставки", dateColumn = 0, rateColumn = 1)
             PolicyRateSeries.EUR -> ecbTable(body)
             PolicyRateSeries.PLN -> csv(body, "TIME_PERIOD", "OBS_VALUE")
-            PolicyRateSeries.USD -> csv(body, "observation_date", "DFEDTARL", "DFEDTARU")
+            PolicyRateSeries.USD -> fedTables(body)
             PolicyRateSeries.AED -> uaeWidget(body)
-            PolicyRateSeries.TRY -> localTable(body, "interest rate", dateColumn = 0, rateColumn = 2)
+            PolicyRateSeries.TRY -> localTable(body, "borrowing lending", dateColumn = 0, rateColumn = 2, columnCount = 3)
         }
         // Daily series may skip weekends and holidays. Reject long gaps as well as future observations.
         val cutoff = if (series in dailySeries) today.minusDays(14) else null
@@ -161,6 +160,21 @@ internal object PolicyRateParser {
         }
     }
 
+    private fun fedTables(body: String): Sequence<PolicyRateObservation> = sequence {
+        val headings = yearHeading.findAll(body).filter { plainText(it.groupValues[1]).toIntOrNull() != null }.toList()
+        for ((index, heading) in headings.withIndex()) {
+            val year = plainText(heading.groupValues[1])
+            val end = headings.getOrNull(index + 1)?.range?.first ?: body.length
+            val section = body.substring(heading.range.last + 1, end)
+            for (row in tables(section, "level (%)")) {
+                val date = parseDate("${row.firstOrNull()} $year", fedDate)
+                val range = row.getOrNull(3)?.split(rangeSeparator) ?: continue
+                if (range.size != 2) continue
+                observation(date, range[0], range[1])?.let { yield(it) }
+            }
+        }
+    }
+
     private fun csv(
         body: String, dateHeader: String, lowerHeader: String, upperHeader: String = lowerHeader
     ): Sequence<PolicyRateObservation> {
@@ -182,11 +196,12 @@ internal object PolicyRateParser {
     }
 
     private fun uaeWidget(body: String): Sequence<PolicyRateObservation> {
-        val info = plainText(body)
-        val dateText = uaeDate.find(info)?.value
+        val paragraphs = paragraphPattern.findAll(body).map { plainText(it.groupValues[1]) }
+        val updated = paragraphs.firstOrNull { it.startsWith("Last updated:", ignoreCase = true) } ?: return emptySequence()
+        val dateText = uaeDate.find(updated)?.value
         val date = parseDate(dateText, DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.ENGLISH))
             ?: parseDate(dateText, DateTimeFormatter.ofPattern("d MMMM uuuu", Locale.forLanguageTag("ar-AE")))
-        val value = uaeRate.find(info)?.groupValues?.get(1) ?: uaeNamedValue.find(body)?.groupValues?.get(1)
+        val value = paragraphs.firstNotNullOfOrNull { uaeRate.matchEntire(it)?.groupValues?.get(1) }
         return listOfNotNull(observation(date, value)).asSequence()
     }
 
@@ -202,7 +217,11 @@ internal object PolicyRateParser {
         line.split(csvSeparator).map { it.trim().trimStart('\uFEFF').removeSurrounding("\"").replace("\"\"", "\"") }
 
     private fun plainText(text: String): String = text.replace(footnotePattern, "")
-        .replace(markupPattern, " ").replace("&nbsp;", " ").replace("&#160;", " ")
+        .replace(markupPattern, " ").replace("&nbsp;", " ").replace(numericEntity) { entity ->
+            val digits = entity.groupValues[1]
+            val code = if (digits.startsWith("x", ignoreCase = true)) digits.drop(1).toIntOrNull(16) else digits.toIntOrNull()
+            code?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) } ?: entity.value
+        }
         .replace('\u00A0', ' ').replace(whitespace, " ").trim()
 
     private fun parseDate(value: String?, format: DateTimeFormatter): LocalDate? =
@@ -218,7 +237,7 @@ internal object PolicyRateParser {
     private fun percent(text: String?): Double? = text?.removeSuffix("%")?.trim()
         ?.replace('−', '-')?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in -10.0..1000.0 }
 
-    private val dailySeries = setOf(PolicyRateSeries.RUB, PolicyRateSeries.PLN, PolicyRateSeries.USD, PolicyRateSeries.AED)
+    private val dailySeries = setOf(PolicyRateSeries.RUB, PolicyRateSeries.PLN, PolicyRateSeries.AED)
 }
 
 internal suspend fun getPolicyRatePage(address: String, accept: String): String? = withContext(Dispatchers.IO) {
