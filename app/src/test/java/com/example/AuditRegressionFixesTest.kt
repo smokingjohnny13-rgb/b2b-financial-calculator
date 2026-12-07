@@ -6,6 +6,8 @@ import com.example.data.model.SavedDeal
 import com.example.data.repository.AuthRepository
 import com.example.data.repository.ClientNegotiationRepository
 import com.example.data.repository.DealRepository
+import com.example.data.repository.InMemoryDraftStore
+import com.example.data.repository.WorkspaceDraftStorage
 import com.example.domain.calculator.AmortizationEngine
 import com.example.domain.calculator.CashGapEngine
 import com.example.domain.calculator.CurrencyCreditLegInput
@@ -20,6 +22,9 @@ import com.example.domain.calculator.PromoBreakEvenEngine
 import com.example.service.PdfExportService
 import com.example.ui.viewmodel.BigDealViewModel
 import com.example.ui.viewmodel.DealSessionState
+import com.example.ui.viewmodel.FinancingController
+import com.example.ui.viewmodel.PricingMarginController
+import com.example.ui.viewmodel.WorkingCapitalController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -331,6 +336,8 @@ class AuditRegressionFixesTest {
             vm.planFactActualDays.value = "90"
             vm.planFactActualPenalties.value = "1500"
 
+            vm.applyCountryTradeProfile(LandedCostCalculator.COUNTRY_PROFILES.single { it.code == "KZ" })
+
             // Deal with commercial snapshot only, no Plan-Fact stored
             val targetDeal = SavedDeal(
                 id = "clean-deal",
@@ -352,6 +359,8 @@ class AuditRegressionFixesTest {
             assertEquals("", vm.pnlDurationMonths.value)
             assertEquals("", vm.fixedCosts.value)
 
+            assertEquals("65", vm.dealApprovalCostPrice.value)
+            assertEquals("65", vm.planFactPlanCost.value)
             assertEquals("100", vm.planFactPlanPrice.value)
             assertEquals("", vm.planFactActualPrice.value)
             assertEquals("", vm.planFactActualVolume.value)
@@ -650,6 +659,53 @@ class AuditRegressionFixesTest {
             assertEquals(-800.0, vm.planFactResult.value.planNetProfit, 0.01)
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `country VAT defaults leave manual and saved Landed Cost rates intact`() {
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val session = DealSessionState(scope)
+        val pricing = PricingMarginController(session)
+
+        val rates = listOf(Triple("RU", 22.0, "20.0"), Triple("KZ", 16.0, "12.0"))
+        for ((code, currentRate, legacyRate) in rates) {
+            val profile = LandedCostCalculator.COUNTRY_PROFILES.single { it.code == code }
+            pricing.applyCountryTradeProfile(profile)
+            assertEquals(code, currentRate.toString(), pricing.customVatPct.value)
+
+            pricing.fobPriceInput.value = "100"
+            for (savedRate in listOf(legacyRate, "7.25", "0")) {
+                pricing.customVatPct.value = savedRate
+                pricing.recalculateCustomCoefficient()
+                val original = pricing.landedCostResult.value
+                val vatBase = original.fobPrice + original.freightAmount + original.customsDutyAmount
+                assertEquals(savedRate, pricing.customVatPct.value)
+                assertEquals(vatBase * savedRate.toDouble() / 100, original.importVatAmount, 0.01)
+
+                val storage = WorkspaceDraftStorage(InMemoryDraftStore())
+                storage.saveSnapshot(
+                    session,
+                    FinancingController(session),
+                    pricing,
+                    WorkingCapitalController(session) { 0.0 }
+                )
+
+                val reopenedSession = DealSessionState(scope)
+                val reopened = PricingMarginController(reopenedSession)
+                assertTrue(
+                    storage.restoreInto(
+                        reopenedSession,
+                        FinancingController(reopenedSession),
+                        reopened,
+                        WorkingCapitalController(reopenedSession) { 0.0 },
+                        recalculateAll = reopened::updateLandedCostCalculations
+                    )
+                )
+                assertEquals(code, reopened.selectedCountry.value.code)
+                assertEquals(savedRate, reopened.customVatPct.value)
+                assertEquals(original, reopened.landedCostResult.value)
+            }
         }
     }
 
