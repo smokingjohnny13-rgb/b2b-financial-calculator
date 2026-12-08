@@ -1,0 +1,49 @@
+name: Test central bank rates
+
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/com/example/data/repository/PolicyRatesRepository.kt'
+      - 'app/src/main/java/com/example/ui/components/PolicyRatesDialog.kt'
+      - 'app/src/main/java/com/example/ui/screens/FinancingFxScreen.kt'
+      - 'app/src/test/java/com/example/PolicyRatesRepositoryTest.kt'
+      - '.github/workflows/test-policy-rates.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  policy-rates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Supply a test-only Android sign-in resource
+        run: |
+          mkdir -p app/src/debug/res/values
+          cat > app/src/debug/res/values/ci_sign_in.xml <<'EOF'
+          <resources><string name="default_web_client_id">local-test.apps.googleusercontent.com</string></resources>
+          EOF
+      - name: Compile the app and run financing regression tests
+        env:
+          CHECK_POLICY_RATE_SOURCES: '1'
+        run: |
+          bash ./gradlew --no-daemon :app:testDebugUnitTest \
+            --tests com.example.PolicyRatesRepositoryTest \
+            --tests com.example.AuditRegressionFixesTest \
+            --tests com.example.FinancialArchitectureOptimizationsTest
+      - name: Report live source availability
+        if: always()
+        run: |
+          report=app/build/test-results/testDebugUnitTest/TEST-com.example.PolicyRatesRepositoryTest.xml
+          if [[ -f "$report" ]]; then
+            grep 'Policy source ' "$report" || true
+          fi
