@@ -1,0 +1,125 @@
+name: Publish NotaBigDeal v1.4.9
+
+on:
+  push:
+    branches:
+      - codex/publish-v1.4.9
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  RELEASE_TAG: v1.4.9
+  RELEASE_COMMIT: 84be91ea4bf06fd1093e16c1969e2132610be9c6
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 84be91ea4bf06fd1093e16c1969e2132610be9c6
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Test the exact release commit
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT"
+          mkdir -p app/src/debug/res/values
+          cat > app/src/debug/res/values/ci_sign_in.xml <<'EOF'
+          <resources><string name="default_web_client_id">local-test.apps.googleusercontent.com</string></resources>
+          EOF
+          bash ./gradlew --no-daemon :app:testDebugUnitTest \
+            --tests com.example.PolicyRatesRepositoryTest \
+            --tests com.example.LandedCostCalculatorTest \
+            --tests com.example.AuditRegressionFixesTest \
+            --tests com.example.FinancialArchitectureOptimizationsTest
+          python3 - <<'PY'
+          from glob import glob
+          from xml.etree import ElementTree
+          files = glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          assert files, "No test results"
+          results = [ElementTree.parse(path).getroot().attrib for path in files]
+          counts = {key: sum(int(result[key]) for result in results) for key in ("tests", "failures", "errors", "skipped")}
+          print("Release verification:", counts)
+          PY
+      - name: Tag the tested commit and dispatch the standard APK workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$RELEASE_COMMIT" --jq .ref
+          gh workflow run build-apk.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG"
+      - name: Wait for the signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/runs?event=workflow_dispatch&head_sha=$RELEASE_COMMIT&per_page=5"
+          for attempt in $(seq 1 36); do
+            result=$(gh api "$endpoint" --jq '.workflow_runs[0] // empty')
+            if [[ -n "$result" ]]; then
+              run_url=$(jq -r '.html_url' <<< "$result")
+              status=$(jq -r '.status' <<< "$result")
+              conclusion=$(jq -r '.conclusion' <<< "$result")
+              echo "APK workflow $status $conclusion $run_url"
+              if [[ "$status" == completed ]]; then
+                test "$conclusion" = success
+                exit
+              fi
+            fi
+            sleep 15
+          done
+          echo "Timed out waiting for the APK workflow" >&2
+          exit 1
+      - name: Verify the packaged version and signing certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="NotaBigDeal-$RELEASE_TAG.apk"
+          previous="NotaBigDeal-v1.4.8.apk"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk"
+          gh release download v1.4.8 --repo "$GITHUB_REPOSITORY" --pattern "$previous"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          cert() {
+            "$build_tools/apksigner" verify --min-sdk-version 26 --print-certs "$1" |
+              grep -m1 '^Signer #1 certificate SHA-256 digest:'
+          }
+          previous_cert=$(cert "$previous")
+          current_cert=$(cert "$apk")
+          test "$previous_cert" = "$current_cert"
+          new_badge=$("$build_tools/aapt" dump badging "$apk" | grep '^package:')
+          previous_badge=$("$build_tools/aapt" dump badging "$previous" | grep '^package:')
+          new_version_code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$new_badge")
+          old_version_code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$previous_badge")
+          test "$new_version_code" -gt "$old_version_code"
+          version_name=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$new_badge")
+          test "$version_name" = "1.4.9"
+          package_name() {
+            sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$1"
+          }
+          test "$(package_name "$new_badge")" = "$(package_name "$previous_badge")"
+          printf '%s\n%s\n' "$new_badge" "$current_cert"
+          sha256sum "$apk"
+      - name: Publish release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > release-notes.md <<'EOF'
+          ## What's new
+          
+          - **Central bank rates in Credit.** Check official policy rates for BYN, RUB, KZT, EUR, PLN, USD, AED and TRY. The app shows the source and date, caches the last verified result for offline use, and applies a selected rate only to a loan in the same currency. For USD, choose either bound of the Fed's target range.
+          - **Landed Cost VAT presets.** The standard import VAT presets are now 22% for Russia and 16% for Kazakhstan. Manual VAT, restored draft rates and recorded deal costs are preserved.
+          
+          Android 8.0 or later. To update an existing release installation, download the signed APK from Assets and install it over the previous version.
+          
+          **Full changelog:** https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/compare/v1.4.8...v1.4.9
+          EOF
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --title "NotaBigDeal v1.4.9" --notes-file release-notes.md --draft=false --latest
