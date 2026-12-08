@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NotaBigDeal v1.4.8 — B2B Deal &amp; Margin Calculator for Android</title>
-  <meta name="description" content="NotaBigDeal v1.4.8 improves loan restoration, plan-versus-actual reporting, whole-unit break-even, and landed cost calculations in an offline-first Android app for B2B teams." />
+  <title>NotaBigDeal v1.4.9 — B2B Deal &amp; Margin Calculator for Android</title>
+  <meta name="description" content="NotaBigDeal v1.4.9 adds online central bank rates to the loan calculator and updates standard import VAT presets for Russia and Kazakhstan." />
   <meta name="keywords" content="NotaBigDeal, B2B financial calculator, Net-Net margin waterfall, WACC payment terms calculator, FOB landed cost, factoring vs overdraft, CPQ alternative Android, KAM negotiation app, BDM sales tool" />
-  <meta property="og:title" content="NotaBigDeal v1.4.8 — B2B Deal &amp; Margin Calculator" />
-  <meta property="og:description" content="Model margins, financing, and import costs on Android. See what changed in v1.4.8 and download the latest available signed APK." />
+  <meta property="og:title" content="NotaBigDeal v1.4.9 — B2B Deal &amp; Margin Calculator" />
+  <meta property="og:description" content="Model margins, financing, and import costs on Android. See what changed in v1.4.9 and download the latest available signed APK." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/" />
 
@@ -25,8 +25,8 @@
       "priceCurrency": "USD"
     },
     "description": "Offline-first Android calculator for B2B pricing, financing, landed cost, and deal reviews, with PDF and CSV export.",
-    "downloadUrl": "https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.8/NotaBigDeal-v1.4.8.apk",
-    "softwareVersion": "1.4.8"
+    "downloadUrl": "https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.9/NotaBigDeal-v1.4.9.apk",
+    "softwareVersion": "1.4.9"
   }
   </script>
 
@@ -437,10 +437,10 @@
     <div class="container nav">
       <div class="brand">
         <span>NotaBigDeal</span>
-        <span class="brand-badge">v1.4.8 Android</span>
+        <span class="brand-badge">v1.4.9 Android</span>
       </div>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#whats-new">v1.4.8</a>
+        <a href="#whats-new">v1.4.9</a>
         <a href="#workspaces">Workspaces</a>
         <a href="#features">Engines</a>
         <a href="#roles">Who It's For</a>
@@ -458,8 +458,8 @@
         Model B2B margins, payment terms, and landed costs on Android. Compare financing options and turn your calculations into PDF proposals or CSV reports for deal review.
       </p>
       <div class="cta-group">
-        <a class="btn-primary" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.8/NotaBigDeal-v1.4.8.apk" target="_blank" rel="noopener">
-          Download v1.4.8 Signed APK
+        <a class="btn-primary" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.9/NotaBigDeal-v1.4.9.apk" target="_blank" rel="noopener">
+          Download v1.4.9 Signed APK
         </a>
         <a class="btn-secondary" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">
           View Source &amp; Docs on GitHub
@@ -476,17 +476,24 @@
     <section id="whats-new">
       <div class="release-banner">
         <div class="release-header">
-          <h2>What&rsquo;s New in v1.4.8</h2>
-          <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.8" target="_blank" rel="noopener">View v1.4.8 on GitHub &rarr;</a>
+          <h2>What&rsquo;s New in v1.4.9</h2>
+          <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9" target="_blank" rel="noopener">View v1.4.9 on GitHub &rarr;</a>
         </div>
         <ul class="release-list">
-          <li><strong>Loan snapshots:</strong> An explicit 0% post-grace rate stays at 0% when a saved deal is reopened.</li>
-          <li><strong>Plan vs. actual:</strong> Recorded zeros are preserved, and incomplete actuals stay pending across the app and exports. Only complete actuals can be transferred to P&amp;L.</li>
-          <li><strong>Payment terms:</strong> If a planned price already reflects net present value, the plan no longer deducts the cost of deferral a second time.</li>
-          <li><strong>Break-even:</strong> The minimum whole-unit quantity is calculated before display rounding. The app, PDF, and CSV use that same quantity.</li>
-          <li><strong>Reverse landed cost:</strong> The budget is shown separately from the calculated total, which matches the itemized breakdown.</li>
-          <li><strong>Multi-currency financing:</strong> A missing exchange rate on a tranche with zero allocation no longer blocks the calculation for funded tranches.</li>
+          <li><strong>Central bank rates in Credit:</strong> Check eight currencies, see the source and date, and apply a selected rate to a loan in the same currency. The last verified result is available offline.</li>
+          <li><strong>Landed Cost VAT:</strong> The standard import presets are 22% for Russia and 16% for Kazakhstan. Manual values and saved deal amounts are preserved.</li>
         </ul>
+        <details>
+          <summary>Changes in v1.4.8</summary>
+          <ul class="release-list">
+            <li><strong>Loan snapshots:</strong> An explicit 0% post-grace rate stays at 0% when a saved deal is reopened.</li>
+            <li><strong>Plan vs. actual:</strong> Recorded zeros are preserved, and incomplete actuals stay pending across the app and exports. Only complete actuals can be transferred to P&amp;L.</li>
+            <li><strong>Payment terms:</strong> If a planned price already reflects net present value, the plan no longer deducts the cost of deferral a second time.</li>
+            <li><strong>Break-even:</strong> The minimum whole-unit quantity is calculated before display rounding. The app, PDF, and CSV use that same quantity.</li>
+            <li><strong>Reverse landed cost:</strong> The budget is shown separately from the calculated total, which matches the itemized breakdown.</li>
+            <li><strong>Multi-currency financing:</strong> A missing exchange rate on a tranche with zero allocation no longer blocks the calculation for funded tranches.</li>
+          </ul>
+        </details>
       </div>
     </section>
 
@@ -624,7 +631,7 @@
         </div>
         <div class="faq-item">
           <h4>How do I install NotaBigDeal on Android?</h4>
-          <p>Download the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.8/NotaBigDeal-v1.4.8.apk" target="_blank" rel="noopener">signed v1.4.8 APK</a> and open it on Android 8.0 or newer. If prompted, allow your browser or file manager to install the APK. Check the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.8" target="_blank" rel="noopener">v1.4.8 release page</a> for the signed APK.</p>
+          <p>Download the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.9/NotaBigDeal-v1.4.9.apk" target="_blank" rel="noopener">signed v1.4.9 APK</a> and open it on Android 8.0 or newer. If prompted, allow your browser or file manager to install the APK. Check the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9" target="_blank" rel="noopener">v1.4.9 release page</a> for the signed APK.</p>
         </div>
         <div class="faq-item">
           <h4>What license does NotaBigDeal use?</h4>
@@ -639,7 +646,7 @@
       <div>&copy; 2026 NotaBigDeal &bull; Built by Roman Snitko</div>
       <div class="footer-links">
         <a href="privacy.html">Privacy Policy</a>
-        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.8" target="_blank" rel="noopener">Release v1.4.8</a>
+        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9" target="_blank" rel="noopener">Release v1.4.9</a>
         <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">GitHub Repository</a>
         <a href="https://alternativeto.net/software/notabigdeal/" target="_blank" rel="noopener">AlternativeTo</a>
       </div>

@@ -1,10 +1,10 @@
 # NotaBigDeal — Мобильный калькулятор и помощник для коммерческих переговоров (Commercial Deal Intelligence Platform)
 
-[![Скачать APK v1.4.6](https://img.shields.io/badge/%D0%A1%D0%9A%D0%90%D0%A7%D0%90%D0%A2%D0%AC_APK-v1.4.6_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
-**👉 [Прямая ссылка: Скачать подписанный APK v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)** &nbsp;|&nbsp; [🌐 Сайт приложения](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
+[![Скачать APK v1.4.9](https://img.shields.io/badge/%D0%A1%D0%9A%D0%90%D0%A7%D0%90%D0%A2%D0%AC_APK-v1.4.9_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)
+**👉 [Прямая ссылка: Скачать подписанный APK v1.4.9](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.9/NotaBigDeal-v1.4.9.apk)** &nbsp;|&nbsp; [🌐 Сайт приложения](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
 
 [![Platform](https://img.shields.io/badge/Платформа-Android%208.0%2B%20(API%2026--35%2C%20compileSdk%2036)-green.svg)](https://developer.android.com)
-[![Release](https://img.shields.io/badge/Релиз-Signed%20APK%20v1.4.6-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
+[![Release](https://img.shields.io/badge/Релиз-Signed%20APK%20v1.4.9-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)
 [![AlternativeTo](https://img.shields.io/badge/AlternativeTo-NotaBigDeal-00AEEF.svg)](https://alternativeto.net/software/notabigdeal/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![UI](https://img.shields.io/badge/Интерфейс-Jetpack%20Compose%20M3-4285F4.svg)](https://developer.android.com/jetpack/compose)
@@ -49,7 +49,12 @@
 
 ---
 
-## Что нового (последние изменения и релиз v1.4.6)
+## Что нового
+
+### v1.4.9
+
+- В разделе «Кредит» можно проверить ставки центральных банков для восьми валют. Приложение показывает источник и дату данных, а последний подтверждённый результат доступен офлайн.
+- В Landed Cost обновлены стандартные ставки импортного НДС: Россия — 22%, Казахстан — 16%. Ручные значения и сохранённые расчёты продолжают загружаться из сделок.
 
 ### Последние обновления в коде (после релиза v1.4.6)
 - **Полные снимки кредита и P&L при сохранении**: `SavedDeal` и `DealRepository` теперь сохраняют и восстанавливают первоначальный взнос, схему погашения, настройки грейс-периода и произвольного платежа, а также OPEX, инвестиции, срок, постоянные расходы и удельные показатели P&L.
@@ -284,9 +289,9 @@ com.example
 
 ## Релиз, установка и сборка
 
-### Финальный подписанный релиз (`v1.4.6`)
-Финальная релизная сборка (`NotaBigDeal-v1.4.6.apk`) подписана ключами подписи релиза в CI/CD и подготовлена к промышленной эксплуатации:
-- **Скачать релиз**: файл **`NotaBigDeal-v1.4.6.apk`** доступен в **[GitHub Release v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)**;
+### Финальный подписанный релиз (`v1.4.9`)
+Финальная релизная сборка (`NotaBigDeal-v1.4.9.apk`) подписана ключами подписи релиза в CI/CD и подготовлена к промышленной эксплуатации:
+- **Скачать релиз**: файл **`NotaBigDeal-v1.4.9.apk`** доступен в **[GitHub Release v1.4.9](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)**;
 - **Каталог и скачивание**: официальная страница приложения на **[AlternativeTo](https://alternativeto.net/software/notabigdeal/)**;
 - **CI/CD конвейер**: автоматический релизный пайплайн (`.github/workflows/build-apk.yml`) по тегам `v*` / `V*` собирает и прикладывает подписанный APK (`assembleRelease`);
 - **Защита и оптимизация**: включены R8/ProGuard-обфускация и сжатие ресурсов (`isMinifyEnabled = true`, `isShrinkResources = true`), проверка подлинности через Firebase App Check, очистка PII из релизных логов и защита экрана от скриншотов (`FLAG_SECURE`).
@@ -335,11 +340,11 @@ firebase emulators:exec --only firestore "node --test firestore.test.js"
 
 Разработано для коммерческих директоров, Key Account Managers и финансовых аналитиков.
 
-- **Репозиторий и релиз GitHub (`v1.4.6`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
+- **Репозиторий и релиз GitHub (`v1.4.9`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)
 - **AlternativeTo (скачивание и отзывы)**: [alternativeto.net/software/notabigdeal/](https://alternativeto.net/software/notabigdeal/)
 - **LinkedIn (вопросы коммерческого лицензирования)**: [www.linkedin.com/in/snitkor](https://www.linkedin.com/in/snitkor)
 - **Политика конфиденциальности (Privacy Policy)**: [smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html)
-- **Название приложения**: **NotaBigDeal** (`v1.4.6` Signed Release)
+- **Название приложения**: **NotaBigDeal** (`v1.4.9` Signed Release)
 - **Лицензия**: Dual-Licensed — [GNU AGPLv3](LICENSE) / Commercial License (см. [NOTICE](NOTICE))
 
 ---

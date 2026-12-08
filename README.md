@@ -1,10 +1,10 @@
 # NotaBigDeal — Enterprise B2B Pricing Engine, Deal Desk & Negotiation Workstation
 
-[![Download Signed APK v1.4.6](https://img.shields.io/badge/DOWNLOAD_APK-v1.4.6_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
-**👉 [Direct Download: Signed APK v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)** &nbsp;|&nbsp; [🌐 Product Page](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
+[![Download Signed APK v1.4.9](https://img.shields.io/badge/DOWNLOAD_APK-v1.4.9_(Android_8.0%2B)-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)
+**👉 [Direct Download: Signed APK v1.4.9](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.4.9/NotaBigDeal-v1.4.9.apk)** &nbsp;|&nbsp; [🌐 Product Page](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/)
 
 [![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026--35%2C%20compileSdk%2036)-green.svg)](https://developer.android.com)
-[![Release](https://img.shields.io/badge/Release-Signed%20APK%20v1.4.6-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
+[![Release](https://img.shields.io/badge/Release-Signed%20APK%20v1.4.9-10B981.svg)](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)
 [![AlternativeTo](https://img.shields.io/badge/AlternativeTo-NotaBigDeal-00AEEF.svg)](https://alternativeto.net/software/notabigdeal/)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20M3-4285F4.svg)](https://developer.android.com/jetpack/compose)
@@ -49,7 +49,12 @@ a commercial leader needs answers within seconds:
 
 ---
 
-## What's New (Latest Code & v1.4.6 Release)
+## What's New
+
+### v1.4.9
+
+- Credit can check central bank rates for eight currencies, show their source and date, and display the last verified result offline.
+- Landed Cost now defaults to 22% standard import VAT for Russia and 16% for Kazakhstan. Manual rates and saved deal values are preserved.
 
 ### Latest Updates on `main` (Post-v1.4.6)
 - **Full Financing & P&L Reload Snapshots**: `SavedDeal` and `DealRepository` now persist and restore `downPayment`, amortization scheme, grace period/custom installment parameters, and full P&L drivers (`OPEX`, `CapEx`, duration, fixed costs, unit price/cost) across save/load and Firestore.
@@ -284,9 +289,9 @@ com.example
 
 ## Release, Installation & Build
 
-### Signed Final Release (`v1.4.6`)
-The production release (`NotaBigDeal-v1.4.6.apk`) is signed with release keys via GitHub Actions and hardened for deployment:
-- **Download**: Get **`NotaBigDeal-v1.4.6.apk`** from **[GitHub Release v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)**;
+### Signed Final Release (`v1.4.9`)
+The production release (`NotaBigDeal-v1.4.9.apk`) is signed with release keys via GitHub Actions and hardened for deployment:
+- **Download**: Get **`NotaBigDeal-v1.4.9.apk`** from **[GitHub Release v1.4.9](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)**;
 - **App Directory & Reviews**: Official page on **[AlternativeTo](https://alternativeto.net/software/notabigdeal/)**;
 - **CI/CD Pipeline**: Automated release workflow (`.github/workflows/build-apk.yml`) triggered on `v*` / `V*` tags builds a key-signed release APK (`assembleRelease`);
 - **Release Hardening**: R8/ProGuard code obfuscation and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`), Firebase App Check integration, release-build PII log redaction, and `FLAG_SECURE` executive privacy lock.
@@ -335,11 +340,11 @@ firebase emulators:exec --only firestore "node --test firestore.test.js"
 
 Developed for commercial directors, enterprise Key Account Managers, and financial analysts.
 
-- **GitHub Repository & Release (`v1.4.6`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.6)
+- **GitHub Repository & Release (`v1.4.9`)**: [github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.4.9)
 - **AlternativeTo (Download & Community Page)**: [alternativeto.net/software/notabigdeal/](https://alternativeto.net/software/notabigdeal/)
 - **LinkedIn (Commercial Licensing & Inquiries)**: [www.linkedin.com/in/snitkor](https://www.linkedin.com/in/snitkor)
 - **Privacy Policy**: [smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html)
-- **App Name**: **NotaBigDeal** (`v1.4.6` Signed Release)
+- **App Name**: **NotaBigDeal** (`v1.4.9` Signed Release)
 - **License**: Dual-Licensed — [GNU AGPLv3](LICENSE) / Commercial License (see [NOTICE](NOTICE))
 
 ---
