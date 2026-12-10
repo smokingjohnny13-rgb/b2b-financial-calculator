@@ -23,6 +23,7 @@ import com.example.service.PdfExportService
 import com.example.ui.viewmodel.BigDealViewModel
 import com.example.ui.viewmodel.DealSessionState
 import com.example.ui.viewmodel.FinancingController
+import com.example.ui.viewmodel.LoanRateField
 import com.example.ui.viewmodel.PricingMarginController
 import com.example.ui.viewmodel.WorkingCapitalController
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,69 @@ import java.text.NumberFormat
 import java.util.Locale
 
 class AuditRegressionFixesTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `policy rate updates only the selected loan phase and survives reload`() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val vm = BigDealViewModel(
+                dealRepository = DealRepository(),
+                authRepository = AuthRepository(),
+                clientRepository = ClientNegotiationRepository()
+            )
+            vm.dealTitle.value = "Policy rate loan"
+            vm.principalAmount.value = "10000"
+            vm.tenureMonths.value = "12"
+            vm.applyPolicyRate(LoanRateField.ANNUAL, 12.0)
+            assertEquals(100.0, vm.amortization.value.schedule.first().interest, 0.0)
+
+            vm.toggleGracePeriod(true)
+            vm.graceTenureMonths.value = "3"
+            vm.graceInterestRate.value = "0"
+            vm.applyPolicyRate(LoanRateField.POST_GRACE, 9.0)
+            val afterGrace = vm.amortization.value
+            assertEquals("12", vm.annualInterestRate.value)
+            assertEquals("0", vm.graceInterestRate.value)
+            assertEquals(3, afterGrace.gracePeriodsCount)
+            assertTrue(afterGrace.schedule.take(3).all { it.payment == 0.0 && it.remainingBalance == 10000.0 })
+            assertEquals(9, afterGrace.schedule.drop(3).size)
+            assertTrue(afterGrace.schedule.drop(3).all { it.rateAppliedPct == 9.0 })
+            assertEquals(75.0, afterGrace.schedule[3].interest, 0.0)
+            assertEquals(1153.19, afterGrace.schedule[3].payment, 0.0)
+            assertEquals(378.74, afterGrace.totalInterest, 0.0)
+            assertEquals(10378.74, afterGrace.totalPayments, 0.0)
+            assertEquals(0.0, afterGrace.schedule.last().remainingBalance, 0.0)
+
+            vm.saveCurrentDeal()
+            val saved = vm.savedDeals.value.first()
+            vm.applyPolicyRate(LoanRateField.GRACE, 3.75)
+            val duringGrace = vm.amortization.value
+            assertTrue(duringGrace.schedule.take(3).all { it.interest == 31.25 && it.principal == 0.0 })
+            assertEquals(afterGrace.schedule.drop(3), duringGrace.schedule.drop(3))
+            assertEquals(10472.49, duringGrace.totalPayments, 0.0)
+            vm.loadDeal(saved)
+            assertEquals(afterGrace.schedule, vm.amortization.value.schedule)
+            assertEquals("9", vm.postGraceInterestRate.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `zero post-grace rate survives toggling grace and applying a grace rate`() {
+        val financing = FinancingController(DealSessionState(CoroutineScope(Dispatchers.Unconfined)))
+        financing.principalAmount.value = "10000"
+        financing.tenureMonths.value = "12"
+        financing.annualInterestRate.value = "12"
+        financing.graceTenureMonths.value = "3"
+        financing.postGraceInterestRate.value = "0.0"
+        financing.toggleGracePeriod(true)
+        financing.applyPolicyRate(LoanRateField.GRACE, 3.75)
+        assertEquals("0.0", financing.postGraceInterestRate.value)
+        assertEquals(93.75, financing.amortization.value.totalInterest, 0.0)
+        assertTrue(financing.amortization.value.schedule.drop(3).all { it.interest == 0.0 })
+    }
 
     // 1. CashGapEngine: withheld factoring fee + zero advance
     @Test

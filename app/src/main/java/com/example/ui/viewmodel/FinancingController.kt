@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class LoanRateField { ANNUAL, GRACE, POST_GRACE }
+
 /**
  * Controller for loan amortization schedules, grace periods, early prepayment,
  * and multi-currency credit basket hedging.
@@ -93,6 +95,16 @@ class FinancingController(
         session.updateCurrencyConversion(p)
     }
 
+    fun applyPolicyRate(field: LoanRateField, rate: Double) {
+        val input = when (field) {
+            LoanRateField.ANNUAL -> annualInterestRate
+            LoanRateField.GRACE -> graceInterestRate
+            LoanRateField.POST_GRACE -> postGraceInterestRate
+        }
+        input.value = rate.toBigDecimal().stripTrailingZeros().toPlainString()
+        updateFinancing()
+    }
+
     fun setAmortizationScheme(scheme: AmortizationScheme) {
         amortizationScheme.value = scheme
         updateFinancing()
@@ -110,7 +122,7 @@ class FinancingController(
 
     fun toggleGracePeriod(enabled: Boolean) {
         isGracePeriodEnabled.value = enabled
-        if (enabled && (postGraceInterestRate.value.isEmpty() || postGraceInterestRate.value == "0.0")) {
+        if (enabled && postGraceInterestRate.value.isBlank()) {
             postGraceInterestRate.value = annualInterestRate.value
         }
         updateFinancing()

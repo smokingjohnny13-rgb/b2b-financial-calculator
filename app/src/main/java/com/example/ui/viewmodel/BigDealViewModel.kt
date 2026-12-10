@@ -611,6 +611,7 @@ class BigDealViewModel(
 
     // --- Financing & Multi-Currency Actions ---
     fun updateFinancing() = financing.updateFinancing()
+    fun applyPolicyRate(field: LoanRateField, rate: Double) = financing.applyPolicyRate(field, rate)
     fun setAmortizationScheme(scheme: AmortizationScheme) = financing.setAmortizationScheme(scheme)
     fun setCustomMonthlyPayment(value: String) = financing.setCustomMonthlyPayment(value)
     fun clearCustomMonthlyPayment() = financing.clearCustomMonthlyPayment()

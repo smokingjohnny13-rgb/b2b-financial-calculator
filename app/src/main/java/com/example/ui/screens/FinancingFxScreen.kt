@@ -96,6 +96,7 @@ import com.example.ui.theme.ExecutiveSurface
 import com.example.ui.theme.ExecutiveSurfaceVariant
 import com.example.ui.theme.GoldAccent
 import com.example.ui.viewmodel.BigDealViewModel
+import com.example.ui.viewmodel.LoanRateField
 import com.example.util.toCleanDouble
 import java.text.NumberFormat
 import java.util.Locale
@@ -880,9 +881,10 @@ fun FinancingFxScreen(
                                 )
                             }
 
-                            PolicyRatesButton(loanCurrency = activeCurrency.code) { rate ->
-                                viewModel.annualInterestRate.value = rate.toBigDecimal().stripTrailingZeros().toPlainString()
-                                viewModel.updateFinancing()
+                            if (!amortization.hasGracePeriod) {
+                                PolicyRatesButton(loanCurrency = activeCurrency.code) { rate ->
+                                    viewModel.applyPolicyRate(LoanRateField.ANNUAL, rate)
+                                }
                             }
 
                             Row(
@@ -997,6 +999,10 @@ fun FinancingFxScreen(
                                         testTag = "input_grace_rate"
                                     )
                                 }
+                                PolicyRatesButton(
+                                    loanCurrency = activeCurrency.code,
+                                    label = tr("Central bank rate during grace", "Ставка ЦБ на льготный период")
+                                ) { rate -> viewModel.applyPolicyRate(LoanRateField.GRACE, rate) }
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1015,6 +1021,10 @@ fun FinancingFxScreen(
                                         testTag = "input_post_grace_rate"
                                     )
                                 }
+                                PolicyRatesButton(
+                                    loanCurrency = activeCurrency.code,
+                                    label = tr("Central bank rate after grace", "Ставка ЦБ после льготного периода")
+                                ) { rate -> viewModel.applyPolicyRate(LoanRateField.POST_GRACE, rate) }
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
