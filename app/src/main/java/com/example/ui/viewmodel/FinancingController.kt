@@ -33,6 +33,7 @@ class FinancingController(
     val graceInterestRate = MutableStateFlow("")
     val postGraceInterestRate = MutableStateFlow("")
     val customMonthlyPayment = MutableStateFlow("")
+    val customGraceMonthlyPayment = MutableStateFlow("")
     val amortizationScheme = MutableStateFlow(AmortizationScheme.ANNUITY)
 
     private val _amortization = MutableStateFlow(
@@ -90,7 +91,8 @@ class FinancingController(
             graceInterestRatePct = graceRate,
             postGraceInterestRatePct = postGraceRate,
             scheme = amortizationScheme.value,
-            customPeriodicPayment = customPayment
+            customPeriodicPayment = customPayment,
+            customGracePeriodicPayment = customGraceMonthlyPayment.value.toCleanDouble()
         )
         session.updateCurrencyConversion(p)
     }
@@ -117,6 +119,11 @@ class FinancingController(
 
     fun clearCustomMonthlyPayment() {
         customMonthlyPayment.value = ""
+        updateFinancing()
+    }
+
+    fun setCustomGraceMonthlyPayment(value: String) {
+        customGraceMonthlyPayment.value = value
         updateFinancing()
     }
 

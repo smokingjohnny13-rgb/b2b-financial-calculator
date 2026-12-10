@@ -85,7 +85,8 @@ object AmortizationEngine {
         floatingResetIntervalMonths: Int = 3,
         floatingRateTrendAnnualPct: Double = 0.0,
         // Custom Periodic Payment / Prepayment modeling (Досрочное погашение)
-        customPeriodicPayment: Double? = null
+        customPeriodicPayment: Double? = null,
+        customGracePeriodicPayment: Double? = customPeriodicPayment
     ): AmortizationSummary {
         val rawNetPrincipal = max(0.0, principal - downPayment)
         val initialPrincipalCents = toCents(rawNetPrincipal)
@@ -380,8 +381,6 @@ object AmortizationEngine {
         }
 
         // --- TWO-TIER / GRACE PERIOD CALCULATION ---
-        val standardGracePayment = if (gracePeriodicRate > 0.0) netPrincipal * gracePeriodicRate else 0.0
-
         val standardPostGracePaymentAnnuity = if (postGracePeriodicRate <= 0.000001) {
             netPrincipal / postGracePeriods
         } else {
@@ -413,7 +412,9 @@ object AmortizationEngine {
             baselineInterestCents += intCents
         }
 
-        val hasCustomPayment = customPeriodicPayment != null && customPeriodicPayment > 0.0
+        val graceCustom = customGracePeriodicPayment?.takeIf { it.isFinite() && it > 0.0 }
+        val postGraceCustom = customPeriodicPayment?.takeIf { it.isFinite() && it > 0.0 }
+        val hasCustomPayment = graceCustom != null || postGraceCustom != null
 
         var remainingCents = initialPrincipalCents
         val schedule = mutableListOf<AmortizationRow>()
@@ -421,7 +422,6 @@ object AmortizationEngine {
         var sumGracePaidCents = 0L
         var sumPostGracePaidCents = 0L
         var period = 1
-        var firstPostGracePmt = 0.0
 
         while (remainingCents > 0L && period <= totalPeriods) {
             val balance = fromCents(remainingCents)
@@ -436,8 +436,8 @@ object AmortizationEngine {
 
             if (isGrace) {
                 val interestFloat = fromCents(interestCents)
-                if (hasCustomPayment && customPeriodicPayment!! > interestFloat) {
-                    val excessCents = toCents(customPeriodicPayment - interestFloat).coerceAtLeast(0L)
+                if (graceCustom != null && graceCustom > interestFloat) {
+                    val excessCents = toCents(graceCustom - interestFloat).coerceAtLeast(0L)
                     principalCents = if (period == totalPeriods || excessCents >= remainingCents) {
                         remainingCents
                     } else {
@@ -460,9 +460,7 @@ object AmortizationEngine {
                         balance * (activeRate * factor) / (factor - 1.0)
                     }
                 }
-                if (firstPostGracePmt == 0.0) firstPostGracePmt = standardPostGraceScheduled
-
-                val targetPayment = if (hasCustomPayment) maxOf(standardPostGraceScheduled, customPeriodicPayment!!) else standardPostGraceScheduled
+                val targetPayment = postGraceCustom?.let { maxOf(standardPostGraceScheduled, it) } ?: standardPostGraceScheduled
                 val rawPrincipalCents = toCents(targetPayment - fromCents(interestCents)).coerceAtLeast(0L)
                 principalCents = if (period == totalPeriods || rawPrincipalCents >= remainingCents) {
                     remainingCents
@@ -503,16 +501,17 @@ object AmortizationEngine {
         val firstRowPmt = schedule.firstOrNull()?.payment ?: 0.0
         val lastRowPmt = schedule.lastOrNull()?.payment ?: 0.0
 
+        val firstPostGracePayment = schedule.firstOrNull { !it.isGracePeriod }?.payment
         return AmortizationSummary(
-            periodicPayment = roundTwoDecimals(if (firstPostGracePmt > 0.0) firstPostGracePmt else standardPostGracePaymentAnnuity),
+            periodicPayment = firstPostGracePayment ?: firstRowPmt,
             totalPayments = totalPayments,
             totalInterest = accumulatedInterest,
             schedule = schedule,
             frequency = frequency,
             hasGracePeriod = true,
-            gracePeriodsCount = calculatedGracePeriods,
-            gracePeriodicPayment = roundTwoDecimals(standardGracePayment),
-            postGracePeriodicPayment = roundTwoDecimals(if (firstPostGracePmt > 0.0) firstPostGracePmt else standardPostGracePaymentAnnuity),
+            gracePeriodsCount = schedule.count { it.isGracePeriod },
+            gracePeriodicPayment = firstRowPmt,
+            postGracePeriodicPayment = firstPostGracePayment ?: 0.0,
             graceInterestRatePct = graceInterestRatePct,
             postGraceInterestRatePct = postGraceInterestRatePct,
             totalGracePayments = totalGracePaid,

@@ -524,6 +524,8 @@ class FinancialArchitectureOptimizationsTest {
         financing1.downPayment.value = "1500"
         financing1.annualInterestRate.value = "16.94"
         financing1.tenureMonths.value = "24"
+        financing1.setCustomMonthlyPayment("800")
+        financing1.setCustomGraceMonthlyPayment("150")
         financing1.updateFinancing()
         financing1.creditSelectedCurrencies.value = listOf("USD", "EUR")
         financing1.creditAllocations.value = mapOf("USD" to 40.0, "EUR" to 60.0)
@@ -562,6 +564,8 @@ class FinancialArchitectureOptimizationsTest {
         assertEquals(com.example.data.repository.FxCountryRegion.BY, session2.fxCountryRegion.value)
         assertEquals(com.example.data.repository.FxRateMode.CENTRAL_BANK, session2.fxRateMode.value)
         assertEquals(session1.convertedDealValue.value, session2.convertedDealValue.value, 0.01)
+        assertEquals("800", financing2.customMonthlyPayment.value)
+        assertEquals("150", financing2.customGraceMonthlyPayment.value)
         assertEquals(financing1.amortization.value.periodicPayment, financing2.amortization.value.periodicPayment, 0.01)
         assertEquals(
             financing1.multiCreditResult.value.totalRepaymentInBaseUnhedged,

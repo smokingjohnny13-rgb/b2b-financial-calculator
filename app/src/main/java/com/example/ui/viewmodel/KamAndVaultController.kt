@@ -57,11 +57,12 @@ data class FinancingSnapshot(
     val graceInterestRatePct: Double = 0.0,
     val postGraceInterestRatePct: Double = 0.0,
     val customPayment: Double = 0.0,
-    val hasPostGraceRate: Boolean = false
+    val hasPostGraceRate: Boolean = false,
+    val customGracePayment: Double = customPayment
 ) {
     val hasData: Boolean
         get() = principal > 0.0 || annualRatePct > 0.0 || tenureMonths > 0 ||
-            downPayment > 0.0 || isGraceEnabled || customPayment > 0.0
+            downPayment > 0.0 || isGraceEnabled || customPayment > 0.0 || customGracePayment > 0.0
 }
 
 data class PnlSnapshot(
@@ -347,7 +348,9 @@ class KamAndVaultController(
         financingGraceInterestRatePct = if (snapshot.hasData && snapshot.isGraceEnabled) snapshot.graceInterestRatePct.coerceAtLeast(0.0) else 0.0,
         financingPostGraceInterestRatePct = if (snapshot.hasData && snapshot.isGraceEnabled) snapshot.postGraceInterestRatePct.coerceAtLeast(0.0) else 0.0,
         financingCustomPayment = if (snapshot.hasData) snapshot.customPayment.coerceAtLeast(0.0) else 0.0,
-        financingHasPostGraceRate = snapshot.hasData && snapshot.isGraceEnabled && snapshot.hasPostGraceRate
+        financingHasPostGraceRate = snapshot.hasData && snapshot.isGraceEnabled && snapshot.hasPostGraceRate,
+        financingCustomGracePayment = snapshot.customGracePayment.coerceAtLeast(0.0)
+            .takeIf { snapshot.hasData && it != snapshot.customPayment.coerceAtLeast(0.0) }
     )
 
     fun attachPnlSnapshot(

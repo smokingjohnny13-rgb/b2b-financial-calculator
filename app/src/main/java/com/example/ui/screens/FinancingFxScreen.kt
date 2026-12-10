@@ -133,6 +133,7 @@ fun FinancingFxScreen(
     val graceInterestRate by viewModel.graceInterestRate.collectAsState()
     val postGraceInterestRate by viewModel.postGraceInterestRate.collectAsState()
     val customPaymentInput by viewModel.customMonthlyPayment.collectAsState()
+    val customGracePaymentInput by viewModel.customGraceMonthlyPayment.collectAsState()
     val selectedScheme by viewModel.amortizationScheme.collectAsState()
 
     val baseCurrency by viewModel.selectedCurrency.collectAsState()
@@ -384,7 +385,7 @@ fun FinancingFxScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "${tr("Installments", "Выплаты")} 1–${amortization.gracePeriodsCount}",
+                                                text = "${tr("Payments", "Выплаты")} 1–${amortization.gracePeriodsCount} · ${viewModel.formatCurrency(amortization.totalGracePayments)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontSize = 9.sp
@@ -409,7 +410,7 @@ fun FinancingFxScreen(
                                                 color = GoldAccent,
                                                 fontWeight = FontWeight.Bold
                                             )
-                                            if (selectedScheme == AmortizationScheme.DIFFERENTIATED && amortization.firstPeriodicPayment != amortization.lastPeriodicPayment) {
+                                            if (amortization.schedule.size > amortization.gracePeriodsCount && amortization.postGracePeriodicPayment != amortization.lastPeriodicPayment) {
                                                 Text(
                                                     text = "${viewModel.formatCurrency(amortization.postGracePeriodicPayment)} → ${viewModel.formatCurrency(amortization.lastPeriodicPayment)}",
                                                     style = MaterialTheme.typography.titleMedium,
@@ -427,7 +428,9 @@ fun FinancingFxScreen(
                                                 )
                                             }
                                             Text(
-                                                text = "${tr("Installments", "Выплаты")} ${amortization.gracePeriodsCount + 1}–${amortization.schedule.size}",
+                                                text = if (amortization.schedule.size > amortization.gracePeriodsCount) {
+                                                    "${tr("Payments", "Выплаты")} ${amortization.gracePeriodsCount + 1}–${amortization.schedule.size} · ${viewModel.formatCurrency(amortization.totalPostGracePayments)}"
+                                                } else tr("No installments", "Нет выплат"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontSize = 9.sp
@@ -893,7 +896,8 @@ fun FinancingFxScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 FinancialInputField(
-                                    label = tr("Custom Monthly Payment (Early Payoff)", "Свой ежемесячный платеж (досрочно)"),
+                                    label = if (isGracePeriodEnabled) tr("Custom Payment After Grace", "Свой платёж после грейс-периода")
+                                        else tr("Custom Monthly Payment (Early Payoff)", "Свой ежемесячный платеж (досрочно)"),
                                     value = customPaymentInput,
                                     onValueChange = { viewModel.setCustomMonthlyPayment(it) },
                                     prefix = currencySym,
@@ -1032,17 +1036,17 @@ fun FinancingFxScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     FinancialInputField(
-                                        label = tr("Custom Monthly Payment (During/Post Grace)", "Свой ежемесячный платеж (досрочно)"),
-                                        value = customPaymentInput,
-                                        onValueChange = { viewModel.setCustomMonthlyPayment(it) },
+                                        label = tr("Custom Payment During Grace", "Свой платёж в грейс-период"),
+                                        value = customGracePaymentInput,
+                                        onValueChange = { viewModel.setCustomGraceMonthlyPayment(it) },
                                         prefix = currencySym,
                                         formulaId = "prepayment",
                                         modifier = Modifier.weight(1f),
                                         testTag = "input_grace_custom_payment"
                                     )
-                                    if (customPaymentInput.isNotEmpty()) {
+                                    if (customGracePaymentInput.isNotEmpty()) {
                                         IconButton(
-                                            onClick = { viewModel.clearCustomMonthlyPayment() },
+                                            onClick = { viewModel.setCustomGraceMonthlyPayment("") },
                                             modifier = Modifier.size(44.dp)
                                         ) {
                                             Icon(

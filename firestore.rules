@@ -65,7 +65,7 @@ service cloud.firestore {
                'hasFinancingSnapshot', 'financingPrincipal',
                'financingDownPayment', 'financingScheme', 'financingIsGraceEnabled',
                'financingGraceTenureMonths', 'financingGraceInterestRatePct',
-               'financingPostGraceInterestRatePct', 'financingCustomPayment', 'financingHasPostGraceRate',
+               'financingPostGraceInterestRatePct', 'financingCustomPayment', 'financingHasPostGraceRate', 'financingCustomGracePayment',
                'hasPnlSnapshot', 'pnlRevenue', 'pnlCogs', 'pnlOpex',
                'pnlInvestment', 'pnlDurationMonths', 'pnlFixedCosts',
                'pnlUnitPrice', 'pnlUnitCost'
@@ -134,6 +134,7 @@ service cloud.firestore {
              optNonNeg(data, 'financingPostGraceInterestRatePct') &&
              data.get('financingHasPostGraceRate', false) is bool &&
              optNonNeg(data, 'financingCustomPayment') &&
+             optNonNeg(data, 'financingCustomGracePayment') &&
              data.get('hasPnlSnapshot', false) is bool &&
              data.get('pnlRevenue', 0) is number &&
              optNonNeg(data, 'pnlCogs') &&
