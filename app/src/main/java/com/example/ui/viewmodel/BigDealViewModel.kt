@@ -156,6 +156,7 @@ class BigDealViewModel(
     val graceInterestRate get() = financing.graceInterestRate
     val postGraceInterestRate get() = financing.postGraceInterestRate
     val customMonthlyPayment get() = financing.customMonthlyPayment
+    val customGraceMonthlyPayment get() = financing.customGraceMonthlyPayment
     val amortizationScheme get() = financing.amortizationScheme
     val amortization: StateFlow<AmortizationSummary> get() = financing.amortization
 
@@ -375,7 +376,7 @@ class BigDealViewModel(
             isFxAutoBestEnabled, fxLastUpdatedAt, fxAvailablePoints,
             principalAmount, downPayment, annualInterestRate, tenureMonths, paymentFrequency,
             isGracePeriodEnabled, graceTenureMonths, graceInterestRate, postGraceInterestRate,
-            customMonthlyPayment, amortizationScheme,
+            customMonthlyPayment, customGraceMonthlyPayment, amortizationScheme,
             creditPrincipal, creditTenureMonths, creditSelectedCurrencies, creditHedgeEnabled,
             creditHedgeCostPct, creditExpectedFxShiftPct, creditCurrencyRates, creditAllocations,
             selectedCategory, selectedCountry, fobPriceInput, targetLandedCostInput,
@@ -615,6 +616,7 @@ class BigDealViewModel(
     fun setAmortizationScheme(scheme: AmortizationScheme) = financing.setAmortizationScheme(scheme)
     fun setCustomMonthlyPayment(value: String) = financing.setCustomMonthlyPayment(value)
     fun clearCustomMonthlyPayment() = financing.clearCustomMonthlyPayment()
+    fun setCustomGraceMonthlyPayment(value: String) = financing.setCustomGraceMonthlyPayment(value)
     fun toggleGracePeriod(enabled: Boolean) = financing.toggleGracePeriod(enabled)
     fun setPaymentFrequency(freq: PaymentFrequency) = financing.setPaymentFrequency(freq)
 
@@ -1084,6 +1086,7 @@ class BigDealViewModel(
             graceInterestRatePct = graceInterestRate.value.toCleanDouble() ?: 0.0,
             postGraceInterestRatePct = postGraceInterestRate.value.toCleanDouble() ?: 0.0,
             customPayment = customMonthlyPayment.value.toCleanDouble() ?: 0.0,
+            customGracePayment = customGraceMonthlyPayment.value.toCleanDouble() ?: 0.0,
             hasPostGraceRate = postGraceInterestRate.value.toCleanDouble() != null
         )
     }
@@ -1156,6 +1159,8 @@ class BigDealViewModel(
             customMonthlyPayment.value = if (deal.financingCustomPayment > 0.0) {
                 session.formatCleanNum(deal.financingCustomPayment)
             } else ""
+            val gracePayment = deal.financingCustomGracePayment ?: deal.financingCustomPayment
+            customGraceMonthlyPayment.value = if (gracePayment > 0.0) session.formatCleanNum(gracePayment) else ""
         } else if (!deal.hasDealTermsSnapshot && !deal.hasPnlSnapshot && (deal.dealValue > 0.0 || deal.interestRatePct > 0.0 || deal.tenureMonths > 0)) {
             principalAmount.value = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
             annualInterestRate.value = if (deal.interestRatePct > 0.0) session.formatCleanNum(deal.interestRatePct) else ""
@@ -1168,6 +1173,7 @@ class BigDealViewModel(
             graceInterestRate.value = ""
             postGraceInterestRate.value = ""
             customMonthlyPayment.value = ""
+            customGraceMonthlyPayment.value = ""
         } else {
             principalAmount.value = ""
             annualInterestRate.value = ""
@@ -1180,6 +1186,7 @@ class BigDealViewModel(
             graceInterestRate.value = ""
             postGraceInterestRate.value = ""
             customMonthlyPayment.value = ""
+            customGraceMonthlyPayment.value = ""
         }
 
         updateFinancing()

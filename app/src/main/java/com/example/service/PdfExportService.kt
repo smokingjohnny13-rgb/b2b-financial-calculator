@@ -1635,7 +1635,14 @@ object PdfExportService {
         } else {
             "Principal: ${currencyFmt.format(loanPrincipal)}  |  Rate: ${deal.interestRatePct}% APR  |  Tenure: ${deal.tenureMonths} Months (${amortization.frequency.displayName})"
         }
-        val costText = "Periodic Installment: ${currencyFmt.format(amortization.periodicPayment)}  |  Total Payments: ${currencyFmt.format(amortization.totalPayments)} (Total Interest: ${currencyFmt.format(amortization.totalInterest)})"
+        val installmentText = if (amortization.hasGracePeriod) {
+            val post = amortization.schedule.firstOrNull { !it.isGracePeriod }
+                ?.let { currencyFmt.format(it.payment) } ?: "—"
+            "First Grace Payment: ${currencyFmt.format(amortization.gracePeriodicPayment)}  |  First Post-Grace Payment: $post"
+        } else {
+            "Periodic Installment: ${currencyFmt.format(amortization.periodicPayment)}"
+        }
+        val costText = "$installmentText  |  Total Payments: ${currencyFmt.format(amortization.totalPayments)} (Total Interest: ${currencyFmt.format(amortization.totalInterest)})"
         return PdfFinancingSectionSnapshot(
             isModeled = true,
             termText = termText,

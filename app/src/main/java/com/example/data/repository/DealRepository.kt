@@ -136,6 +136,7 @@ open class DealRepository(
                                 financingPostGraceInterestRatePct = doc.getDouble("financingPostGraceInterestRatePct") ?: 0.0,
                                 financingHasPostGraceRate = doc.getBoolean("financingHasPostGraceRate") ?: false,
                                 financingCustomPayment = doc.getDouble("financingCustomPayment") ?: 0.0,
+                                financingCustomGracePayment = doc.getDouble("financingCustomGracePayment"),
                                 hasPnlSnapshot = doc.getBoolean("hasPnlSnapshot") ?: false,
                                 pnlRevenue = doc.getDouble("pnlRevenue") ?: 0.0,
                                 pnlCogs = doc.getDouble("pnlCogs") ?: 0.0,
@@ -251,7 +252,9 @@ open class DealRepository(
                     "pnlFixedCosts" to safeDeal.pnlFixedCosts,
                     "pnlUnitPrice" to safeDeal.pnlUnitPrice,
                     "pnlUnitCost" to safeDeal.pnlUnitCost
-                )
+                ).let { fields ->
+                    safeDeal.financingCustomGracePayment?.let { fields + ("financingCustomGracePayment" to it) } ?: fields
+                }
                 db.collection("users").document(uid).collection("deals")
                     .document(safeDeal.id)
                     .set(data)
@@ -361,6 +364,7 @@ open class DealRepository(
             financingGraceInterestRatePct = safeDouble(deal.financingGraceInterestRatePct, 0.0, 1000.0),
             financingPostGraceInterestRatePct = safeDouble(deal.financingPostGraceInterestRatePct, 0.0, 1000.0),
             financingCustomPayment = safeDouble(deal.financingCustomPayment, 0.0, 1_000_000_000_000.0),
+            financingCustomGracePayment = deal.financingCustomGracePayment?.let { safeDouble(it, 0.0, 1_000_000_000_000.0) },
             hasPnlSnapshot = deal.hasPnlSnapshot,
             pnlRevenue = safeDouble(deal.pnlRevenue, -1_000_000_000_000.0, 1_000_000_000_000.0),
             pnlCogs = safeDouble(deal.pnlCogs, 0.0, 1_000_000_000_000.0),

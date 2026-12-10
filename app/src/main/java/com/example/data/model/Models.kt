@@ -184,5 +184,6 @@ data class SavedDeal(
     val pnlUnitCost: Double = 0.0,
     val financingHasPostGraceRate: Boolean = false,
     val planFactActualFields: Int = 0,
-    val planFactPlanIsNpvAdjusted: Boolean = false
+    val planFactPlanIsNpvAdjusted: Boolean = false,
+    val financingCustomGracePayment: Double? = null
 )

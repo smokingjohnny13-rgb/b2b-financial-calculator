@@ -145,6 +145,7 @@ class WorkspaceDraftStorage(
         p["fin.graceRate"] = financing.graceInterestRate.value
         p["fin.postGraceRate"] = financing.postGraceInterestRate.value
         p["fin.customMonthly"] = financing.customMonthlyPayment.value
+        p["fin.customGraceMonthly"] = financing.customGraceMonthlyPayment.value
         p["fin.scheme"] = financing.amortizationScheme.value.name
 
         p["mc.principal"] = financing.creditPrincipal.value
@@ -369,6 +370,8 @@ class WorkspaceDraftStorage(
         p.getProperty("fin.graceRate")?.let { financing.graceInterestRate.value = it }
         p.getProperty("fin.postGraceRate")?.let { financing.postGraceInterestRate.value = it }
         p.getProperty("fin.customMonthly")?.let { financing.customMonthlyPayment.value = it }
+        financing.customGraceMonthlyPayment.value = p.getProperty("fin.customGraceMonthly")
+            ?: p.getProperty("fin.customMonthly").orEmpty()
         p.getProperty("fin.scheme")?.let { name ->
             runCatching { AmortizationScheme.valueOf(name) }.getOrNull()?.let { financing.amortizationScheme.value = it }
         }

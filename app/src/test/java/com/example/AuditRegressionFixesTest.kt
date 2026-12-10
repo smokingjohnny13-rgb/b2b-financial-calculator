@@ -44,6 +44,98 @@ class AuditRegressionFixesTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun `separate input amounts survive save and reopen including a deliberately empty phase`() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val vm = BigDealViewModel(
+                dealRepository = DealRepository(),
+                authRepository = AuthRepository(),
+                clientRepository = ClientNegotiationRepository()
+            )
+            vm.dealTitle.value = "Separate phase payments"
+            vm.principalAmount.value = "1000"
+            vm.tenureMonths.value = "6"
+            vm.toggleGracePeriod(true)
+            vm.graceTenureMonths.value = "2"
+            vm.applyPolicyRate(LoanRateField.GRACE, 12.0)
+            vm.applyPolicyRate(LoanRateField.POST_GRACE, 24.0)
+            vm.setCustomMonthlyPayment("300")
+            vm.setCustomGraceMonthlyPayment("100")
+            assertEquals("300", vm.customMonthlyPayment.value)
+            val expected = vm.amortization.value.schedule
+            assertEquals(listOf(100.0, 100.0, 300.0, 300.0, 251.11), expected.map { it.payment })
+            vm.saveCurrentDeal()
+            val saved = vm.savedDeals.value.first()
+            assertEquals(100.0, saved.financingCustomGracePayment ?: -1.0, 0.0)
+            vm.clearCustomMonthlyPayment()
+            assertEquals("100", vm.customGraceMonthlyPayment.value)
+            vm.loadDeal(saved)
+            assertEquals(expected, vm.amortization.value.schedule)
+            vm.loadDeal(saved.copy(financingCustomGracePayment = 0.0))
+            assertEquals("", vm.customGraceMonthlyPayment.value)
+            assertEquals("300", vm.customMonthlyPayment.value)
+            assertEquals(10.0, vm.amortization.value.schedule.first().payment, 0.0)
+            vm.loadDeal(saved.copy(financingCustomGracePayment = null))
+            assertEquals("300", vm.customGraceMonthlyPayment.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `separate grace and post-grace amounts reconcile to cents`() {
+        val result = splitPaymentLoan(grace = 100.0, afterGrace = 300.0)
+        assertEquals(listOf(100.0, 100.0, 300.0, 300.0, 251.11), result.schedule.map { it.payment })
+        assertEquals(listOf(12.0, 12.0, 24.0, 24.0, 24.0), result.schedule.map { it.rateAppliedPct })
+        assertEquals(819.10, result.schedule[1].remainingBalance, 0.0)
+        assertEquals(0.0, result.schedule.last().remainingBalance, 0.0)
+        assertEquals(100.0, result.gracePeriodicPayment, 0.0)
+        assertEquals(300.0, result.postGracePeriodicPayment, 0.0)
+        assertEquals(200.0, result.totalGracePayments, 0.0)
+        assertEquals(851.11, result.totalPostGracePayments, 0.0)
+        assertEquals(1051.11, result.totalPayments, 0.0)
+        assertEquals(51.11, result.totalInterest, 0.0)
+    }
+
+    @Test
+    fun `empty phase uses its own standard payment and grace can end in payoff`() {
+        val afterOnly = splitPaymentLoan(grace = null, afterGrace = 300.0)
+        assertEquals(listOf(10.0, 10.0), afterOnly.schedule.take(2).map { it.payment })
+        assertEquals(300.0, afterOnly.postGracePeriodicPayment, 0.0)
+
+        val graceOnly = splitPaymentLoan(grace = 100.0, afterGrace = null)
+        assertEquals(100.0, graceOnly.gracePeriodicPayment, 0.0)
+        assertEquals(215.12, graceOnly.postGracePeriodicPayment, 0.0)
+        assertEquals(6, graceOnly.schedule.size)
+
+        val early = splitPaymentLoan(grace = 1500.0, afterGrace = 300.0)
+        assertEquals(listOf(1010.0), early.schedule.map { it.payment })
+        assertEquals(1, early.gracePeriodsCount)
+        assertEquals(0.0, early.postGracePeriodicPayment, 0.0)
+        assertEquals(0.0, early.totalPostGracePayments, 0.0)
+        assertEquals(1010.0, early.periodicPayment, 0.0)
+
+        val noGrace = splitPaymentLoan(grace = 1500.0, afterGrace = 300.0, hasGrace = false)
+        val noGraceControl = splitPaymentLoan(grace = null, afterGrace = 300.0, hasGrace = false)
+        assertEquals(noGraceControl, noGrace)
+        assertEquals(300.0, noGrace.schedule.first().payment, 0.0)
+    }
+
+    private fun splitPaymentLoan(grace: Double?, afterGrace: Double?, hasGrace: Boolean = true) =
+        AmortizationEngine.calculate(
+            principal = 1000.0,
+            annualInterestRatePct = 12.0,
+            tenureMonths = 6,
+            hasGracePeriod = hasGrace,
+            graceTenureMonths = 2,
+            graceInterestRatePct = 12.0,
+            postGraceInterestRatePct = 24.0,
+            customPeriodicPayment = afterGrace,
+            customGracePeriodicPayment = grace
+        )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun `policy rate updates only the selected loan phase and survives reload`() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         try {

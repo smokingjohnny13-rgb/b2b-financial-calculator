@@ -238,7 +238,8 @@ test("Accepts full Deal Desk snapshot payload and rejects invalid snapshot bound
       financingHasPostGraceRate: true,
       planFactActualFields: 2,
       planFactPlanIsNpvAdjusted: true,
-      financingCustomPayment: 0.0,
+      financingCustomPayment: 300.0,
+      financingCustomGracePayment: 0.0,
       hasPnlSnapshot: true,
       pnlRevenue: -200.0,
       pnlCogs: 600.0,
@@ -249,6 +250,13 @@ test("Accepts full Deal Desk snapshot payload and rejects invalid snapshot bound
       pnlUnitPrice: -20.0,
       pnlUnitCost: 60.0,
       planFactPlanPrice: -20.0,
+    })
+  );
+
+  await assertFails(
+    dealsCol.doc("deal_bad_fin_grace_payment").set({
+      ...validDealPayload(ALICE_UID, "deal_bad_fin_grace_payment"),
+      financingCustomGracePayment: -1.0,
     })
   );
 
