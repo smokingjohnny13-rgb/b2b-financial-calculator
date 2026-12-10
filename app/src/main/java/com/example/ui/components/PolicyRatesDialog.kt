@@ -35,15 +35,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun PolicyRatesButton(
     loanCurrency: String,
+    label: String = tr("Check central bank rate", "Проверить ставку ЦБ"),
     onApply: (Double) -> Unit
 ) {
     var showRates by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { showRates = true }) {
-        Text(tr("Check central bank rate", "Проверить ставку ЦБ"))
+        Text(label)
     }
     if (showRates) {
         PolicyRatesDialog(
             loanCurrency = loanCurrency,
+            title = label,
             onClose = { showRates = false },
             onApply = { rate ->
                 onApply(rate)
@@ -56,6 +58,7 @@ fun PolicyRatesButton(
 @Composable
 private fun PolicyRatesDialog(
     loanCurrency: String,
+    title: String,
     onClose: () -> Unit,
     onApply: (Double) -> Unit
 ) {
@@ -75,7 +78,7 @@ private fun PolicyRatesDialog(
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(tr("Central bank rates", "Ставки центральных банков")) },
+        title = { Text(title) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
