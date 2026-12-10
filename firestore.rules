@@ -132,7 +132,7 @@ service cloud.firestore {
              optNonNegInt(data, 'financingGraceTenureMonths') &&
              optNonNeg(data, 'financingGraceInterestRatePct') &&
              optNonNeg(data, 'financingPostGraceInterestRatePct') &&
-             data.get('financingHasPostGraceRate', 'financingCustomGracePayment', false) is bool &&
+             data.get('financingHasPostGraceRate', false) is bool &&
              optNonNeg(data, 'financingCustomPayment') &&
              optNonNeg(data, 'financingCustomGracePayment') &&
              data.get('hasPnlSnapshot', false) is bool &&
