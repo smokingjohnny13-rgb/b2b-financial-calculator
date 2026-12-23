@@ -3,11 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NotaBigDeal v1.5.1 — B2B Deal &amp; Margin Calculator for Android</title>
-  <meta name="description" content="NotaBigDeal v1.5.1 fixes separate monthly overpayments during and after a loan's grace period, including the schedule, totals, and PDF." />
+  <title>NotaBigDeal — B2B Deal &amp; Margin Calculator for Android</title>
+  <meta name="description" content="Calculate the cost of a discount, compare payment terms and make a counteroffer on your Android phone. Try the interactive deal calculator." />
   <meta name="keywords" content="NotaBigDeal, B2B financial calculator, Net-Net margin waterfall, WACC payment terms calculator, FOB landed cost, factoring vs overdraft, CPQ alternative Android, KAM negotiation app, BDM sales tool" />
-  <meta property="og:title" content="NotaBigDeal v1.5.1 — B2B Deal &amp; Margin Calculator" />
-  <meta property="og:description" content="Model margins, financing, and import costs on Android. See what changed in v1.5.1 and download the latest available signed APK." />
+  <meta property="og:title" content="NotaBigDeal — B2B Deal &amp; Margin Calculator" />
+  <meta property="og:description" content="Calculate the cost of a discount, compare payment terms and make a counteroffer on your Android phone. Try the interactive deal calculator." />
+  <meta property="og:image" content="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/store_icon_512.png" />
+  <meta name="theme-color" content="#fcfdfa" />
+  <link rel="icon" href="store_icon_512.png" />
+  <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="assets/site.css" />
+  <script src="assets/site.js" defer></script>
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/" />
 
@@ -30,637 +36,168 @@
   }
   </script>
 
-  <style>
-    :root {
-      --bg: #0b0f17;
-      --surface: #131a26;
-      --surface-hover: #192232;
-      --border: #243044;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #10b981;
-      --accent-hover: #059669;
-      --accent-soft: rgba(16, 185, 129, 0.12);
-      --blue: #38bdf8;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    a { color: inherit; text-decoration: none; }
-
-    a:focus-visible {
-      outline: 2px solid var(--blue);
-      outline-offset: 3px;
-      border-radius: 6px;
-    }
-
-    .container {
-      max-width: 1060px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    header {
-      border-bottom: 1px solid var(--border);
-      padding: 14px 0;
-      position: sticky;
-      top: 0;
-      background: rgba(11, 15, 23, 0.92);
-      backdrop-filter: blur(10px);
-      z-index: 10;
-    }
-
-    .nav {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px 20px;
-    }
-
-    .brand {
-      font-weight: 700;
-      font-size: 1.15rem;
-      letter-spacing: -0.02em;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .brand-badge {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      font-size: 0.75rem;
-      padding: 2px 9px;
-      border-radius: 999px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-
-    .nav-links {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 18px;
-      font-size: 0.92rem;
-      color: var(--muted);
-    }
-
-    .nav-links a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 40px;
-      padding: 4px 2px;
-      transition: color 0.15s ease;
-    }
-
-    .nav-links a:hover { color: var(--text); }
-
-    section[id] { scroll-margin-top: 84px; }
-
-    .hero {
-      padding: 68px 0 48px;
-      text-align: center;
-    }
-
-    .pill {
-      display: inline-block;
-      background: var(--accent-soft);
-      color: var(--accent);
-      border: 1px solid rgba(16, 185, 129, 0.25);
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin-bottom: 20px;
-    }
-
-    h1 {
-      font-size: clamp(2rem, 4.5vw, 3.2rem);
-      font-weight: 800;
-      line-height: 1.15;
-      letter-spacing: -0.03em;
-      max-width: 840px;
-      margin: 0 auto 20px;
-    }
-
-    .hero p {
-      font-size: 1.1rem;
-      color: var(--muted);
-      max-width: 700px;
-      margin: 0 auto 32px;
-    }
-
-    .cta-group {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-
-    .btn-primary,
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 48px;
-      border-radius: 10px;
-      font-size: 1rem;
-      padding: 12px 24px;
-      transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
-    }
-
-    .btn-primary {
-      background: var(--accent);
-      color: #042f2e;
-      font-weight: 700;
-    }
-
-    .btn-primary:hover {
-      background: var(--accent-hover);
-      color: #ffffff;
-      transform: translateY(-1px);
-    }
-
-    .btn-secondary {
-      background: var(--surface);
-      color: var(--text);
-      border: 1px solid var(--border);
-      font-weight: 600;
-    }
-
-    .btn-secondary:hover {
-      background: var(--surface-hover);
-      border-color: #3b4d6b;
-    }
-
-    .meta-note {
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-
-    section { padding: 44px 0; }
-
-    .section-title {
-      font-size: 1.65rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      margin-bottom: 10px;
-    }
-
-    .section-sub {
-      color: var(--muted);
-      margin-bottom: 28px;
-      max-width: 680px;
-    }
-
-    .release-banner {
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(56, 189, 248, 0.08));
-      border: 1px solid rgba(16, 185, 129, 0.28);
-      border-radius: 16px;
-      padding: 26px 28px;
-    }
-
-    .release-header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-
-    .release-header h2 {
-      font-size: 1.35rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-
-    .release-link {
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--accent);
-    }
-
-    .release-link:hover { text-decoration: underline; }
-
-    .release-list {
-      list-style: none;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 12px 24px;
-    }
-
-    .release-list li {
-      font-size: 0.94rem;
-      color: var(--muted);
-      padding-left: 16px;
-      position: relative;
-    }
-
-    .release-list li::before {
-      content: "•";
-      color: var(--accent);
-      font-weight: 700;
-      position: absolute;
-      left: 0;
-    }
-
-    .release-list strong { color: var(--text); }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 18px;
-    }
-
-    .hub-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 16px;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 24px;
-    }
-
-    .card h3 {
-      font-size: 1.1rem;
-      margin-bottom: 8px;
-      color: var(--text);
-    }
-
-    .card p {
-      font-size: 0.94rem;
-      color: var(--muted);
-    }
-
-    .hub-list {
-      list-style: none;
-      margin-top: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-
-    .tag {
-      display: inline-block;
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--blue);
-      margin-bottom: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .roles {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-    }
-
-    .role-box {
-      background: var(--surface);
-      border-left: 3px solid var(--accent);
-      border-top: 1px solid var(--border);
-      border-right: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 20px;
-    }
-
-    .role-box strong {
-      display: block;
-      font-size: 1.02rem;
-      margin-bottom: 6px;
-    }
-
-    .role-box span {
-      font-size: 0.92rem;
-      color: var(--muted);
-    }
-
-    .faq-list {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .faq-item {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px 24px;
-    }
-
-    .faq-item h4 {
-      font-size: 1.02rem;
-      margin-bottom: 6px;
-      color: var(--text);
-    }
-
-    .faq-item p {
-      font-size: 0.94rem;
-      color: var(--muted);
-    }
-
-    code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.88em;
-      background: rgba(148, 163, 184, 0.12);
-      padding: 2px 6px;
-      border-radius: 5px;
-      color: var(--text);
-    }
-
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 32px 0 48px;
-      margin-top: 32px;
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-
-    .footer-inner {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-    }
-
-    .footer-links {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px 20px;
-    }
-
-    .footer-links a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 40px;
-    }
-
-    .footer-links a:hover { color: var(--text); }
-
-    @media (max-width: 720px) {
-      .container { padding: 0 18px; }
-      .hero { padding: 48px 0 36px; }
-      section { padding: 34px 0; }
-      .cta-group { flex-direction: column; }
-      .btn-primary, .btn-secondary { width: 100%; }
-      .release-banner { padding: 20px; }
-      .grid, .hub-grid { grid-template-columns: 1fr; }
-    }
-  </style>
+  
   <link rel="canonical" href="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/" />
   <script data-goatcounter="https://whiskass.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
-<body>
-
-  <header>
-    <div class="container nav">
-      <div class="brand">
-        <span>NotaBigDeal</span>
-        <span class="brand-badge">v1.5.1 Android</span>
-      </div>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#whats-new">v1.5.1</a>
-        <a href="#workspaces">Workspaces</a>
-        <a href="#features">Engines</a>
-        <a href="#roles">Who It's For</a>
-        <a href="#faq">FAQ</a>
-        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">GitHub</a>
-      </nav>
+<body id="top">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#008464"/><path d="M10 28V15l9 9L30 11m-9 0h9v9" fill="none" stroke="white" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="android" viewBox="0 0 24 24"><path fill="currentColor" d="M17.52 8.67 19.5 5.2a.55.55 0 0 0-.96-.54l-2.02 3.55A12.6 12.6 0 0 0 12 7.38c-1.6 0-3.13.29-4.52.83L5.46 4.66a.55.55 0 0 0-.96.54l1.98 3.47C2.95 10.36.55 13.72.2 17.73h23.6c-.35-4.01-2.75-7.37-6.28-9.06ZM6.56 14.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm10.88 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" fill-rule="evenodd"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="bars" viewBox="0 0 24 24"><path d="M4 20v-6m6 6V9m6 11V5m5 15H2"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M2 12h20M8 9h8m-8 6h6"/></symbol>
+  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 4.5l9 5"/></symbol>
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6"/></symbol>
+  <symbol id="percent" viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/></symbol>
+</svg>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>NotaBigDeal</a>
+    <nav>
+      <a href="#features" data-ru="Возможности">Features</a>
+      <a href="#demo" data-ru="Попробовать">Live demo</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator">GitHub <svg class="icon"><use href="#external"/></svg></a>
+    </nav>
+    <div class="actions">
+      <div class="langs"><button lang="en" aria-pressed="true">EN</button><button lang="ru" aria-pressed="false">RU</button></div>
+      <a class="btn small" aria-label="Download APK" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="icon"><use href="#down"/></svg><span data-ru="Скачать APK">Download APK</span></a>
     </div>
-  </header>
-
-  <main class="container">
-    <section class="hero">
-      <div class="pill">Offline-First Commercial Negotiation Workstation</div>
-      <h1>Protect Your Deal Margin at the Negotiation Table</h1>
-      <p>
-        Model B2B margins, payment terms, and landed costs on Android. Compare financing options and turn your calculations into PDF proposals or CSV reports for deal review.
-      </p>
-      <div class="cta-group">
-        <a class="btn-primary" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" target="_blank" rel="noopener" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click">
-          Download v1.5.1 Signed APK
-        </a>
-        <a class="btn-secondary" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">
-          View Source &amp; Docs on GitHub
-        </a>
-        <a class="btn-secondary" href="https://alternativeto.net/software/notabigdeal/" target="_blank" rel="noopener">
-          Listed on AlternativeTo
-        </a>
+  </div>
+</header>
+<main>
+<section class="hero">
+  <div class="wrap split">
+    <div class="pitch">
+      <div class="eyebrow"><span class="dot"></span><span data-ru="B2B-калькулятор для Android">B2B calculator for Android</span></div>
+      <h1><span data-ru="Сколько принесёт">What’s the deal</span><br>
+        <span class="mark"><span data-ru="эта сделка?">really worth?</span>
+          <svg viewBox="0 0 420 23" preserveAspectRatio="none" aria-hidden="true"><path d="M5 18Q155 -4 412 11Q321 5 124 18" fill="none" stroke="#52d9aa" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </h1>
+      <p data-ru="Клиент просит скидку или отсрочку? Узнайте, как изменится прибыль и что попросить взамен. Прямо на встрече, даже без интернета.">A buyer wants a discount or more time to pay. See what it costs, how much profit you’ll keep and what to ask for in return. Even offline.</p>
+      <div class="buttons">
+        <a class="btn" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="robot"><use href="#android"/></svg><span data-ru="Скачать для Android">Get it for Android</span></a>
+        <a class="demo-link" href="#demo"><span data-ru="Проверить на примере">Try a deal</span><svg class="icon"><use href="#go"/></svg></a>
       </div>
-      <div class="meta-note">
-        Free &amp; open-source (AGPLv3) &bull; Android 8.0+ &bull; Offline calculations
-      </div>
-    </section>
-
-    <section id="whats-new">
-      <div class="release-banner">
-        <div class="release-header">
-          <h2>What&rsquo;s New in v1.5.1</h2>
-          <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1" target="_blank" rel="noopener">View v1.5.1 on GitHub &rarr;</a>
-        </div>
-        <ul class="release-list">
-          <li><strong>Separate monthly overpayments:</strong> Enter one amount during the grace period and a different amount after it ends.</li>
-          <li><strong>Accurate loan totals:</strong> The schedule, payment summary, and PDF use the correct amounts for each period.</li>
-        </ul>
-        <details>
-          <summary>Changes in v1.5.0 and v1.4.9</summary>
-          <ul class="release-list">
-            <li><strong>v1.5.0:</strong> Choose whether to apply a central bank rate during the grace period or after it ends.</li>
-            <li><strong>v1.4.9:</strong> Check official central bank rates for eight currencies. Standard import VAT presets were updated to 22% for Russia and 16% for Kazakhstan.</li>
-          </ul>
-        </details>
-        <details>
-          <summary>Changes in v1.4.8</summary>
-          <ul class="release-list">
-            <li><strong>Loan snapshots:</strong> An explicit 0% post-grace rate stays at 0% when a saved deal is reopened.</li>
-            <li><strong>Plan vs. actual:</strong> Recorded zeros are preserved, and incomplete actuals stay pending across the app and exports. Only complete actuals can be transferred to P&amp;L.</li>
-            <li><strong>Payment terms:</strong> If a planned price already reflects net present value, the plan no longer deducts the cost of deferral a second time.</li>
-            <li><strong>Break-even:</strong> The minimum whole-unit quantity is calculated before display rounding. The app, PDF, and CSV use that same quantity.</li>
-            <li><strong>Reverse landed cost:</strong> The budget is shown separately from the calculated total, which matches the itemized breakdown.</li>
-            <li><strong>Multi-currency financing:</strong> A missing exchange rate on a tranche with zero allocation no longer blocks the calculation for funded tranches.</li>
-          </ul>
-        </details>
-      </div>
-    </section>
-
-    <section id="workspaces">
-      <h2 class="section-title">4 Workspaces, 17 Integrated Modules</h2>
-      <p class="section-sub">
-        Numbers flow end-to-end across modules—from import landed cost and SKU basket pricing to WACC financing and CFO sign-off.
-      </p>
-      <div class="hub-grid">
-        <div class="card">
-          <div class="tag">Tab 1 &bull; 5 Modules</div>
-          <h3>Pricing</h3>
-          <ul class="hub-list">
-            <li>Margin &amp; Markup (tax-aware)</li>
-            <li>Price Waterfall (RSP &rarr; Net-Net)</li>
-            <li>Give-Get, SKU Basket &amp; Rebates</li>
-            <li>Promo Lift Break-Even</li>
-            <li>KAM BATNA Corridor &amp; SLA Penalties</li>
-          </ul>
-        </div>
-        <div class="card">
-          <div class="tag">Tab 2 &bull; 6 Modules</div>
-          <h3>Finance</h3>
-          <ul class="hub-list">
-            <li>Credit &amp; Loan Amortization + IRR</li>
-            <li>Live FX &amp; Central Bank Feeds</li>
-            <li>Payment Terms NPV &amp; Early-Pay</li>
-            <li>NWC Cash Gap &amp; Factoring vs Overdraft</li>
-            <li>Multi-CCY Debt Basket &amp; FX Stress/ROIC</li>
-          </ul>
-        </div>
-        <div class="card">
-          <div class="tag">Tab 3 &bull; 6 Modules</div>
-          <h3>Import &amp; P&amp;L</h3>
-          <ul class="hub-list">
-            <li>FOB Landed Cost &amp; Reverse Solver</li>
-            <li>Contract P&amp;L, EBITDA &amp; Break-Even</li>
-            <li>12-Month Cohort ROI &amp; CAC Payback</li>
-            <li>McKinsey / DuPont Tornado Drivers</li>
-            <li>Plan-Fact Variance Bridge &amp; SaaS Funnel</li>
-          </ul>
-        </div>
-        <div class="card">
-          <div class="tag">Tab 4 &bull; Executive</div>
-          <h3>Deal Vault</h3>
-          <ul class="hub-list">
-            <li>Deal Approval &amp; Traffic-Light Scoring</li>
-            <li>Client Negotiation History &amp; CRM</li>
-            <li>2-Page Vector A4 &amp; One-Pager PDF</li>
-            <li>UTF-8 Excel/CSV Ledger Export</li>
-            <li>Optional Google Sign-In Cloud Sync</li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <section id="features">
-      <h2 class="section-title">Core Financial Engines</h2>
-      <p class="section-sub">
-        Every concession has a hidden cost. Model discounts, payment delays, rebates, factoring fees, and logistics expenses in seconds before shaking hands.
-      </p>
-      <div class="grid">
-        <div class="card">
-          <div class="tag">Margin Protection</div>
-          <h3>Net-Net Margin Waterfall</h3>
-          <p>
-            Track true profitability from shelf/list price down to Pocket Margin after invoice discounts, volume bonuses, retro-rebates, logistics, and tax impact.
-          </p>
-        </div>
-        <div class="card">
-          <div class="tag">Working Capital</div>
-          <h3>WACC, CCC &amp; Factoring</h3>
-          <p>
-            Quantify Net-30/60/90 payment delay cost using WACC, model Cash Conversion Cycle (DSO + DIO &minus; DPO), and compare invoice factoring against bank overdrafts.
-          </p>
-        </div>
-        <div class="card">
-          <div class="tag">Negotiation Strategy</div>
-          <h3>Give-Get &amp; KAM Corridor</h3>
-          <p>
-            Never give a unilateral discount. Calculate margin-neutral counter-demands, enforce Target/Walk-Away BATNA guardrails, and price SLA fill-rate penalties.
-          </p>
-        </div>
-        <div class="card">
-          <div class="tag">Import &amp; Sensitivity</div>
-          <h3>FOB Landed Cost &amp; Tornado</h3>
-          <p>
-            Convert FOB supplier quotes with duties, freight, and VAT into unit warehouse cost—then stress-test profit leverage across price, COGS, FX, and volume.
-          </p>
-        </div>
-        <div class="card">
-          <div class="tag">Intelligence &amp; OCR</div>
-          <h3>Dual-Core AI Audit &amp; Scanner</h3>
-          <p>
-            Run an optional Gemini deal-risk audit when online or use local risk scoring offline. Capture invoices and supplier quotes with the camera or Android Photo Picker.
-          </p>
-        </div>
-        <div class="card">
-          <div class="tag">Field Ready &amp; Sync</div>
-          <h3>Offline-First + Executive Export</h3>
-          <p>
-            Built natively with Kotlin and Jetpack Compose, keeping workspace drafts offline in Android <code>SharedPreferences</code> with optional Google Sign-In Firestore Vault sync and Boardroom PDF/CSV export.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <section id="roles">
-      <h2 class="section-title">Built for B2B Revenue &amp; Finance Leaders</h2>
-      <p class="section-sub">
-        Designed from real enterprise hardware, telecom, import, and distribution negotiation workflows.
-      </p>
-      <div class="roles">
-        <div class="role-box">
-          <strong>Key Account Managers (KAM)</strong>
-          <span>Defend pocket margin during annual contract renewals, promo campaigns, and retail/enterprise buyer pressure.</span>
-        </div>
-        <div class="role-box">
-          <strong>Business Development Managers (BDM)</strong>
-          <span>Structure multi-variable commercial proposals and export boardroom-ready PDF briefs on the spot.</span>
-        </div>
-        <div class="role-box">
-          <strong>CFOs &amp; Commercial Directors</strong>
-          <span>Standardize WACC cost-of-credit, hurdle ROIC guardrails, and traffic-light approval thresholds across the sales team.</span>
-        </div>
-      </div>
-    </section>
-
-    <section id="faq">
-      <h2 class="section-title">Frequently Asked Questions</h2>
-      <div class="faq-list">
-        <div class="faq-item">
-          <h4>Does NotaBigDeal work offline during live client meetings?</h4>
-          <p>Yes. The core financial calculators, local drafts, deal scoring, and PDF/CSV exports work offline. Live exchange-rate updates, cloud AI audits, and optional Google Sign-In and Firestore sync require an internet connection.</p>
-        </div>
-        <div class="faq-item">
-          <h4>How do I install NotaBigDeal on Android?</h4>
-          <p>Download the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" target="_blank" rel="noopener" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click">signed v1.5.1 APK</a> and open it on Android 8.0 or newer. If prompted, allow your browser or file manager to install the APK. Check the <a class="release-link" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1" target="_blank" rel="noopener">v1.5.1 release page</a> for the signed APK.</p>
-        </div>
-        <div class="faq-item">
-          <h4>What license does NotaBigDeal use?</h4>
-          <p>NotaBigDeal is free and open-source under <strong>AGPLv3</strong> (dual-licensed with a commercial option for closed-source or enterprise OEM distribution). There are no subscriptions, ads, or heavy CRM/CPQ setup requirements.</p>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <div class="container footer-inner">
-      <div>&copy; 2026 NotaBigDeal &bull; Built by Roman Snitko</div>
-      <div class="footer-links">
-        <a href="privacy.html">Privacy Policy</a>
-        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1" target="_blank" rel="noopener">Release v1.5.1</a>
-        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">GitHub Repository</a>
-        <a href="https://alternativeto.net/software/notabigdeal/" target="_blank" rel="noopener">AlternativeTo</a>
-      </div>
+      <div class="meta"><span data-ru="Бесплатно">Free</span><i></i> Android 8.0+ <i></i> <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1">APK v1.5.1</a></div>
     </div>
-  </footer>
-
+    <div class="art">
+      <div class="halo"></div>
+      <svg class="orbit" viewBox="0 0 540 540" aria-hidden="true">
+        <circle cx="270" cy="270" r="257" fill="none" stroke="#88c9b6" stroke-dasharray="4 7"/>
+        <g fill="#008969"><path d="M61 93q0 23-22 24 22 1 22 24 1-23 23-24-22-1-23-24Z"/><path d="M88 84q0 11-11 12 11 1 11 12 1-11 11-12-10-1-11-12Z"/></g>
+        <path d="M475 371q0 25-24 26 24 1 24 26 1-25 25-26-24-1-25-26Z" fill="#ffb751"/>
+      </svg>
+      <div class="phone"><img src="assets/deal_approval.webp" fetchpriority="high" width="620" height="1343" alt="NotaBigDeal · Deal approval &amp; scoring"></div>
+      <div class="float metric" aria-hidden="true">
+        <span data-ru="Маржа сделки">Deal margin</span>
+        <strong data-ru="37,1%">37.1%</strong>
+        <svg viewBox="0 0 158 45">
+          <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#1dcc99" stop-opacity=".28"/><stop offset="1" stop-color="#1dcc99" stop-opacity="0"/></linearGradient></defs>
+          <path fill="url(#fade)" d="M2 36 23 25 38 29 60 15 83 21 98 13 112 18 130 14 153 3V45H2Z"/>
+          <path fill="none" stroke="#00a87a" stroke-linejoin="round" stroke-linecap="round" stroke-width="3" d="M2 36 23 25 38 29 60 15 83 21 98 13 112 18 130 14 153 3"/><circle cx="153" cy="3" r="4" fill="#00a87a"/>
+        </svg>
+      </div>
+      <div class="float verdict" aria-hidden="true"><b><svg class="icon"><use href="#check"/></svg></b><span data-ru="Сделка выгодна">Profitable deal</span></div>
+    </div>
+  </div>
+</section>
+<section id="features" class="wrap benefits">
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#swap"/></svg></div><h3 data-ru="Размен уступок">Counteroffers</h3><p data-ru="Узнайте, какой объём или срок оплаты окупит скидку.">See how many extra units or days of earlier payment would cover a discount.</p></article>
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#bars"/></svg></div><h3 data-ru="Реальная маржа">Real margin</h3><p data-ru="Вычтите бонусы, скидки и доставку из цены на полке.">See what’s left after rebates, fees and delivery.</p></article>
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#clock"/></svg></div><h3 data-ru="Цена отсрочки">Cost of credit</h3><p data-ru="Что выгоднее — скидка за предоплату или оплата через 60 дней?">Compare early payment with waiting for cash.</p></article>
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#scan"/></svg></div><h3 data-ru="ИИ-сканер">AI document scan</h3><p data-ru="Сфотографируйте документ и перенесите цифры в расчёт.">Turn a photo of a quote into a deal calculation.</p></article>
+</section>
+<section id="demo" class="wrap">
+  <noscript>Enable JavaScript to change the example below.</noscript>
+  <div class="demo">
+    <div>
+      <div class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#swap"/></svg><span data-ru="Проверьте сами">Try it here</span></div>
+      <h2><span data-ru="«Дайте скидку 5%, возьмём на 10% больше»">“5% off and we’ll buy 10% more.”</span></h2>
+      <p data-ru="Обычно клиент берёт 1 000 штук по 100 ₽. Себестоимость одной штуки — 70 ₽. Меняйте скидку и объём, чтобы сохранить валовую прибыль.">Your usual order is 1,000 units at $100 each. Each costs you $70. Move the sliders to see which offer protects your gross profit.</p>
+      <div class="answer" aria-live="polite"><b id="answer"><span data-ru="Предложите 1 200 штук по 95 ₽.">Offer 1,200 units at $95 each.</span></b><span id="reason">You need 20% more volume to keep the same gross profit.</span></div>
+    </div>
+    <div class="calculator">
+      <div class="calchead"><strong data-ru="Условия клиента">Buyer’s offer</strong><button id="reset" data-ru="Сбросить">Reset</button></div>
+      <label for="discount"><span data-ru="Скидка">Discount</span><output id="discountValue" for="discount">5%</output></label>
+      <input id="discount" type="range" min="0" max="35" value="5">
+      <label for="quantity"><span data-ru="Объём заказа">Order size</span><output id="quantityValue" for="quantity">1,100</output></label>
+      <input id="quantity" type="range" min="500" max="3000" step="10" value="1100">
+      <div class="comparison">
+        <div><span data-ru="Обычная прибыль">Usual profit</span><b id="usual">$30,000</b></div>
+        <div><span data-ru="На этих условиях">On these terms</span><b id="profit">$27,500</b></div>
+      </div>
+      <strong id="delta">−$2,500</strong>
+    </div>
+  </div>
+</section>
+<section id="workspaces" class="wrap tour">
+  <div class="screens">
+    <div class="phone"><img loading="lazy" src="assets/price_waterfall.webp" width="620" height="1343" alt="NotaBigDeal · Price waterfall"></div>
+    <div class="phone" hidden><img loading="lazy" src="assets/cash_gap.webp" width="620" height="1343" alt="NotaBigDeal · Cash gap"></div>
+    <div class="phone" hidden><img loading="lazy" src="assets/executive_one_pager.webp" width="620" height="1343" alt="NotaBigDeal · Negotiation brief"></div>
+  </div>
+  <div>
+    <div class="eyebrow"><span data-ru="Внутри NotaBigDeal">Inside NotaBigDeal</span></div>
+    <h2 data-ru="Три вопроса до подписания договора">Three questions to ask before you sign</h2>
+    <details class="feature" name="screens" open>
+      <summary><small>01</small><span data-ru="Куда ушла маржа?">Where did the margin go?</span></summary>
+      <p data-ru="Введите цену на полке. Вычтите НДС, долю торговой сети, скидки, ретро-бонусы и доставку. Сразу видно, сколько вы зарабатываете на единице товара.">Start with the shelf price. Deduct VAT, the retailer’s share, discounts, rebates and delivery. See how much you earn per unit and across the whole order.</p>
+    </details>
+    <details class="feature" name="screens">
+      <summary><small>02</small><span data-ru="Можно ли ждать 60 дней?">Can you afford to wait 60 days?</span></summary>
+      <p data-ru="Посмотрите, в какой момент между оплатой поставщику и поступлением денег от клиента возникнет кассовый разрыв. Сравните расходы на факторинг и овердрафт.">See when cash runs short between paying a supplier and getting paid. Compare the cost of factoring the invoice with using a bank overdraft.</p>
+    </details>
+    <details class="feature" name="screens">
+      <summary><small>03</small><span data-ru="Где предел уступок?">How far can you go?</span></summary>
+      <p data-ru="Минимальная цена, предельный бонус и максимальная отсрочка собраны на одном экране. Оцените риски, отправьте коллегам PDF или выгрузите расчёт в CSV для Excel.">Keep your price floor, rebate limit and maximum payment term on one screen. Review the risks, then share a PDF or export the numbers to CSV for Excel.</p>
+    </details>
+  </div>
+</section>
+<section id="roles" class="tools">
+  <div class="wrap">
+    <h2 data-ru="Что ещё умеет NotaBigDeal">More than pricing</h2>
+    <div class="toolgrid">
+      <article><svg class="icon" aria-hidden="true"><use href="#cube"/></svg><h3 data-ru="Себестоимость импорта">Import costs</h3><p data-ru="Добавьте фрахт, пошлины и НДС к цене поставщика. Или задайте бюджет и узнайте, по какой цене FOB ещё можно покупать товар.">Add freight, duty and VAT to a supplier quote, or start with a warehouse budget and find the highest FOB price you can pay.</p></article>
+      <article><svg class="icon" aria-hidden="true"><use href="#percent"/></svg><h3 data-ru="Кредиты и ставки">Loans and rates</h3><p data-ru="Проверьте ставки центробанков для восьми валют. Задайте разные платежи на льготный период и после него. Посмотрите, как изменится переплата.">Check central bank rates for eight currencies. Set different monthly payments during and after a grace period and compare the total interest.</p></article>
+      <article><svg class="icon" aria-hidden="true"><use href="#doc"/></svg><h3 data-ru="План и факт">Plan vs. actual</h3><p data-ru="Сохраните условия клиента и варианты сделки. После поставки разберите, как на прибыль повлияли объём, цена, себестоимость, задержки оплаты и штрафы.">Save client terms and deal scenarios. After delivery, trace the difference in profit back to changes in volume, price, cost, payment delays and penalties.</p></article>
+    </div>
+  </div>
+</section>
+<section id="faq" class="wrap faq">
+  <h2 data-ru="Частые вопросы">FAQ</h2>
+  <div>
+    <details><summary data-ru="Как установить приложение?">How do I install the app?</summary>
+      <p><span data-ru="Скачайте">Download the</span> <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><span data-ru="подписанный APK v1.5.1">signed APK v1.5.1</span></a> <span data-ru="и откройте его на Android 8.0 или новее. Если Android запросит разрешение на установку, выдайте его браузеру или файловому менеджеру, в котором открыли файл.">and open it on Android 8.0 or later. If Android asks, allow installation from the browser or file manager you used.</span></p>
+    </details>
+    <details><summary data-ru="Что работает без интернета?">What works offline?</summary>
+      <p data-ru="Основные расчёты, черновики, оценка риска и экспорт в PDF и CSV работают офлайн. Для обновления курсов и ставок, ИИ-сканера, облачного ИИ-анализа и синхронизации нужен интернет.">Core calculations, local drafts, risk scoring and PDF or CSV exports work offline. Rate updates, AI document scanning, cloud AI reviews and optional account sync need a connection.</p>
+    </details>
+    <details><summary data-ru="Как перенести цифры из документа?">Can I scan a supplier quote?</summary>
+      <p data-ru="Сфотографируйте предложение или выберите снимок из галереи. Сверьте распознанные ИИ цены, скидки и сроки с оригиналом и примените их к сделке.">Photograph the quote or select an image from your gallery. Review the terms extracted by AI before applying them to the deal.</p>
+    </details>
+    <details><summary data-ru="Приложение бесплатное?">Is NotaBigDeal free?</summary>
+      <p><span data-ru="Да. Приложение бесплатное, исходный код доступен по лицензии">Yes. The app is free to use and the source is available under</span> <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/blob/main/LICENSE">AGPLv3</a>. <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/blob/main/NOTICE"><span data-ru="Условия коммерческой лицензии">Commercial licensing options</span></a></p>
+    </details>
+  </div>
+</section>
+<section id="whats-new" class="wrap last">
+  <div><h2 data-ru="Готовы к следующим переговорам?">Ready for your next negotiation?</h2><a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1"><span data-ru="Примечания к релизу">Release notes</span> v1.5.1 <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a></div>
+  <a class="btn" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="icon" aria-hidden="true"><use href="#down"/></svg><span data-ru="Скачать APK">Download APK</span> v1.5.1</a>
+</section>
+</main>
+<footer class="wrap"><span>© 2026 NotaBigDeal · Roman Snitko</span>
+  <a href="privacy.html" data-ru="Конфиденциальность">Privacy</a>
+  <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1"><span data-ru="Релиз">Release</span> v1.5.1</a>
+  <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator">GitHub</a>
+  <a href="https://alternativeto.net/software/notabigdeal/">AlternativeTo</a>
+</footer>
 </body>
 </html>
