@@ -27,6 +27,25 @@ function calculate() {
   set('profit',money(profit));
   set('delta',delta === 0 ? (ru ? 'Прибыль та же' : 'Same profit') : (delta > 0 ? '+' : '') + money(delta));
   byId('delta').classList.toggle('gain',delta >= 0);
+  // Two outcomes only. Use exact integer comparisons before formatting.
+  const baselineWithDiscount = 1000 * perUnit;
+  const spread = profit - baselineWithDiscount;
+  const needed = base - baselineWithDiscount;
+  let hint;
+  if (rate === 0) {
+    hint = ru ? 'Без скидки привычный заказ сохраняет прибыль.' : 'At full price, the usual order preserves your profit.';
+  } else if (profit < base) {
+    hint = ru ? 'Даже весь обещанный заказ не окупит скидку.' : 'Even the full promised order falls short.';
+  } else if (profit === base) {
+    hint = ru ? 'Только при 100% исполнения прибыль останется прежней.' : 'Only full delivery of the promise breaks even.';
+  } else {
+    const pct = 3 * needed === 2 * spread ? '66⅔%' :
+      (10000 * needed % spread ? '≈ ' : '') +
+      (100 * needed / spread).toLocaleString(ru ? 'ru-RU' : 'en-US', {maximumFractionDigits: 2}) + '%';
+    hint = ru ? 'Если возможны только 1 000 или ' + format(units) + ' шт., порог окупаемости — ' + pct + ' вероятности большего заказа.' :
+      'If the buyer takes either 1,000 or ' + format(units) + ' units, the break-even chance of the larger order is ' + pct + '.';
+  }
+  set('threshold',hint);
   if (perUnit <= 0) {
     set('answer',ru ? 'Объём не окупит скидку.' : 'More units won’t cover this discount.');
     set('reason',ru ? 'Цена не превышает себестоимость. Уменьшите скидку до уровня ниже 30%.' : 'You’re selling at or below cost. Try a discount under 30%.');
@@ -64,7 +83,7 @@ switchLanguage(locale);
 [discount,quantity].forEach(input => input.addEventListener('input',calculate));
 byId('reset').addEventListener('click',() => {
   discount.value = 5;
-  quantity.value = 1100;
+  quantity.value = 1300;
   calculate();
 });
 const panels = document.querySelectorAll('.feature');

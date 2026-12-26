@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NotaBigDeal — B2B Deal &amp; Margin Calculator for Android</title>
-  <meta name="description" content="Calculate the cost of a discount, compare payment terms and make a counteroffer on your Android phone. Try the interactive deal calculator." />
+  <meta name="description" content="Track each round of a B2B negotiation. Price concessions, compare rebates and check how likely a larger order must be to pay off. Works offline on Android." />
   <meta name="keywords" content="NotaBigDeal, B2B financial calculator, Net-Net margin waterfall, WACC payment terms calculator, FOB landed cost, factoring vs overdraft, CPQ alternative Android, KAM negotiation app, BDM sales tool" />
   <meta property="og:title" content="NotaBigDeal — B2B Deal &amp; Margin Calculator" />
-  <meta property="og:description" content="Calculate the cost of a discount, compare payment terms and make a counteroffer on your Android phone. Try the interactive deal calculator." />
+  <meta property="og:description" content="Track each round of a B2B negotiation. Price concessions, compare rebates and check how likely a larger order must be to pay off. Works offline on Android." />
   <meta property="og:image" content="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/store_icon_512.png" />
   <meta name="theme-color" content="#fcfdfa" />
   <link rel="icon" href="store_icon_512.png" />
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="assets/site.css" />
-  <script src="assets/site.js" defer></script>
+  <script src="assets/site.js?v=1.6.0" defer></script>
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/" />
 
@@ -30,9 +30,9 @@
       "price": "0",
       "priceCurrency": "USD"
     },
-    "description": "Offline-first Android calculator for B2B pricing, financing, landed cost, and deal reviews, with PDF and CSV export.",
-    "downloadUrl": "https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk",
-    "softwareVersion": "1.5.1"
+    "description": "Offline Android calculator for negotiation rounds, discounts, rebates, financing and landed cost with local negotiation history and PDF and CSV export.",
+    "downloadUrl": "https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.6.0/NotaBigDeal-v1.6.0.apk",
+    "softwareVersion": "1.6.0"
   }
   </script>
 
@@ -50,6 +50,7 @@
   <symbol id="bars" viewBox="0 0 24 24"><path d="M4 20v-6m6 6V9m6 11V5m5 15H2"/></symbol>
   <symbol id="swap" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></symbol>
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></symbol>
   <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M2 12h20M8 9h8m-8 6h6"/></symbol>
   <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 4.5l9 5"/></symbol>
   <symbol id="doc" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6"/></symbol>
@@ -66,7 +67,7 @@
     </nav>
     <div class="actions">
       <div class="langs"><button lang="en" aria-pressed="true">EN</button><button lang="ru" aria-pressed="false">RU</button></div>
-      <a class="btn small" aria-label="Download APK" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="icon"><use href="#down"/></svg><span data-ru="Скачать APK">Download APK</span></a>
+      <a class="btn small" aria-label="Download APK" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.6.0/NotaBigDeal-v1.6.0.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="icon"><use href="#down"/></svg><span data-ru="Скачать APK">Download APK</span></a>
     </div>
   </div>
 </header>
@@ -80,12 +81,12 @@
           <svg viewBox="0 0 420 23" preserveAspectRatio="none" aria-hidden="true"><path d="M5 18Q155 -4 412 11Q321 5 124 18" fill="none" stroke="#52d9aa" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
       </h1>
-      <p data-ru="Клиент просит скидку или отсрочку? Узнайте, как изменится прибыль и что попросить взамен. Прямо на встрече, даже без интернета.">A buyer wants a discount or more time to pay. See what it costs, how much profit you’ll keep and what to ask for in return. Even offline.</p>
+      <p data-ru="На прошлой встрече вы уже дали скидку. Теперь клиент просит ещё и бонус. Посмотрите, сколько прибыли вы уступили и что попросить взамен. Даже без интернета.">Last time you agreed to a discount. Now the buyer wants a rebate too. See how much profit you’ve already given up and what to ask for in return. Even offline.</p>
       <div class="buttons">
-        <a class="btn" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="robot"><use href="#android"/></svg><span data-ru="Скачать для Android">Get it for Android</span></a>
+        <a class="btn" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.6.0/NotaBigDeal-v1.6.0.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="robot"><use href="#android"/></svg><span data-ru="Скачать для Android">Get it for Android</span></a>
         <a class="demo-link" href="#demo"><span data-ru="Проверить на примере">Try a deal</span><svg class="icon"><use href="#go"/></svg></a>
       </div>
-      <div class="meta"><span data-ru="Бесплатно">Free</span><i></i> Android 8.0+ <i></i> <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1">APK v1.5.1</a></div>
+      <div class="meta"><span data-ru="Бесплатно">Free</span><i></i> Android 8.0+ <i></i> <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.6.0">APK v1.6.0</a></div>
     </div>
     <div class="art">
       <div class="halo"></div>
@@ -109,31 +110,31 @@
   </div>
 </section>
 <section id="features" class="wrap benefits">
-  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#swap"/></svg></div><h3 data-ru="Размен уступок">Counteroffers</h3><p data-ru="Узнайте, какой объём или срок оплаты окупит скидку.">See how many extra units or days of earlier payment would cover a discount.</p></article>
-  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#bars"/></svg></div><h3 data-ru="Реальная маржа">Real margin</h3><p data-ru="Вычтите бонусы, скидки и доставку из цены на полке.">See what’s left after rebates, fees and delivery.</p></article>
-  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#clock"/></svg></div><h3 data-ru="Цена отсрочки">Cost of credit</h3><p data-ru="Что выгоднее — скидка за предоплату или оплата через 60 дней?">Compare early payment with waiting for cash.</p></article>
-  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#scan"/></svg></div><h3 data-ru="ИИ-сканер">AI document scan</h3><p data-ru="Сфотографируйте документ и перенесите цифры в расчёт.">Turn a photo of a quote into a deal calculation.</p></article>
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#swap"/></svg></div><h3 data-ru="Память переговоров">Negotiation Memory</h3><p data-ru="Вернитесь к любому раунду. Сравните новый вариант с тем, на что уже согласились.">Revisit any round. Compare the next offer with what you’ve already agreed to.</p></article>
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#bars"/></svg></div><h3 data-ru="Риск уступки">Concession risk</h3><p data-ru="Узнайте, какова должна быть вероятность большого заказа, чтобы скидка окупилась.">See how likely a larger order must be to make the discount pay off.</p></article>
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#clock"/></svg></div><h3 data-ru="Ретро-бонус">Deferred rebate</h3><p data-ru="Сравните скидку сегодня и бонус через полгода в сегодняшних деньгах.">Compare a discount now with a rebate in six months, both in today’s money.</p></article>
+  <article><div class="tile"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg></div><h3 data-ru="Строгий офлайн">Strict offline</h3><p data-ru="Отключите синхронизацию, облачный ИИ и обновление ставок перед встречей.">Pause sync, cloud AI, scanning and live rates before you sit down.</p></article>
 </section>
 <section id="demo" class="wrap">
   <noscript>Enable JavaScript to change the example below.</noscript>
   <div class="demo">
     <div>
       <div class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#swap"/></svg><span data-ru="Проверьте сами">Try it here</span></div>
-      <h2><span data-ru="«Дайте скидку 5%, возьмём на 10% больше»">“5% off and we’ll buy 10% more.”</span></h2>
-      <p data-ru="Обычно клиент берёт 1 000 штук по 100 ₽. Себестоимость одной штуки — 70 ₽. Меняйте скидку и объём, чтобы сохранить валовую прибыль.">Your usual order is 1,000 units at $100 each. Each costs you $70. Move the sliders to see which offer protects your gross profit.</p>
-      <div class="answer" aria-live="polite"><b id="answer"><span data-ru="Предложите 1 200 штук по 95 ₽.">Offer 1,200 units at $95 each.</span></b><span id="reason">You need 20% more volume to keep the same gross profit.</span></div>
+      <h2><span data-ru="«Дайте скидку 5%, возьмём на 30% больше»">“5% off and we’ll buy 30% more.”</span></h2>
+      <p data-ru="Обычно клиент берёт 1 000 штук по 100 ₽. Себестоимость — 70 ₽. Скидка действует на весь заказ, даже если клиент купит привычную тысячу. Передвигайте ползунки и следите за порогом окупаемости.">The buyer usually takes 1,000 units at $100 each. Each costs $70. They get the discount even if they only buy the usual 1,000. Move the sliders to see when the deal pays off.</p>
+      <div class="answer" aria-live="polite"><b id="answer">At least 1,200 units at $95 each.</b><span id="reason">This order covers your original gross profit.</span><span id="threshold">Break-even chance of the larger order — 66⅔%.</span></div>
     </div>
     <div class="calculator">
       <div class="calchead"><strong data-ru="Условия клиента">Buyer’s offer</strong><button id="reset" data-ru="Сбросить">Reset</button></div>
       <label for="discount"><span data-ru="Скидка">Discount</span><output id="discountValue" for="discount">5%</output></label>
       <input id="discount" type="range" min="0" max="35" value="5">
-      <label for="quantity"><span data-ru="Объём заказа">Order size</span><output id="quantityValue" for="quantity">1,100</output></label>
-      <input id="quantity" type="range" min="500" max="3000" step="10" value="1100">
+      <label for="quantity"><span data-ru="Объём заказа">Order size</span><output id="quantityValue" for="quantity">1,300</output></label>
+      <input id="quantity" type="range" min="1000" max="3000" step="10" value="1300">
       <div class="comparison">
         <div><span data-ru="Обычная прибыль">Usual profit</span><b id="usual">$30,000</b></div>
-        <div><span data-ru="На этих условиях">On these terms</span><b id="profit">$27,500</b></div>
+        <div><span data-ru="На этих условиях">On these terms</span><b id="profit">$32,500</b></div>
       </div>
-      <strong id="delta">−$2,500</strong>
+      <strong id="delta" class="gain">+$2,500</strong>
     </div>
   </div>
 </section>
@@ -174,7 +175,13 @@
   <h2 data-ru="Частые вопросы">FAQ</h2>
   <div>
     <details><summary data-ru="Как установить приложение?">How do I install the app?</summary>
-      <p><span data-ru="Скачайте">Download the</span> <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><span data-ru="подписанный APK v1.5.1">signed APK v1.5.1</span></a> <span data-ru="и откройте его на Android 8.0 или новее. Если Android запросит разрешение на установку, выдайте его браузеру или файловому менеджеру, в котором открыли файл.">and open it on Android 8.0 or later. If Android asks, allow installation from the browser or file manager you used.</span></p>
+      <p><span data-ru="Скачайте">Download the</span> <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.6.0/NotaBigDeal-v1.6.0.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><span data-ru="подписанный APK v1.6.0">signed APK v1.6.0</span></a> <span data-ru="и откройте его на Android 8.0 или новее. Если Android запросит разрешение на установку, выдайте его браузеру или файловому менеджеру, в котором открыли файл.">and open it on Android 8.0 or later. If Android asks, allow installation from the browser or file manager you used.</span></p>
+    </details>
+    <details><summary data-ru="Как вернуться к предыдущему раунду?">Can I revisit an earlier offer?</summary>
+      <p data-ru="Откройте «Цены → Память переговоров», выберите переговоры и нажмите «Рассчитать вариант» у нужного раунда. Только принятые условия влияют на общий итог. История этого модуля хранится на телефоне.">Open Pricing → Negotiation Memory, select a negotiation and choose Model alternative on any round. Only accepted terms affect the running total. This history stays on your device.</p>
+    </details>
+    <details><summary data-ru="Как включить строгий офлайн?">How do I enable Strict offline?</summary>
+      <p data-ru="В разделе «Сделки» включите «Строгий офлайн», подтвердите закрытие и снова откройте приложение. Пока режим включён, синхронизация, вход через Google, облачный ИИ, OCR и обновления курсов и ставок отключены.">In the Vault, enable Strict offline, confirm and reopen the app. Google sign-in, sync, cloud AI, document scanning and live rate updates stay off until you switch back.</p>
     </details>
     <details><summary data-ru="Что работает без интернета?">What works offline?</summary>
       <p data-ru="Основные расчёты, черновики, оценка риска и экспорт в PDF и CSV работают офлайн. Для обновления курсов и ставок, ИИ-сканера, облачного ИИ-анализа и синхронизации нужен интернет.">Core calculations, local drafts, risk scoring and PDF or CSV exports work offline. Rate updates, AI document scanning, cloud AI reviews and optional account sync need a connection.</p>
@@ -188,13 +195,13 @@
   </div>
 </section>
 <section id="whats-new" class="wrap last">
-  <div><h2 data-ru="Готовы к следующим переговорам?">Ready for your next negotiation?</h2><a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1"><span data-ru="Примечания к релизу">Release notes</span> v1.5.1 <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a></div>
-  <a class="btn" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="icon" aria-hidden="true"><use href="#down"/></svg><span data-ru="Скачать APK">Download APK</span> v1.5.1</a>
+  <div><h2 data-ru="Готовы к следующим переговорам?">Ready for your next negotiation?</h2><a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.6.0"><span data-ru="Примечания к релизу">Release notes</span> v1.6.0 <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a></div>
+  <a class="btn" href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.6.0/NotaBigDeal-v1.6.0.apk" data-goatcounter-click="apk-download" data-goatcounter-title="APK download click"><svg class="icon" aria-hidden="true"><use href="#down"/></svg><span data-ru="Скачать APK">Download APK</span> v1.6.0</a>
 </section>
 </main>
 <footer class="wrap"><span>© 2026 NotaBigDeal · Roman Snitko</span>
   <a href="privacy.html" data-ru="Конфиденциальность">Privacy</a>
-  <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.5.1"><span data-ru="Релиз">Release</span> v1.5.1</a>
+  <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.6.0"><span data-ru="Релиз">Release</span> v1.6.0</a>
   <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator">GitHub</a>
   <a href="https://alternativeto.net/software/notabigdeal/">AlternativeTo</a>
 </footer>

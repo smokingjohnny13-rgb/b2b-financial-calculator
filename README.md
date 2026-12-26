@@ -2,13 +2,19 @@
 
 **English** · [Русский](README_RU.md)
 
-> “Give us 5% off and we’ll order 10% more.” Would you take the deal?
+> “We agreed on 5% last week. Can you add a 3% rebate?”
 
-With **NotaBigDeal**, you can run the numbers while the buyer is still at the table. Enter your price, unit cost, discount and order size to see what the offer does to your profit and how much volume to ask for in return.
+**NotaBigDeal** keeps track of what you’ve already given away. Before you say yes, check what the next concession costs, what the buyer offered in return and how much margin you have left. Right on your Android phone, even offline.
 
-**[Download the v1.5.1 APK](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.5.1/NotaBigDeal-v1.5.1.apk)** · Android 8.0+ · [Website](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/) · [Latest release](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/latest)
+**[Download the v1.6.0 APK](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.6.0/NotaBigDeal-v1.6.0.apk)** · Android 8.0+ · [Website](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/) · [Latest release](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.6.0)
 
-## What does that discount cost?
+## Pick up where the last meeting ended
+
+Open **Pricing → Negotiation Memory**. Save the opening offer, set a margin floor and record each round. Only accepted terms change the running total. Revisit any offer to try a different response without rewriting the history.
+
+On a $100,000 order that costs you $70,000, a 5% discount cuts profit from $30,000 to $25,000. Add a 3% rebate on the original order value and you keep $22,000. **You’ve given up $8,000, or 26.67% of your starting profit.** Base the rebate on the discounted invoice instead and you keep $22,150.
+
+## “Give us 5% off and we’ll order 10% more.” Would you take it?
 
 Say you sell 1,000 units at $100 each. Each unit costs you $70. Here’s how the offer plays out if your unit cost stays the same.
 
@@ -23,6 +29,10 @@ You’d ship 100 more units and earn **$2,500 less**. You need **20% more volume
 **“We can do $95 if you order at least 1,200 units.”**
 
 Try your own numbers under **Pricing → Promo Lift**. If the buyer can’t commit to more volume, use **Give-Get** to see how much faster they’d need to pay or how far they’d need to trim their rebate.
+
+**What if the extra volume is only a promise?** In **Pricing → Concession risk**, compare a full, partial or unchanged order. At 1,300 units you earn $32,500. At 1,000 you earn $25,000. With just those two outcomes, you need a **two-thirds chance** of the larger order to break even. Enter your own odds or see how past orders and payment delays would play out today.
+
+**5% now or 5% in six months?** Under **Finance → Deferred rebate**, enter the payout date and cost of capital. Compare both options in today’s money on the same invoice amount.
 
 <p align="center">
   <img src="app/src/main/assets/screenshots/price_waterfall.jpg" width="30%" alt="Price waterfall showing what the supplier keeps" />
@@ -47,6 +57,8 @@ Try your own numbers under **Pricing → Promo Lift**. If the buyer can’t comm
 - **After delivery**, compare actual results with the plan under **Import & P&L**. See how much of the profit difference came from price, volume, unit cost, payment delays and penalties.
 
 Save customer terms and deal scenarios in the **Vault** so you can pick up where you left off at the next meeting.
+
+**For a private meeting**, turn on **Strict offline** in the Vault and reopen the app. It skips cloud sign-in, sync, AI scanning, online audits and live rates. Negotiation Memory stays on this device even after you switch back. Delete a negotiation from its own history.
 
 **Core calculations work offline.** Document scanning, fresh exchange and policy rates, and deal sync with a Google account require internet access. The app is available in English and Russian.
 
