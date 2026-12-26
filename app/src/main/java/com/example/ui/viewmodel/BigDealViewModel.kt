@@ -370,7 +370,7 @@ class BigDealViewModel(
 
     private fun observeWorkspaceChanges() = merge(
         *listOf(
-            selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
+            session.negotiation.values, selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
             appLanguage, isDarkTheme, isPrivacyModeEnabled, customCurrencies,
             fxCountryRegion, isClientCountryEnabled, fxRateMode, fxSelectedPointId,
             isFxAutoBestEnabled, fxLastUpdatedAt, fxAvailablePoints,
@@ -1131,6 +1131,7 @@ class BigDealViewModel(
     }
 
     fun loadDeal(deal: SavedDeal) {
+        session.negotiation.clear()
         dealTitle.value = deal.title
         clientName.value = deal.clientName
         selectedCurrency.value = deal.currencyCode
@@ -1487,7 +1488,7 @@ class BigDealViewModel(
     fun applyOcrExtractedData(rawData: OcrExtractedDealData) {
         val data = CommercialOcrScanner.sanitizeOcrResult(rawData)
         if (data.clientName.isNotBlank()) {
-            clientName.value = data.clientName
+            session.useClient(data.clientName)
         }
         session.syncCurrencyIfKnown(data.currencyCode)
         data.shelfPriceRsp?.let {

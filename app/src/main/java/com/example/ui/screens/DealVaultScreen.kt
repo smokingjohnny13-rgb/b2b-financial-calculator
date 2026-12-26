@@ -935,7 +935,7 @@ fun DealVaultScreen(
                 Button(
                     onClick = {
                         viewModel.dealTitle.value = saveTitleInput
-                        viewModel.clientName.value = saveClientInput
+                        viewModel.session.useClient(saveClientInput)
                         viewModel.saveCurrentDeal()
                         showSaveDialog = false
                     },
