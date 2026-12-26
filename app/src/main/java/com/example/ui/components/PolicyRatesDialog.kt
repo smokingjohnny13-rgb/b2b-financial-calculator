@@ -139,11 +139,13 @@ private fun PolicyRatesDialog(
                     )
                 }
 
-                TextButton(onClick = { uriHandler.openUri(series.sourceUrl) }) {
+                TextButton(enabled = !com.example.util.OfflineMode.strict, onClick = { uriHandler.openUri(series.sourceUrl) }) {
                     Text("${tr("Source", "Источник")}: ${series.sourceName}")
                 }
 
-                if (loading) {
+                if (com.example.util.OfflineMode.strict) {
+                    Text(tr("Strict offline · cached rates only", "Строгий офлайн · только сохранённые ставки"))
+                } else if (loading) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                 } else {
                     OutlinedButton(onClick = {

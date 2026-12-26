@@ -15,9 +15,9 @@ import com.example.ui.viewmodel.BigDealViewModel
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
-    val authRepository: AuthRepository by lazy { AuthRepository(appContext) }
-    val dealRepository: DealRepository by lazy { DealRepository(appContext) }
-    val clientRepository: ClientNegotiationRepository by lazy { ClientNegotiationRepository(appContext) }
+    val authRepository: AuthRepository by lazy { if (com.example.util.OfflineMode.strict) AuthRepository() else AuthRepository(appContext) }
+    val dealRepository: DealRepository by lazy { if (com.example.util.OfflineMode.strict) DealRepository() else DealRepository(appContext) }
+    val clientRepository: ClientNegotiationRepository by lazy { if (com.example.util.OfflineMode.strict) ClientNegotiationRepository() else ClientNegotiationRepository(appContext) }
     val aiRiskAuditor: AiDealRiskAuditor by lazy { AiDealRiskAuditor() }
     val commercialOcrScanner: CommercialOcrScanner by lazy { CommercialOcrScanner() }
     val workspaceDraftStorage: WorkspaceDraftStorage by lazy { WorkspaceDraftStorage(appContext) }

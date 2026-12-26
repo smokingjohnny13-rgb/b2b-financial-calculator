@@ -577,6 +577,10 @@ class BigDealViewModel(
     }
 
     fun refreshLiveFxRates() {
+        if (com.example.util.OfflineMode.strict) {
+            session.emitLocalized("Strict offline · use a manual rate", "Строгий офлайн · введите курс вручную")
+            return
+        }
         if (session.isFxRatesRefreshing.value) return
         viewModelScope.launch {
             session.isFxRatesRefreshing.value = true
@@ -1436,6 +1440,7 @@ class BigDealViewModel(
         aiExport.exportVaultRegistryCsv(context, savedDeals.value)
 
     fun signInWithGoogle(activityContext: Context) {
+        if (com.example.util.OfflineMode.strict) return
         viewModelScope.launch {
             val result = authRepository.signInWithGoogle(activityContext)
             result.onSuccess { user ->
@@ -1476,12 +1481,14 @@ class BigDealViewModel(
             terms = paymentTermsResult.value,
             cashGap = cashGapResult.value,
             promo = promoResult.value,
-            forceLocal = forceLocal
+            forceLocal = forceLocal || com.example.util.OfflineMode.strict
         )
     }
 
     fun runLocalAudit() = runExpressAudit(forceLocal = true)
-    fun openOcrDialog() = aiExport.openOcrDialog()
+    fun openOcrDialog() {
+        if (!com.example.util.OfflineMode.strict) aiExport.openOcrDialog()
+    }
     fun closeOcrDialog() = aiExport.closeOcrDialog()
     fun scanDocumentBitmap(bitmap: Bitmap) = aiExport.scanDocumentBitmap(bitmap)
 

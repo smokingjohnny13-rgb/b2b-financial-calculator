@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import com.example.util.OfflineMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -191,6 +192,9 @@ fun DealVaultScreen(
             }
         }
 
+        item(key = "network_policy") {
+            NetworkPolicyCard(viewModel, currentUser?.uid.orEmpty(), isSyncing)
+        }
         if (vaultSubTab == 0) {
             item(key = "subtab_approval") {
                 DealApprovalScoringCard(viewModel = viewModel)
@@ -267,7 +271,10 @@ fun DealVaultScreen(
                         }
                     }
 
-                    if (currentUser == null) {
+                    if (OfflineMode.strict) {
+                        Text(tr("Cloud sync is off. Save rounds in Negotiation Memory for local storage.",
+                            "Синхронизация отключена. Для хранения раундов на телефоне используйте «Память переговоров»."))
+                    } else if (currentUser == null) {
                         Text(
                             text = tr(
                                 "Connect Google Account to backup deals and access real-time synchronized scenarios across your phone and tablet.",
@@ -941,7 +948,7 @@ fun DealVaultScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
                 ) {
-                    Text(tr("Save & Sync", "Сохранить и синхр."), color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(if (OfflineMode.strict) tr("Save locally", "Сохранить локально") else tr("Save & Sync", "Сохранить и синхр."), color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -996,4 +1003,43 @@ private fun VaultSubTabButton(
             )
         }
     }
+}
+
+@Composable
+private fun NetworkPolicyCard(vm: BigDealViewModel, owner: String, syncing: Boolean) {
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val strict = OfflineMode.strict
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Strict offline", "Строгий офлайн"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            Switch(checked = strict, enabled = !syncing && context is Activity,
+                onCheckedChange = { pending = true }, modifier = Modifier.testTag("strict_offline"))
+        }
+        Text(if (strict) tr("Local calculations only. No sync, online rates, cloud AI or OCR.",
+            "Только локальные расчёты. Синхронизация, онлайн-ставки, курсы, облачный ИИ и OCR отключены.")
+            else tr("Enable before a meeting to disable network services.",
+                "Включите перед встречей, чтобы отключить сетевые функции."), style = MaterialTheme.typography.bodySmall)
+        if (failed) Text(tr("Could not save setting", "Не удалось сохранить настройку"), color = MaterialTheme.colorScheme.error)
+    }
+    if (pending) AlertDialog(
+        onDismissRequest = { pending = false },
+        title = { Text(if (strict) tr("Allow online services?", "Разрешить сетевые функции?")
+            else tr("Switch to strict offline?", "Включить строгий офлайн?")) },
+        text = { Text(tr("The app will close. Reopen it to apply the change. Save your rounds first. Unsaved data may be lost. Sync can resume when you return online.",
+            "Приложение закроется. Откройте его снова для смены режима. Сначала сохраните раунды. Несохранённые данные могут быть потеряны. При возврате в обычный режим синхронизация может возобновиться.")) },
+        confirmButton = {
+            TextButton(enabled = !syncing, onClick = {
+                vm.saveDraftNow()
+                pending = false
+                if (OfflineMode.nextLaunch(context, !strict, owner)) {
+                    (context as Activity).finishAndRemoveTask()
+                    // Dispose of live SDK threads and sockets before starting a new policy.
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                } else failed = true
+            }) { Text(tr("Apply and close", "Применить и закрыть")) }
+        },
+        dismissButton = { TextButton(onClick = { pending = false }) { Text(tr("Cancel", "Отмена")) } }
+    )
 }

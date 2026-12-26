@@ -142,6 +142,12 @@ enum class AppModule(
         "Порог торга и штрафы SLA",
         Icons.Default.Handshake
     ),
+    MEMORY(
+        DealModuleCategory.PRICING,
+        "Negotiation Memory", "Память переговоров",
+        "Rounds and cumulative cost", "Раунды и цена уступок",
+        Icons.Default.Timeline
+    ),
     CONCESSION(
         DealModuleCategory.PRICING,
         "Concession risk", "Риск уступки",
@@ -443,6 +449,7 @@ private fun ModulesDirectoryView(
             ) {
                 pair.forEach { module ->
                     val (kpiText, accentColor) = when (module) {
+                        AppModule.MEMORY -> tr("History", "История") to EmeraldInk
                         AppModule.CONCESSION -> tr("Scenarios", "Сценарии") to EmeraldInk
                         AppModule.REBATE_TIMING -> tr("PV", "Стоимость") to CyanInk
                         AppModule.MARGIN_MARKUP ->
@@ -754,6 +761,7 @@ private fun SingleModuleWorkspace(
                                 onNavigateToTerms = { onJumpToModule(AppModule.PAYMENT_TERMS) },
                                 onNavigateToMarginSolver = { onJumpToModule(AppModule.MARGIN_MARKUP) }
                             )
+                            AppModule.MEMORY -> com.example.ui.components.NegotiationMemoryCard(viewModel)
                             AppModule.CONCESSION -> ConcessionCard(viewModel)
                             AppModule.REBATE_TIMING -> RebateTimingCard(viewModel)
                             AppModule.PROMO_BREAKEVEN -> PromoBreakEvenCard(viewModel = viewModel)

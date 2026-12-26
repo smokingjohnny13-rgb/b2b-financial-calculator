@@ -77,6 +77,7 @@ class PolicyRatesRepository internal constructor(
     fun cached(series: PolicyRateSeries): PolicyRateSnapshot? = cache.read(series)
 
     suspend fun refresh(series: PolicyRateSeries): PolicyRateSnapshot? {
+        if (com.example.util.OfflineMode.strict) return null
         val today = LocalDate.now(clock.withZone(ZoneId.of("UTC")))
         val payload = fetch(series.requestUrl, series.accept) ?: return null
         val observation = PolicyRateParser.parse(series, payload, today) ?: return null

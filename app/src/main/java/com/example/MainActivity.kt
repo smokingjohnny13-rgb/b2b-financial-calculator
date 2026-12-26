@@ -129,7 +129,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Configure App Check with launch intent before any UI or Firebase operations
-        configureAppCheck(this, intent)
+        com.example.util.OfflineMode.load(this)
+        if (!com.example.util.OfflineMode.strict) configureAppCheck(this, intent)
         enableEdgeToEdge()
 
         val appContainer = AppContainer(applicationContext)
@@ -358,7 +359,7 @@ fun BigDealAppRoot(
                                             .padding(horizontal = 4.dp, vertical = 1.dp)
                                     ) {
                                         Text(
-                                            text = "PRO",
+                                            text = if (com.example.util.OfflineMode.strict) "OFFLINE" else "PRO",
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = EmeraldInk
@@ -567,7 +568,7 @@ fun BigDealAppRoot(
                                     },
                                     modifier = Modifier.testTag("action_kam_one_pager")
                                 )
-                                DropdownMenuItem(
+                                if (!com.example.util.OfflineMode.strict) DropdownMenuItem(
                                     leadingIcon = {
                                         Icon(Icons.Default.DocumentScanner, contentDescription = null, tint = CyanInk)
                                     },
@@ -835,4 +836,3 @@ fun BigDealAppRoot(
     }
     }
 }
-
