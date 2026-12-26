@@ -66,6 +66,8 @@ import com.example.ui.components.FxStressTestCard
 import com.example.ui.components.HurdleRoicGuardrailCard
 import com.example.ui.components.KamNegotiationCard
 import com.example.ui.components.MultiCurrencyCreditCard
+import com.example.ui.components.ConcessionCard
+import com.example.ui.components.RebateTimingCard
 import com.example.ui.components.PaymentTermsCard
 import com.example.ui.components.PlanFactVarianceCard
 import com.example.ui.components.PriceWaterfallCard
@@ -140,6 +142,18 @@ enum class AppModule(
         "Порог торга и штрафы SLA",
         Icons.Default.Handshake
     ),
+    MEMORY(
+        DealModuleCategory.PRICING,
+        "Negotiation Memory", "Память переговоров",
+        "Rounds and cumulative cost", "Раунды и цена уступок",
+        Icons.Default.Timeline
+    ),
+    CONCESSION(
+        DealModuleCategory.PRICING,
+        "Concession risk", "Риск уступки",
+        "Order size & break-even odds", "Объём и порог окупаемости",
+        Icons.Default.Balance
+    ),
     LOAN_AMORT(
         DealModuleCategory.FINANCE,
         "Credit & Loan",
@@ -162,6 +176,12 @@ enum class AppModule(
         "Отсрочка платежа",
         "NPV & early-pay discount",
         "NPV и скидка за предоплату",
+        Icons.Default.Schedule
+    ),
+    REBATE_TIMING(
+        DealModuleCategory.FINANCE,
+        "Deferred rebate", "Ретро-бонус",
+        "Discount now or bonus later", "Скидка или бонус позже",
         Icons.Default.Schedule
     ),
     CASH_GAP_FACTORING(
@@ -429,6 +449,9 @@ private fun ModulesDirectoryView(
             ) {
                 pair.forEach { module ->
                     val (kpiText, accentColor) = when (module) {
+                        AppModule.MEMORY -> tr("History", "История") to EmeraldInk
+                        AppModule.CONCESSION -> tr("Scenarios", "Сценарии") to EmeraldInk
+                        AppModule.REBATE_TIMING -> tr("PV", "Стоимость") to CyanInk
                         AppModule.MARGIN_MARKUP ->
                             "${String.format(Locale.US, "%.1f", marginState.marginPct)}% ${tr("margin", "маржа")}" to EmeraldInk
                         AppModule.PRICE_WATERFALL ->
@@ -738,6 +761,9 @@ private fun SingleModuleWorkspace(
                                 onNavigateToTerms = { onJumpToModule(AppModule.PAYMENT_TERMS) },
                                 onNavigateToMarginSolver = { onJumpToModule(AppModule.MARGIN_MARKUP) }
                             )
+                            AppModule.MEMORY -> com.example.ui.components.NegotiationMemoryCard(viewModel)
+                            AppModule.CONCESSION -> ConcessionCard(viewModel)
+                            AppModule.REBATE_TIMING -> RebateTimingCard(viewModel)
                             AppModule.PROMO_BREAKEVEN -> PromoBreakEvenCard(viewModel = viewModel)
                             AppModule.KAM_CORRIDOR -> KamNegotiationCard(
                                 viewModel = viewModel,

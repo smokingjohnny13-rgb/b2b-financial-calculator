@@ -91,7 +91,7 @@ class AiDealRiskAuditor {
         forceLocal: Boolean = false
     ): Result<AiDealAuditResult> {
         // If local-only audit is requested, return deterministic local KAM engine immediately
-        if (forceLocal) {
+        if (forceLocal || com.example.util.OfflineMode.strict) {
             return Result.success(
                 auditDealLocal(
                     dealTitle = dealTitle,
@@ -413,4 +413,3 @@ class AiDealRiskAuditor {
         )
     }
 }
-

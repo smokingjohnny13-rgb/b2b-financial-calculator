@@ -27,6 +27,7 @@ class DealSessionState(
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage: SharedFlow<String> = _userMessage.asSharedFlow()
 
+    val negotiation = NegotiationInputs()
     val dealTitle = MutableStateFlow("")
     val clientName = MutableStateFlow("")
     val selectedCurrency = MutableStateFlow("USD")
@@ -248,7 +249,14 @@ class DealSessionState(
         }
     }
 
+    fun useClient(name: String) {
+        val previous = clientName.value.trim()
+        if (previous.isNotEmpty() && !previous.equals(name.trim(), ignoreCase = true)) negotiation.clear()
+        clientName.value = name
+    }
+
     fun resetSessionMetadata() {
+        negotiation.clear()
         dealTitle.value = ""
         clientName.value = ""
         clearNominalNpvTracking()

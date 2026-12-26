@@ -69,6 +69,7 @@ class LiveFxRatesService(
         region: FxCountryRegion,
         useClientCountry: Boolean = true
     ): FxFetchOutcome = coroutineScope {
+        if (com.example.util.OfflineMode.strict) return@coroutineScope FxFetchOutcome(region, emptyList(), 0, 0, 0)
         val now = System.currentTimeMillis()
         val jobs = if (!useClientCountry) {
             listOf(

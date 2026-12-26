@@ -111,6 +111,7 @@ class WorkspaceDraftStorage(
         val p = Properties()
 
         // Session & FX
+        session.negotiation.saveTo(p)
         p["session.tab"] = session.selectedTabIndex.value.toString()
         p["session.dealTitle"] = session.dealTitle.value
         session.nominalBaseUnitPriceBeforeNpv?.let { p["deal.nomSp"] = it.toString() }
@@ -314,6 +315,7 @@ class WorkspaceDraftStorage(
         if (p.isEmpty) return false
 
         // Session & FX
+        session.negotiation.restoreFrom(p)
         p.getProperty("session.tab")?.toIntOrNull()?.let { session.selectedTabIndex.value = it.coerceIn(0, 3) }
         session.nominalBaseUnitPriceBeforeNpv = p.getProperty("deal.nomSp")?.toDoubleOrNull()
         session.lastAppliedNpvUnitPrice = p.getProperty("deal.npvSp")?.toDoubleOrNull()

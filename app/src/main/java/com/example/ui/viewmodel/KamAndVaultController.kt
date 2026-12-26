@@ -696,7 +696,7 @@ class KamAndVaultController(
     fun selectClient(clientId: String) {
         selectedClientId.value = clientId
         val client = clientsList.value.firstOrNull { it.id == clientId } ?: return
-        session.clientName.value = client.name
+        session.useClient(client.name)
         dealApprovalPaymentDays.value = if (client.agreedPaymentTermsDays > 0) client.agreedPaymentTermsDays.toString() else ""
         dealApprovalDiscountPct.value = if (client.standardOnInvoiceDiscountPct > 0.0) session.formatCleanNum(client.standardOnInvoiceDiscountPct) else ""
         dealApprovalBonusPct.value = if (client.standardOffInvoiceBonusPct > 0.0) session.formatCleanNum(client.standardOffInvoiceBonusPct) else ""
@@ -748,7 +748,7 @@ class KamAndVaultController(
                 selectClient(next.id)
             } else {
                 selectedClientId.value = ""
-                session.clientName.value = ""
+                session.useClient("")
             }
         }
         scope.launch {

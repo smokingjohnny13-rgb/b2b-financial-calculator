@@ -93,6 +93,7 @@ class CommercialOcrScanner {
     }
 
     suspend fun scanDocumentImage(bitmap: Bitmap): Result<OcrExtractedDealData> {
+        if (com.example.util.OfflineMode.strict) return Result.failure(IllegalStateException("Strict offline"))
         return runCatching {
             withTimeout(60_000L) {
                 val promptContent = content {

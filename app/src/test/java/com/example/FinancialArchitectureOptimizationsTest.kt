@@ -608,7 +608,13 @@ class FinancialArchitectureOptimizationsTest {
             com.example.ui.viewmodel.WorkingCapitalController(session2) { 5.0 }
         )
         assertEquals(3, session2.selectedTabIndex.value)
-        assertEquals(17, com.example.ui.screens.AppModule.entries.size)
+        assertEquals(20, com.example.ui.screens.AppModule.entries.size)
+        assertEquals(com.example.ui.screens.DealModuleCategory.PRICING,
+            com.example.ui.screens.AppModule.MEMORY.category)
+        assertEquals(com.example.ui.screens.DealModuleCategory.PRICING,
+            com.example.ui.screens.AppModule.CONCESSION.category)
+        assertEquals(com.example.ui.screens.DealModuleCategory.FINANCE,
+            com.example.ui.screens.AppModule.REBATE_TIMING.category)
         assertTrue(com.example.ui.screens.AppModule.entries.all {
             it.titleEn.isNotBlank() && it.titleRu.isNotBlank() && it.subtitleEn.isNotBlank()
         })

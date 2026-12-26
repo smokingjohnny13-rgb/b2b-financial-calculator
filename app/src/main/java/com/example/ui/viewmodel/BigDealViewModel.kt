@@ -370,7 +370,7 @@ class BigDealViewModel(
 
     private fun observeWorkspaceChanges() = merge(
         *listOf(
-            selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
+            session.negotiation.values, selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
             appLanguage, isDarkTheme, isPrivacyModeEnabled, customCurrencies,
             fxCountryRegion, isClientCountryEnabled, fxRateMode, fxSelectedPointId,
             isFxAutoBestEnabled, fxLastUpdatedAt, fxAvailablePoints,
@@ -577,6 +577,10 @@ class BigDealViewModel(
     }
 
     fun refreshLiveFxRates() {
+        if (com.example.util.OfflineMode.strict) {
+            session.emitLocalized("Strict offline · use a manual rate", "Строгий офлайн · введите курс вручную")
+            return
+        }
         if (session.isFxRatesRefreshing.value) return
         viewModelScope.launch {
             session.isFxRatesRefreshing.value = true
@@ -1131,6 +1135,7 @@ class BigDealViewModel(
     }
 
     fun loadDeal(deal: SavedDeal) {
+        session.negotiation.clear()
         dealTitle.value = deal.title
         clientName.value = deal.clientName
         selectedCurrency.value = deal.currencyCode
@@ -1435,6 +1440,7 @@ class BigDealViewModel(
         aiExport.exportVaultRegistryCsv(context, savedDeals.value)
 
     fun signInWithGoogle(activityContext: Context) {
+        if (com.example.util.OfflineMode.strict) return
         viewModelScope.launch {
             val result = authRepository.signInWithGoogle(activityContext)
             result.onSuccess { user ->
@@ -1475,19 +1481,21 @@ class BigDealViewModel(
             terms = paymentTermsResult.value,
             cashGap = cashGapResult.value,
             promo = promoResult.value,
-            forceLocal = forceLocal
+            forceLocal = forceLocal || com.example.util.OfflineMode.strict
         )
     }
 
     fun runLocalAudit() = runExpressAudit(forceLocal = true)
-    fun openOcrDialog() = aiExport.openOcrDialog()
+    fun openOcrDialog() {
+        if (!com.example.util.OfflineMode.strict) aiExport.openOcrDialog()
+    }
     fun closeOcrDialog() = aiExport.closeOcrDialog()
     fun scanDocumentBitmap(bitmap: Bitmap) = aiExport.scanDocumentBitmap(bitmap)
 
     fun applyOcrExtractedData(rawData: OcrExtractedDealData) {
         val data = CommercialOcrScanner.sanitizeOcrResult(rawData)
         if (data.clientName.isNotBlank()) {
-            clientName.value = data.clientName
+            session.useClient(data.clientName)
         }
         session.syncCurrencyIfKnown(data.currencyCode)
         data.shelfPriceRsp?.let {
