@@ -145,7 +145,7 @@ enum class AppModule(
     MEMORY(
         DealModuleCategory.PRICING,
         "Negotiation Memory", "Память переговоров",
-        "Rounds and cumulative cost", "Раунды и цена уступок",
+        "Rounds & analytics", "Раунды и аналитика",
         Icons.Default.Timeline
     ),
     CONCESSION(
