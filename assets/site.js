@@ -61,6 +61,22 @@ function calculate() {
     (ru ? 'При таком объёме валовая прибыль не снизится.' : 'This order covers your original gross profit.'));
 }
 
+const cutDays = byId('cutDays');
+function showTerms() {
+  const days = Number(cutDays.value);
+  const format = new Intl.NumberFormat(ru ? 'ru-RU' : 'en-US', {
+    style: 'currency', currency: ru ? 'RUB' : 'USD'
+  });
+  // Percent and cents cancel. Round the aggregate once to the nearest cent.
+  // With a denominator of 365, the first remainder that rounds up is 183.
+  const cost = d => format.format(Math.floor((27 * 100000 * 12 * d + 182) / 365) / 100);
+  cutDays.style.setProperty('--fill', days / 30 * 100 + '%');
+  byId('daysValue').textContent = days + (ru ? ' дн.' : days === 1 ? ' day' : ' days');
+  byId('termCost').textContent = cost(30);
+  byId('termGain').textContent = (days ? '+' : '') + cost(days);
+}
+cutDays.addEventListener('input',showTerms);
+
 function switchLanguage(lang) {
   ru = lang === 'ru';
   document.documentElement.lang = lang;
@@ -69,6 +85,7 @@ function switchLanguage(lang) {
   languages.forEach(btn => btn.setAttribute('aria-pressed',String(btn.lang === lang)));
   document.querySelector('.small').setAttribute('aria-label',ru ? 'Скачать APK' : 'Download APK');
   calculate();
+  showTerms();
 }
 languages.forEach(btn => btn.addEventListener('click',() => {
   switchLanguage(btn.lang);
