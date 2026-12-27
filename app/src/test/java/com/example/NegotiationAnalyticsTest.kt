@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.repository.BookStore
 import com.example.domain.calculator.*
+import com.example.ui.components.cash
 import org.junit.Assert.*
 import org.junit.Test
 import java.math.BigDecimal
@@ -18,6 +19,19 @@ class NegotiationAnalyticsTest {
         NegotiationRound(q, state, "", "", terms = d)
     private fun book(q: Quote = base) = NegotiationBook("North", "Spring", "USD", n(15),
         listOf(row(q, RoundState.OPENING, RoundDetails())))
+
+    @Test fun tinyAveragesRetainSignAndNeverDisplayTheTotal() {
+        for ((currency, minor) in listOf("USD" to "0.01", "JPY" to "1", "KWD" to "0.001")) {
+            val one = minor.toBigDecimal() * n(365)
+            val single = one.cash(currency)
+            assertEquals("< $single", one.cash(currency, 3))
+            assertEquals("> −$single", (-one).cash(currency, 3))
+            assertEquals(single, one.cash(currency, 2)) // exact half, round away from zero
+            assertEquals((-one).cash(currency), (-one).cash(currency, 2))
+            assertEquals(n(0).cash(currency), n(0).cash(currency, 3))
+            assertEquals(single, (one * n(3)).cash(currency, 3))
+        }
+    }
 
     @Test fun threeRequestsTwoDealsOneGrantedDeal() {
         val a = book().add(row(base.copy(discount = n(2)), RoundState.PROPOSED))

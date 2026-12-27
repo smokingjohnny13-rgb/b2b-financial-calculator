@@ -18,7 +18,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Currency
 
-private fun BigDecimal.amount(ccy: String): String {
+private fun BigDecimal.amount(ccy: String, belowPrecision: Boolean = false): String {
     val digits = runCatching { Currency.getInstance(ccy).defaultFractionDigits }.getOrDefault(2)
         .takeIf { it >= 0 } ?: 2
     val fmt = NumberFormat.getNumberInstance().apply {
@@ -26,7 +26,7 @@ private fun BigDecimal.amount(ccy: String): String {
         minimumFractionDigits = digits
         roundingMode = RoundingMode.HALF_UP
     }
-    val tiny = signum() != 0 && setScale(digits, RoundingMode.HALF_UP).signum() == 0
+    val tiny = belowPrecision || signum() != 0 && setScale(digits, RoundingMode.HALF_UP).signum() == 0
     return (if (tiny) (if (signum() > 0) "< " else "> −") + fmt.format(BigDecimal.ONE.movePointLeft(digits))
         else fmt.format(this)) + " " + ccy
 }
@@ -35,7 +35,10 @@ internal fun BigDecimal.cash(ccy: String, count: Int = 1): String {
     val digits = runCatching { Currency.getInstance(ccy).defaultFractionDigits }.getOrDefault(2)
         .takeIf { it >= 0 } ?: 2
     val rounded = divide(365.toBigDecimal() * count.toBigDecimal(), digits, RoundingMode.HALF_UP)
-    return (if (rounded.signum() == 0 && signum() != 0) unscaleYear() else rounded).amount(ccy)
+    // Even when the total is representable, its average may be below half a minor unit.
+    // Preserve only the sign in that case, never substitute the undivided total.
+    return if (rounded.signum() == 0 && signum() != 0) amount(ccy, belowPrecision = true)
+        else rounded.amount(ccy)
 }
 
 @Composable
