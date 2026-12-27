@@ -27,6 +27,7 @@ class BookStore(context: Context, private val owner: String) {
             p["currency"] = book.currency
             p["floor"] = book.floor.toPlainString()
             p["size"] = book.rounds.size.toString()
+            p["closed"] = book.closed.toString()
             book.rounds.forEachIndexed { i, r ->
                 p["$i.quote"] = r.quote.fields().joinToString("|")
                 p["$i.net"] = r.quote.bonusOnNet.toString()
@@ -36,6 +37,14 @@ class BookStore(context: Context, private val owner: String) {
                 p["$i.base"] = r.basedOn.toString()
                 p["$i.decision"] = r.decision.toString()
                 p["$i.time"] = r.time.toString()
+                with(r.terms) {
+                    p["$i.type"] = type.name
+                    p["$i.origin"] = origin.name
+                    p["$i.request"] = request
+                    p["$i.outcome"] = outcome.name
+                    promised?.let { p["$i.promised"] = it.toPlainString() }
+                    actual?.let { p["$i.actual"] = it.toPlainString() }
+                }
             }
             return StringWriter().also { p.store(it, null) }.toString()
         }
@@ -47,11 +56,19 @@ class BookStore(context: Context, private val owner: String) {
                 NegotiationRound(
                     requireNotNull(Quote.parse(read("$i.quote").split("|"), read("$i.net").toBooleanStrict())),
                     RoundState.valueOf(read("$i.state")), read("$i.give"), read("$i.get"),
-                    read("$i.base").toInt(), read("$i.decision").toBooleanStrict(), read("$i.time").toLong()
+                    read("$i.base").toInt(), read("$i.decision").toBooleanStrict(), read("$i.time").toLong(),
+                    RoundDetails(
+                        ConcessionKind.valueOf(p.getProperty("$i.type", "UNKNOWN")),
+                        RequestOrigin.valueOf(p.getProperty("$i.origin", "UNKNOWN")),
+                        p.getProperty("$i.request", ""),
+                        Delivery.valueOf(p.getProperty("$i.outcome", "UNKNOWN")),
+                        p.getProperty("$i.promised")?.toBigDecimal(),
+                        p.getProperty("$i.actual")?.toBigDecimal()
+                    )
                 )
             }
             return NegotiationBook(read("client"), read("title"), read("currency"),
-                read("floor").toBigDecimal(), rounds, read("id"))
+                read("floor").toBigDecimal(), rounds, read("id"), p.getProperty("closed", "false").toBooleanStrict())
         }
     }
 }
