@@ -13,7 +13,7 @@
   <link rel="icon" href="store_icon_512.png" />
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="assets/site.css?v=1.7.1" />
-  <script src="assets/site.js?v=1.7.1" defer></script>
+  <script src="assets/site.js?v=1.7.1-2" defer></script>
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/" />
 
@@ -145,14 +145,14 @@
       <div class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#swap"/></svg><span data-ru="Проверьте сами">Try it here</span></div>
       <h2><span data-ru="«Дайте скидку 5%, возьмём на 30% больше»">“5% off and we’ll buy 30% more.”</span></h2>
       <p data-ru="Обычно клиент берёт 1 000 штук по 100 ₽. Себестоимость — 70 ₽. Скидка действует на весь заказ, даже если клиент купит привычную тысячу. Передвигайте ползунки и следите за порогом окупаемости.">The buyer usually takes 1,000 units at $100 each. Each costs $70. They get the discount even if they only buy the usual 1,000. Move the sliders to see when the deal pays off.</p>
-      <div class="answer" aria-live="polite"><b id="answer">At least 1,200 units at $95 each.</b><span id="reason">This order covers your original gross profit.</span><span id="threshold">Break-even chance of the larger order — 66⅔%.</span></div>
+      <div class="answer" aria-live="polite"><b id="answer">At least 1,200 units at $95 each.</b><span id="reason">This order covers your original gross profit.</span><span id="rounding"></span><span id="threshold">Break-even chance of the larger order — 66⅔%.</span></div>
     </div>
     <div class="calculator">
       <div class="calchead"><strong data-ru="Условия клиента">Buyer’s offer</strong><button id="reset" data-ru="Сбросить">Reset</button></div>
       <label for="discount"><span data-ru="Скидка">Discount</span><output id="discountValue" for="discount">5%</output></label>
       <input id="discount" type="range" min="0" max="35" value="5">
-      <label for="quantity"><span data-ru="Объём заказа">Order size</span><output id="quantityValue" for="quantity">1,300</output></label>
-      <input id="quantity" type="range" min="1000" max="3000" step="10" value="1300">
+      <label for="quantity"><span data-ru="Обещанный объём заказа">Promised order size</span><output id="quantityValue" for="quantity">1,300</output></label>
+      <input id="quantity" type="range" min="1000" max="3000" step="1" value="1300">
       <div class="comparison">
         <div><span data-ru="Обычная прибыль">Usual profit</span><b id="usual">$30,000</b></div>
         <div><span data-ru="На этих условиях">On these terms</span><b id="profit">$32,500</b></div>

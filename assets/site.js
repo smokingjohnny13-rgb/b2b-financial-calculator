@@ -27,6 +27,11 @@ function calculate() {
   set('profit',money(profit));
   set('delta',delta === 0 ? (ru ? 'Прибыль та же' : 'Same profit') : (delta > 0 ? '+' : '') + money(delta));
   byId('delta').classList.toggle('gain',delta >= 0);
+  // Explain the gap against the usual order, even when both quantities are 1,000.
+  const shortfall = () => ru ?
+    'При заказе ' + format(units) + ' шт. прибыль снизится на ' + money(-delta) + '.' :
+    'At ' + format(units) + ' units, gross profit falls by ' + money(-delta) + '.';
+  set('rounding','');
   // Two outcomes only. Use exact integer comparisons before formatting.
   const baselineWithDiscount = 1000 * perUnit;
   const spread = profit - baselineWithDiscount;
@@ -35,9 +40,10 @@ function calculate() {
   if (rate === 0) {
     hint = ru ? 'Без скидки привычный заказ сохраняет прибыль.' : 'At full price, the usual order preserves your profit.';
   } else if (profit < base) {
-    hint = ru ? 'Даже весь обещанный заказ не окупит скидку.' : 'Even the full promised order falls short.';
+    hint = perUnit <= 0 ? shortfall() : '';
   } else if (profit === base) {
-    hint = ru ? 'Только при 100% исполнения прибыль останется прежней.' : 'Only full delivery of the promise breaks even.';
+    hint = ru ? 'Чтобы сохранить прибыль, покупатель должен выкупить все ' + format(units) + ' шт.' :
+      'The buyer must take all ' + format(units) + ' units to preserve your profit.';
   } else {
     const pct = 3 * needed === 2 * spread ? '66⅔%' :
       (10000 * needed % spread ? '≈ ' : '') +
@@ -53,12 +59,23 @@ function calculate() {
   }
   const minimum = Math.ceil(base / perUnit);
   const target = format(minimum);
-  const difference = format(Math.abs(units - minimum));
+  const missing = minimum - units;
   set('answer',ru ? 'Минимум для прежней прибыли — ' + target + ' шт. по ' + money(price) + '.' :
     'To keep your profit, sell at least ' + target + ' units at ' + money(price) + '.');
-  set('reason',units < minimum ?
-    (ru ? 'Попросите увеличить заказ ещё на ' + difference + ' шт.' : 'Ask for another ' + difference + (minimum-units === 1 ? ' unit.' : ' units.')) :
-    (ru ? 'При таком объёме валовая прибыль не снизится.' : 'This order covers your original gross profit.'));
+  if (missing > 0) {
+    set('reason',shortfall() + (ru ? ' Нужно ещё ' + format(missing) + ' шт.' :
+      ' Ask for ' + format(missing) + (missing === 1 ? ' more unit.' : ' more units.')));
+  } else {
+    set('reason',ru ? 'При таком объёме валовая прибыль не снизится.' : 'This order covers your original gross profit.');
+  }
+  if (base % perUnit !== 0) {
+    const quotient = (base / perUnit).toLocaleString(ru ? 'ru-RU' : 'en-US', {maximumFractionDigits: 2});
+    const sign = base * 100 % perUnit === 0 ? ' = ' : ' ≈ ';
+    const calculation = money(base) + ' ÷ ' + money(perUnit) + sign + quotient;
+    set('rounding',ru ?
+      calculation + ' шт. Товар продаётся поштучно, поэтому округляем вверх до ' + target + ' шт.' :
+      calculation + ' units. You can only sell whole units, so round up to ' + target + '.');
+  }
 }
 
 const cutDays = byId('cutDays');
