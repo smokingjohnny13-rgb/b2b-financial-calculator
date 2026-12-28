@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import android.util.Log
 import com.example.BuildConfig
+import com.example.domain.calculator.FinancialLimits
 import com.example.R
 import com.example.data.model.AmortizationScheme
 import com.example.data.model.PaymentFrequency
@@ -86,7 +87,10 @@ open class DealRepository(
                                 currencyCode = doc.getString("currencyCode") ?: "USD",
                                 dealValue = doc.getDouble("dealValue") ?: 0.0,
                                 interestRatePct = doc.getDouble("interestRatePct") ?: 0.0,
-                                tenureMonths = (doc.getLong("tenureMonths") ?: 0L).toInt(),
+                                tenureMonths = if (doc.getBoolean("hasFinancingSnapshot") == false &&
+                                    doc.getLong("tenureMonths") == 1L && (doc.getDouble("interestRatePct") ?: 0.0) == 0.0 &&
+                                    (doc.getDouble("periodicPayment") ?: 0.0) == 0.0) 0
+                                    else (doc.getLong("tenureMonths") ?: 0L).toInt(),
                                 frequency = parsedFrequency,
                                 periodicPayment = doc.getDouble("periodicPayment") ?: 0.0,
                                 ltv = doc.getDouble("ltv") ?: 0.0,
@@ -183,7 +187,11 @@ open class DealRepository(
     open suspend fun saveDeal(deal: SavedDeal): Result<Unit> {
         val uid = auth?.currentUser?.uid?.takeIf { it.isNotBlank() }
         val db = firestore
-        val safeDeal = sanitizeForRules(deal, uid ?: deal.createdBy)
+        val safeDeal = try {
+            sanitizeForRules(deal, uid ?: deal.createdBy)
+        } catch (e: IllegalArgumentException) {
+            return Result.failure(e)
+        }
         val docPath = if (uid != null) "users/$uid/deals/${safeDeal.id}" else "local/deals/${safeDeal.id}"
 
         return try {
@@ -197,7 +205,8 @@ open class DealRepository(
                     "currencyCode" to safeDeal.currencyCode,
                     "dealValue" to safeDeal.dealValue,
                     "interestRatePct" to safeDeal.interestRatePct,
-                    "tenureMonths" to safeDeal.tenureMonths,
+                    // Firestore requires a positive integer even when hasFinancingSnapshot is false.
+                    "tenureMonths" to (if (safeDeal.tenureMonths == 0) 1 else safeDeal.tenureMonths),
                     "frequency" to safeDeal.frequency.name,
                     "periodicPayment" to safeDeal.periodicPayment,
                     "ltv" to safeDeal.ltv,
@@ -307,20 +316,26 @@ open class DealRepository(
 
     private fun sanitizeForRules(deal: SavedDeal, ownerId: String): SavedDeal {
         fun safeDouble(value: Double, min: Double, max: Double): Double {
-            val finite = if (value.isFinite()) value else 0.0
-            return finite.coerceIn(min, max)
+            require(value in min..max) { "Value outside supported range" }
+            return value
         }
+        require(deal.tenureMonths in (if (deal.hasFinancingSnapshot) 1 else 0)..FinancialLimits.MONTHS)
+        require(deal.financingGraceTenureMonths in 0..FinancialLimits.MONTHS)
+        require(!deal.financingIsGraceEnabled || deal.financingGraceTenureMonths in 1..deal.tenureMonths)
+        require(deal.planFactActualVolume >= 0 && deal.planFactPlanVolume >= 0 && deal.dealVolumeUnits >= 0)
+        require(listOf(deal.planFactActualDays, deal.planFactPlanDays, deal.dealPaymentTermsDays)
+            .all { it in 0..FinancialLimits.DAYS })
         val safeId = if (idRegex.matches(deal.id)) deal.id else UUID.randomUUID().toString()
         return deal.copy(
             id = safeId,
             title = deal.title.trim().ifBlank { "Untitled Deal" }.take(150),
             clientName = deal.clientName.trim().ifBlank { "Client" }.take(150),
             currencyCode = deal.currencyCode.trim().uppercase().ifBlank { "USD" }.take(10),
-            dealValue = safeDouble(deal.dealValue, 0.0, 1_000_000_000_000.0),
-            interestRatePct = safeDouble(deal.interestRatePct, 0.0, 1000.0),
-            tenureMonths = deal.tenureMonths.coerceIn(1, 600),
-            periodicPayment = safeDouble(deal.periodicPayment, 0.0, 1_000_000_000_000.0),
-            ltv = safeDouble(deal.ltv, 0.0, 1_000_000_000_000.0),
+            dealValue = safeDouble(deal.dealValue, 0.0, FinancialLimits.MONEY),
+            interestRatePct = safeDouble(deal.interestRatePct, 0.0, FinancialLimits.RATE),
+            tenureMonths = deal.tenureMonths,
+            periodicPayment = safeDouble(deal.periodicPayment, 0.0, FinancialLimits.MONEY),
+            ltv = safeDouble(deal.ltv, 0.0, FinancialLimits.MONEY),
             ltvCacRatio = safeDouble(deal.ltvCacRatio, 0.0, 100_000.0),
             marginPct = safeDouble(deal.marginPct, -1000.0, 100.0),
             markupPct = safeDouble(deal.markupPct, -100.0, 100_000.0),
@@ -328,52 +343,52 @@ open class DealRepository(
             paybackMonths = safeDouble(deal.paybackMonths, 0.0, 100_000.0),
             updatedAt = deal.updatedAt.coerceAtLeast(0L),
             createdBy = ownerId,
-            planFactPlanPrice = safeDouble(deal.planFactPlanPrice, -1_000_000_000_000.0, 1_000_000_000_000.0),
+            planFactPlanPrice = safeDouble(deal.planFactPlanPrice, -FinancialLimits.MONEY, FinancialLimits.MONEY),
             planFactPlanVolume = deal.planFactPlanVolume.coerceAtLeast(0),
-            planFactPlanCost = safeDouble(deal.planFactPlanCost, 0.0, 1_000_000_000_000.0),
-            planFactPlanDays = deal.planFactPlanDays.coerceIn(0, 3650),
-            planFactActualPrice = safeDouble(deal.planFactActualPrice, -1_000_000_000_000.0, 1_000_000_000_000.0),
+            planFactPlanCost = safeDouble(deal.planFactPlanCost, 0.0, FinancialLimits.MONEY),
+            planFactPlanDays = deal.planFactPlanDays,
+            planFactActualPrice = safeDouble(deal.planFactActualPrice, -FinancialLimits.MONEY, FinancialLimits.MONEY),
             planFactActualVolume = deal.planFactActualVolume.coerceAtLeast(0),
-            planFactActualCost = safeDouble(deal.planFactActualCost, 0.0, 1_000_000_000_000.0),
-            planFactActualDays = deal.planFactActualDays.coerceIn(0, 3650),
-            planFactActualPenalties = safeDouble(deal.planFactActualPenalties, 0.0, 1_000_000_000_000.0),
-            planFactCapitalRate = safeDouble(deal.planFactCapitalRate, 0.0, 1000.0),
+            planFactActualCost = safeDouble(deal.planFactActualCost, 0.0, FinancialLimits.MONEY),
+            planFactActualDays = deal.planFactActualDays,
+            planFactActualPenalties = safeDouble(deal.planFactActualPenalties, 0.0, FinancialLimits.MONEY),
+            planFactCapitalRate = safeDouble(deal.planFactCapitalRate, 0.0, FinancialLimits.RATE),
             planFactActualFields = deal.planFactActualFields.coerceIn(0, 31),
             hasDealTermsSnapshot = deal.hasDealTermsSnapshot,
             approvalStatus = deal.approvalStatus.takeIf {
                 it in listOf("DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED")
             } ?: "DRAFT",
-            dealSellingPrice = safeDouble(deal.dealSellingPrice, 0.0, 1_000_000_000_000.0),
-            dealNominalSellingPriceBeforeNpv = safeDouble(deal.dealNominalSellingPriceBeforeNpv, 0.0, 1_000_000_000_000.0),
+            dealSellingPrice = safeDouble(deal.dealSellingPrice, 0.0, FinancialLimits.MONEY),
+            dealNominalSellingPriceBeforeNpv = safeDouble(deal.dealNominalSellingPriceBeforeNpv, 0.0, FinancialLimits.MONEY),
             dealIsNpvAdjusted = deal.dealIsNpvAdjusted,
-            dealCostPrice = safeDouble(deal.dealCostPrice, 0.0, 1_000_000_000_000.0),
+            dealCostPrice = safeDouble(deal.dealCostPrice, 0.0, FinancialLimits.MONEY),
             dealVolumeUnits = deal.dealVolumeUnits.coerceAtLeast(0),
             dealOnInvoiceDiscountPct = safeDouble(deal.dealOnInvoiceDiscountPct, 0.0, 100.0),
             dealOffInvoiceBonusPct = safeDouble(deal.dealOffInvoiceBonusPct, 0.0, 100.0),
-            dealLogisticsCostPerUnit = safeDouble(deal.dealLogisticsCostPerUnit, 0.0, 1_000_000_000_000.0),
-            dealPaymentTermsDays = deal.dealPaymentTermsDays.coerceIn(0, 3650),
-            dealFinancingAnnualRatePct = safeDouble(deal.dealFinancingAnnualRatePct, 0.0, 1000.0),
+            dealLogisticsCostPerUnit = safeDouble(deal.dealLogisticsCostPerUnit, 0.0, FinancialLimits.MONEY),
+            dealPaymentTermsDays = deal.dealPaymentTermsDays,
+            dealFinancingAnnualRatePct = safeDouble(deal.dealFinancingAnnualRatePct, 0.0, FinancialLimits.RATE),
             hasFinancingSnapshot = deal.hasFinancingSnapshot,
-            financingPrincipal = safeDouble(deal.financingPrincipal, 0.0, 1_000_000_000_000.0),
-            financingDownPayment = safeDouble(deal.financingDownPayment, 0.0, 1_000_000_000_000.0),
+            financingPrincipal = safeDouble(deal.financingPrincipal, 0.0, FinancialLimits.MONEY),
+            financingDownPayment = safeDouble(deal.financingDownPayment, 0.0, FinancialLimits.MONEY),
             financingScheme = deal.financingScheme.takeIf {
                 it in listOf(AmortizationScheme.ANNUITY.name, AmortizationScheme.DIFFERENTIATED.name)
             } ?: AmortizationScheme.ANNUITY.name,
             financingIsGraceEnabled = deal.financingIsGraceEnabled,
-            financingGraceTenureMonths = deal.financingGraceTenureMonths.coerceIn(0, 600),
-            financingGraceInterestRatePct = safeDouble(deal.financingGraceInterestRatePct, 0.0, 1000.0),
-            financingPostGraceInterestRatePct = safeDouble(deal.financingPostGraceInterestRatePct, 0.0, 1000.0),
-            financingCustomPayment = safeDouble(deal.financingCustomPayment, 0.0, 1_000_000_000_000.0),
-            financingCustomGracePayment = deal.financingCustomGracePayment?.let { safeDouble(it, 0.0, 1_000_000_000_000.0) },
+            financingGraceTenureMonths = deal.financingGraceTenureMonths,
+            financingGraceInterestRatePct = safeDouble(deal.financingGraceInterestRatePct, 0.0, FinancialLimits.RATE),
+            financingPostGraceInterestRatePct = safeDouble(deal.financingPostGraceInterestRatePct, 0.0, FinancialLimits.RATE),
+            financingCustomPayment = safeDouble(deal.financingCustomPayment, 0.0, FinancialLimits.MONEY),
+            financingCustomGracePayment = deal.financingCustomGracePayment?.let { safeDouble(it, 0.0, FinancialLimits.MONEY) },
             hasPnlSnapshot = deal.hasPnlSnapshot,
-            pnlRevenue = safeDouble(deal.pnlRevenue, -1_000_000_000_000.0, 1_000_000_000_000.0),
-            pnlCogs = safeDouble(deal.pnlCogs, 0.0, 1_000_000_000_000.0),
-            pnlOpex = safeDouble(deal.pnlOpex, 0.0, 1_000_000_000_000.0),
-            pnlInvestment = safeDouble(deal.pnlInvestment, 0.0, 1_000_000_000_000.0),
-            pnlDurationMonths = safeDouble(deal.pnlDurationMonths, 0.0, 600.0),
-            pnlFixedCosts = safeDouble(deal.pnlFixedCosts, 0.0, 1_000_000_000_000.0),
-            pnlUnitPrice = safeDouble(deal.pnlUnitPrice, -1_000_000_000_000.0, 1_000_000_000_000.0),
-            pnlUnitCost = safeDouble(deal.pnlUnitCost, 0.0, 1_000_000_000_000.0)
+            pnlRevenue = safeDouble(deal.pnlRevenue, -FinancialLimits.MONEY, FinancialLimits.MONEY),
+            pnlCogs = safeDouble(deal.pnlCogs, 0.0, FinancialLimits.MONEY),
+            pnlOpex = safeDouble(deal.pnlOpex, 0.0, FinancialLimits.MONEY),
+            pnlInvestment = safeDouble(deal.pnlInvestment, 0.0, FinancialLimits.MONEY),
+            pnlDurationMonths = safeDouble(deal.pnlDurationMonths, 0.0, FinancialLimits.MONTHS.toDouble()),
+            pnlFixedCosts = safeDouble(deal.pnlFixedCosts, 0.0, FinancialLimits.MONEY),
+            pnlUnitPrice = safeDouble(deal.pnlUnitPrice, -FinancialLimits.MONEY, FinancialLimits.MONEY),
+            pnlUnitCost = safeDouble(deal.pnlUnitCost, 0.0, FinancialLimits.MONEY)
         )
     }
 

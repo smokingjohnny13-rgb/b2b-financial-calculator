@@ -15,6 +15,7 @@ import com.example.domain.calculator.BlendedBasketResult
 import com.example.domain.calculator.CashGapResult
 import com.example.domain.calculator.CommercialAnalystEngine
 import com.example.domain.calculator.DealScoringEngine
+import com.example.domain.calculator.FinancialLimits
 import com.example.domain.calculator.FxStressTestResult
 import com.example.domain.calculator.GiveConcessionType
 import com.example.domain.calculator.GiveGetEngine
@@ -228,6 +229,26 @@ class KamAndVaultController(
         )
     )
     val dealScoringResult: StateFlow<DealScoringResult> = _dealScoringResult.asStateFlow()
+    val invalidDealInput = MutableStateFlow(false)
+
+    fun termsValid(): Boolean = with(FinancialLimits) {
+        validNumber(dealApprovalPaymentDays.value, DAYS.toDouble(), true) &&
+            validNumber(dealApprovalFinancingRate.value, RATE) &&
+            validNumber(dealApprovalVolumeUnits.value, Int.MAX_VALUE.toDouble(), true) &&
+            listOf(dealApprovalDiscountPct, dealApprovalBonusPct).all { validNumber(it.value, 100.0) } &&
+            listOf(dealApprovalSellingPrice, dealApprovalCostPrice, dealApprovalLogisticsCost)
+                .all { validNumber(it.value, MONEY) }
+    }
+
+    fun planFactValid(): Boolean = with(FinancialLimits) {
+        listOf(planFactPlanDays, planFactActualDays).all { validNumber(it.value, DAYS.toDouble(), true) } &&
+            validNumber(planFactCapitalRate.value, RATE) &&
+            listOf(planFactPlanCost, planFactActualCost, planFactActualPenalties).all { validNumber(it.value, MONEY) } &&
+            listOf(planFactPlanPrice, planFactActualPrice).all { validNumber(it.value.removePrefix("-"), MONEY) } &&
+            listOf(planFactPlanVolume, planFactActualVolume).all {
+                it.value.isBlank() || (it.value.trim().toIntOrNull() ?: -1) >= 0
+            }
+    }
 
     fun updatePlanFactCalculations() {
         val volume = planFactActualVolume.value.trim().toIntOrNull()?.takeIf { it >= 0 }
@@ -235,7 +256,7 @@ class KamAndVaultController(
         val cost = planFactActualCost.value.toCleanDouble()?.takeIf { it >= 0 }
         val days = planFactActualDays.value.trim().toIntOrNull()?.takeIf { it >= 0 }
         val penalties = planFactActualPenalties.value.toCleanDouble()?.takeIf { it >= 0 }
-        val hasCompleteActual = volume != null && (volume == 0 || (price != null && cost != null)) &&
+        val hasCompleteActual = planFactValid() && volume != null && (volume == 0 || (price != null && cost != null)) &&
             (planFactActualDays.value.isBlank() || days != null) &&
             (planFactActualPenalties.value.isBlank() || penalties != null)
 
@@ -432,10 +453,11 @@ class KamAndVaultController(
                     )
                 }
                 .onFailure {
-                    session.emitLocalized(
-                        "Saved locally, but cloud sync failed. Check permissions or connection.",
-                        "Сохранено локально, но облачная синхронизация не удалась."
-                    )
+                    if (it is IllegalArgumentException) {
+                        session.emitLocalized("Deal not saved. Check numeric limits.",
+                            "Сделка не сохранена. Проверьте допустимые диапазоны значений.")
+                    } else session.emitLocalized("Could not save the deal. Check the connection.",
+                        "Не удалось сохранить сделку. Проверьте связь.")
                 }
         }
     }
@@ -461,7 +483,7 @@ class KamAndVaultController(
             baseCogs = kamBaseCogs.value.toCleanDouble() ?: 0.0,
             activeType = kamActiveScenarioType.value
         )
-        updateKamOnePager()
+        updateKamSla()
         updateGiveGetCalculation()
     }
 
@@ -522,7 +544,8 @@ class KamAndVaultController(
             currentPaymentDays = scenario.paymentDays,
             waccRatePct = hurdleRateProvider(),
             concessionType = giveConcessionType.value,
-            concessionValue = giveConcessionValue.value.toCleanDouble() ?: 0.0
+            concessionValue = giveConcessionValue.value.toCleanDouble() ?: 0.0,
+            logisticsPerUnit = scenario.logisticsCost
         )
     }
 
@@ -585,21 +608,36 @@ class KamAndVaultController(
     fun recalculateDealScoring() {
         loadedLegacyDealSummary.value = null
         val isRu = session.appLanguage.value == AppLanguage.RU
-        val sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
+        invalidDealInput.value = !termsValid()
+        if (invalidDealInput.value) {
+            _dealScoringResult.value = DealScoringEngine.calculate(0.0, 0.0, languageRu = isRu)
+            return
+        }
+        var sp = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
         val cp = dealApprovalCostPrice.value.toCleanDouble() ?: 0.0
         val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
+        if (_giveGetResult.value.baseVolume != vol) updateGiveGetCalculation()
         val disc = dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0
         val bonus = dealApprovalBonusPct.value.toCleanDouble() ?: 0.0
         val logistics = dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0
         val days = dealApprovalPaymentDays.value.toCleanInt() ?: 0
         val rate = dealApprovalFinancingRate.value.toCleanDouble() ?: 0.0
 
-        val isStillNpvAdjusted = session.isDealPriceNpvAdjusted &&
-            session.lastAppliedNpvUnitPrice != null &&
-            kotlin.math.abs(sp - session.lastAppliedNpvUnitPrice!!) < 0.02 &&
-            vol == session.lastNpvVolumeUnits
-        if (session.isDealPriceNpvAdjusted && !isStillNpvAdjusted) {
+        val nominal = session.nominalBaseUnitPriceBeforeNpv
+        val isStillNpvAdjusted = session.isDealPriceNpvAdjusted && nominal != null &&
+            sp == session.lastAppliedNpvUnitPrice
+        if (!isStillNpvAdjusted) {
             session.clearNominalNpvTracking()
+        } else {
+            // Derive the display price again after every edit, including saved drafts.
+            val factor = (1 - disc.coerceIn(0.0, 100.0) / 100) * (1 - bonus.coerceIn(0.0, 100.0) / 100)
+            val actualNet = nominal!! * factor - logistics
+            val divisor = 1 + rate * days / 36500.0
+            val adjusted = if (factor > 0 && actualNet > 0) (actualNet / divisor + logistics) / factor else nominal
+            dealApprovalSellingPrice.value = session.formatCleanNum(adjusted)
+            sp = dealApprovalSellingPrice.value.toCleanDouble() ?: nominal
+            session.lastAppliedNpvUnitPrice = sp
+            session.lastNpvVolumeUnits = vol
         }
 
         _dealScoringResult.value = DealScoringEngine.calculate(
@@ -612,7 +650,8 @@ class KamAndVaultController(
             financingAnnualRatePct = rate,
             languageRu = isRu,
             logisticsCostPerUnit = logistics,
-            isPriceAlreadyNpvAdjusted = isStillNpvAdjusted
+            isPriceAlreadyNpvAdjusted = isStillNpvAdjusted,
+            nominalPriceForNpv = nominal
         )
     }
 

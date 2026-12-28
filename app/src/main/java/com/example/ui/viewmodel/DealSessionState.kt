@@ -241,7 +241,7 @@ class DealSessionState(
     fun resolveNominalSellingPriceBeforeNpv(currentSellingPrice: Double): Double {
         val savedNominal = nominalBaseUnitPriceBeforeNpv
         val appliedNpv = lastAppliedNpvUnitPrice
-        return if (savedNominal != null && appliedNpv != null && kotlin.math.abs(currentSellingPrice - appliedNpv) < 0.02) {
+        return if (savedNominal != null && appliedNpv != null && currentSellingPrice == appliedNpv) {
             savedNominal
         } else {
             clearNominalNpvTracking()

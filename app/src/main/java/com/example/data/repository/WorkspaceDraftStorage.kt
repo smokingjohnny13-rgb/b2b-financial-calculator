@@ -168,6 +168,7 @@ class WorkspaceDraftStorage(
         p["land.logPct"] = pricing.customLogisticsPct.value
         p["land.dutyPct"] = pricing.customDutyPct.value
         p["land.vatPct"] = pricing.customVatPct.value
+        p["land.recoverablePct"] = pricing.recoverableVatPct.value
         p["land.brokerPct"] = pricing.customBrokerPct.value
 
         p["margin.cost"] = pricing.marginCostInput.value
@@ -400,8 +401,17 @@ class WorkspaceDraftStorage(
             runCatching { CargoCategory.valueOf(name) }.getOrNull()?.let { pricing.selectedCategory.value = it }
         }
         p.getProperty("land.countryCode")?.let { code ->
-            LandedCostCalculator.COUNTRY_PROFILES.firstOrNull { it.code == code }
-                ?.let { pricing.selectedCountry.value = it }
+            // Old EU drafts contain a user-editable rate. Never infer Germany or Poland.
+            if (code == "EU") {
+                pricing.selectedCountry.value = LandedCostCalculator.COUNTRY_PROFILES.single { it.code == "DE" }
+                    .copy(code = "EU", flag = "🇪🇺", nameEn = "Legacy EU draft · verify rate",
+                        nameRu = "Старый шаблон ЕС · проверьте ставку",
+                        defaultVatPct = p.getProperty("land.vatPct")?.toDoubleOrNull() ?: 0.0,
+                        typicalCoeffRange = "—")
+            } else {
+                LandedCostCalculator.COUNTRY_PROFILES.firstOrNull { it.code == code }
+                    ?.let { pricing.selectedCountry.value = it }
+            }
         }
         p.getProperty("land.fob")?.let { pricing.fobPriceInput.value = it }
         p.getProperty("land.target")?.let { pricing.targetLandedCostInput.value = it }
@@ -410,6 +420,7 @@ class WorkspaceDraftStorage(
         p.getProperty("land.logPct")?.let { pricing.customLogisticsPct.value = it }
         p.getProperty("land.dutyPct")?.let { pricing.customDutyPct.value = it }
         p.getProperty("land.vatPct")?.let { pricing.customVatPct.value = it }
+        pricing.recoverableVatPct.value = p.getProperty("land.recoverablePct") ?: "0"
         p.getProperty("land.brokerPct")?.let { pricing.customBrokerPct.value = it }
 
         p.getProperty("margin.cost")?.let { pricing.marginCostInput.value = it }

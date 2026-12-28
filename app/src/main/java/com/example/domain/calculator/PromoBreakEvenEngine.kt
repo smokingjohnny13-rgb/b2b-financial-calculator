@@ -2,7 +2,6 @@ package com.example.domain.calculator
 
 import java.math.BigDecimal
 import java.math.RoundingMode
-import kotlin.math.ceil
 import kotlin.math.max
 
 data class PromoScenarioPoint(
@@ -36,7 +35,8 @@ data class PromoBreakEvenResult(
     val simulatedProfitDelta: Double,
     val simulatedIsProfitable: Boolean,
     val scenarioTable: List<PromoScenarioPoint>,
-    val breakEvenRequiredUnits: Int = ceil(breakEvenTotalVolume).toInt()
+    val breakEvenRequiredUnits: Long,
+    val volumeOutOfRange: Boolean = false
 )
 
 object PromoBreakEvenEngine {
@@ -65,7 +65,7 @@ object PromoBreakEvenEngine {
                 baseMarginPct = 0.0,
                 baseVolume = max(0, baseVolume),
                 baseGrossProfit = 0.0,
-                promoDiscountPct = r2(promoDiscountPct.coerceIn(0.0, 99.0)),
+                promoDiscountPct = r2(promoDiscountPct.coerceIn(0.0, 100.0)),
                 promoPrice = 0.0,
                 promoUnitMargin = 0.0,
                 promoMarginPct = 0.0,
@@ -86,13 +86,12 @@ object PromoBreakEvenEngine {
 
         val safePrice = max(0.0, regularPrice)
         val safeCost = max(0.0, unitCost)
-        val safeDiscount = max(0.0, promoDiscountPct).coerceAtMost(99.0)
+        val safeDiscount = max(0.0, promoDiscountPct).coerceAtMost(100.0)
         val safeBaseVol = max(1, baseVolume)
 
-        val hundred = BigDecimal(100)
         val priceBd = BigDecimal.valueOf(safePrice)
         val costBd = BigDecimal.valueOf(safeCost)
-        val discountFracBd = BigDecimal.valueOf(safeDiscount).divide(hundred, 12, RoundingMode.HALF_UP)
+        val discountFracBd = BigDecimal.valueOf(safeDiscount).movePointLeft(2)
         val baseVolBd = BigDecimal.valueOf(safeBaseVol.toLong())
 
         val baseUnitMarginBd = priceBd.subtract(costBd)
@@ -107,22 +106,21 @@ object PromoBreakEvenEngine {
         val promoUnitMargin = promoUnitMarginBd.toDouble()
         val promoMarginPct = if (promoPrice > 0) (promoUnitMargin / promoPrice) * 100.0 else 0.0
 
-        val isFeasible = promoUnitMarginBd > BigDecimal.ZERO && promoUnitMargin > 1e-9
+        val isFeasible = promoUnitMarginBd > BigDecimal.ZERO
 
         val breakEvenTotalVol: Double
         val breakEvenLiftPct: Double
         val breakEvenDeltaUnits: Double
         val requiredElasticity: Double
-        val breakEvenRequiredUnits: Int
+        val breakEvenRequiredUnits: Long
+        var volumeOutOfRange = false
 
         if (isFeasible) {
             val exactVolBd = baseGrossProfitBd.divide(promoUnitMarginBd, 8, RoundingMode.HALF_UP).stripTrailingZeros()
             breakEvenTotalVol = exactVolBd.toDouble()
-            breakEvenRequiredUnits = if (baseGrossProfitBd > BigDecimal.ZERO) {
-                exactVolBd.setScale(0, RoundingMode.CEILING).toInt().coerceAtLeast(safeBaseVol)
-            } else {
-                0
-            }
+            val units = baseGrossProfitBd.divide(promoUnitMarginBd, 0, RoundingMode.CEILING)
+            volumeOutOfRange = units > BigDecimal.valueOf(Long.MAX_VALUE)
+            breakEvenRequiredUnits = if (volumeOutOfRange) 0L else units.longValueExact().coerceAtLeast(safeBaseVol.toLong())
             breakEvenDeltaUnits = breakEvenTotalVol - safeBaseVol
             breakEvenLiftPct = (breakEvenDeltaUnits / safeBaseVol) * 100.0
             requiredElasticity = if (safeDiscount > 0.0) breakEvenLiftPct / safeDiscount else 0.0
@@ -173,14 +171,15 @@ object PromoBreakEvenEngine {
             breakEvenTotalVolume = if (breakEvenTotalVol.isFinite()) breakEvenTotalVol else 0.0,
             breakEvenDeltaUnits = if (breakEvenDeltaUnits.isFinite()) breakEvenDeltaUnits else 0.0,
             requiredElasticity = r2(requiredElasticity),
-            isFeasible = isFeasible,
+            isFeasible = isFeasible && !volumeOutOfRange,
             simulatedLiftPct = r2(safeSimLift),
             simulatedUnits = r2(simUnits),
             simulatedProfit = r2(simProfit),
             simulatedProfitDelta = r2(simProfitDelta),
             simulatedIsProfitable = simIsProfitable,
             scenarioTable = scenarios,
-            breakEvenRequiredUnits = breakEvenRequiredUnits
+            breakEvenRequiredUnits = breakEvenRequiredUnits,
+            volumeOutOfRange = volumeOutOfRange
         )
     }
 }

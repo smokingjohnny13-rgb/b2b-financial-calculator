@@ -88,8 +88,24 @@ object AmortizationEngine {
         customPeriodicPayment: Double? = null,
         customGracePeriodicPayment: Double? = customPeriodicPayment
     ): AmortizationSummary {
-        val rawNetPrincipal = max(0.0, principal - downPayment)
-        val initialPrincipalCents = toCents(rawNetPrincipal)
+        fun invalid(field: String) = AmortizationSummary(0.0, 0.0, 0.0, emptyList(), frequency, inputError = field)
+        if (!FinancialLimits.amount(principal) || !FinancialLimits.amount(downPayment) ||
+            listOfNotNull(customPeriodicPayment, customGracePeriodicPayment).any { !FinancialLimits.amount(it) }
+        ) return invalid("amount")
+        if (tenureMonths !in 0..FinancialLimits.MONTHS ||
+            (hasGracePeriod && graceTenureMonths !in 0..tenureMonths)) return invalid("term")
+        if (!FinancialLimits.rate(annualInterestRatePct) ||
+            (hasGracePeriod && (!FinancialLimits.rate(graceInterestRatePct) ||
+                !FinancialLimits.rate(postGraceInterestRatePct)))) return invalid("rate")
+        if (isFloatingRate) {
+            val first = floatingBenchmarkRatePct + floatingSpreadPct
+            val last = first + floatingRateTrendAnnualPct * tenureMonths / 12.0
+            if (floatingResetIntervalMonths !in 1..FinancialLimits.MONTHS ||
+                !first.isFinite() || !last.isFinite() || max(first, last) > FinancialLimits.RATE ||
+                kotlin.math.abs(floatingRateTrendAnnualPct) > FinancialLimits.RATE) return invalid("rate")
+        }
+        val initialPrincipalCents = (principal.toBigDecimal() - downPayment.toBigDecimal())
+            .max(BigDecimal.ZERO).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
         val netPrincipal = fromCents(initialPrincipalCents)
         if (initialPrincipalCents <= 0L || tenureMonths <= 0) {
             return AmortizationSummary(
@@ -101,8 +117,21 @@ object AmortizationEngine {
             )
         }
 
-        val years = tenureMonths / 12.0
-        val totalPeriods = max(1, kotlin.math.round(years * frequency.periodsPerYear).toInt())
+        // A month has frequency.periodsPerYear ticks and a regular period has 12.
+        val ticks = tenureMonths * frequency.periodsPerYear
+        val graceTicks = if (hasGracePeriod) graceTenureMonths * frequency.periodsPerYear else 0
+        if (ticks % 12 != 0 || graceTicks % 12 != 0 || graceTicks == ticks) {
+            return fractionalSchedule(initialPrincipalCents, ticks, graceTicks, frequency, scheme,
+                graceInterestRatePct, if (graceTicks > 0) postGraceInterestRatePct else annualInterestRatePct,
+                customGracePeriodicPayment, customPeriodicPayment, isFloatingRate,
+                floatingBenchmarkRatePct, floatingSpreadPct, floatingResetIntervalMonths, floatingRateTrendAnnualPct)
+        }
+        val totalPeriods = ticks / 12
+        val rateDenominator = (100 * frequency.periodsPerYear).toBigDecimal()
+        // Round once, in minor units, including exact half-cent ties.
+        fun accrued(balanceCents: Long, annualPct: Double): Long =
+            (balanceCents.toBigDecimal() * annualPct.toBigDecimal())
+                .divide(rateDenominator, 0, RoundingMode.HALF_UP).longValueExact()
 
         // --- 1. FLOATING RATE ENGINE (Плавающая ставка: бенчмарк + спред с пересмотром) ---
         if (isFloatingRate) {
@@ -144,8 +173,7 @@ object AmortizationEngine {
 
                 if (period == 1) firstStandardPayment = standardPeriodicPayment
 
-                val interestPart = if (periodicRate > 0.0) balance * periodicRate else 0.0
-                val interestCents = toCents(interestPart)
+                val interestCents = accrued(remainingCents, currentAnnualRate)
                 val targetPayment = if (hasPrepayment) maxOf(standardPeriodicPayment, customPeriodicPayment!!) else standardPeriodicPayment
                 val rawPrincipalCents = toCents(targetPayment - fromCents(interestCents)).coerceAtLeast(0L)
 
@@ -198,7 +226,7 @@ object AmortizationEngine {
                         val factor = (1.0 + pRate).pow(rem.toDouble())
                         baseBal * (pRate * factor) / (factor - 1.0)
                     }
-                    val intCents = toCents(if (pRate > 0.0) baseBal * pRate else 0.0)
+                    val intCents = accrued(baseRemCents, baseRate)
                     val rawPrincCents = toCents(schedPmt - fromCents(intCents)).coerceAtLeast(0L)
                     val princCents = if (p == totalPeriods || rawPrincCents >= baseRemCents) baseRemCents else rawPrincCents
                     baseRemCents -= princCents
@@ -245,12 +273,7 @@ object AmortizationEngine {
 
         // --- 2. FIXED RATE / GRACE PERIOD CALCULATION ---
         val isGraceActive = hasGracePeriod && graceTenureMonths > 0
-        val graceYears = graceTenureMonths / 12.0
-        val calculatedGracePeriods = if (isGraceActive) {
-            max(1, kotlin.math.round(graceYears * frequency.periodsPerYear).toInt()).coerceAtMost(totalPeriods - 1)
-        } else {
-            0
-        }
+        val calculatedGracePeriods = graceTicks / 12
         val postGracePeriods = totalPeriods - calculatedGracePeriods
 
         val standardPeriodicRate = (annualInterestRatePct / 100.0) / frequency.periodsPerYear
@@ -273,8 +296,7 @@ object AmortizationEngine {
             var baselineFirstPayment = 0.0
             for (p in 1..totalPeriods) {
                 if (baseRemCents <= 0L) break
-                val baseBal = fromCents(baseRemCents)
-                val intCents = toCents(if (standardPeriodicRate > 0.0) baseBal * standardPeriodicRate else 0.0)
+                val intCents = accrued(baseRemCents, annualInterestRatePct)
                 val targetPmt = if (scheme == AmortizationScheme.DIFFERENTIATED) {
                     basePrincipalChunk + fromCents(intCents)
                 } else {
@@ -302,9 +324,7 @@ object AmortizationEngine {
             val maxPeriods = totalPeriods
 
             while (remainingCents > 0L && period <= maxPeriods) {
-                val balance = fromCents(remainingCents)
-                val interestPart = if (standardPeriodicRate > 0.0) balance * standardPeriodicRate else 0.0
-                val interestCents = toCents(interestPart)
+                val interestCents = accrued(remainingCents, annualInterestRatePct)
                 val standardScheduledPayment = if (scheme == AmortizationScheme.DIFFERENTIATED) {
                     basePrincipalChunk + fromCents(interestCents)
                 } else {
@@ -394,10 +414,8 @@ object AmortizationEngine {
         var baseRemCents = initialPrincipalCents
         for (p in 1..totalPeriods) {
             if (baseRemCents <= 0L) break
-            val baseBal = fromCents(baseRemCents)
             val isG = p <= calculatedGracePeriods
-            val r = if (isG) gracePeriodicRate else postGracePeriodicRate
-            val intCents = toCents(if (r > 0.0) baseBal * r else 0.0)
+            val intCents = accrued(baseRemCents, if (isG) graceInterestRatePct else postGraceInterestRatePct)
             val princCents = if (isG) {
                 0L
             } else {
@@ -429,8 +447,7 @@ object AmortizationEngine {
             val appliedRatePct = if (isGrace) graceInterestRatePct else postGraceInterestRatePct
             val activeRate = if (isGrace) gracePeriodicRate else postGracePeriodicRate
 
-            val interestPart = if (activeRate > 0.0) balance * activeRate else 0.0
-            val interestCents = toCents(interestPart)
+            val interestCents = accrued(remainingCents, appliedRatePct)
             val principalCents: Long
             val paymentCents: Long
 

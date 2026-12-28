@@ -35,6 +35,7 @@ class PricingMarginController(
     val customLogisticsPct = MutableStateFlow("")
     val customDutyPct = MutableStateFlow("")
     val customVatPct = MutableStateFlow("")
+    val recoverableVatPct = MutableStateFlow("0")
     val customBrokerPct = MutableStateFlow("")
 
     private val _landedCostResult = MutableStateFlow(
@@ -114,7 +115,8 @@ class PricingMarginController(
                 logisticsPct = logPct,
                 dutyPct = dutyPct,
                 vatPct = vatPct,
-                brokerFeesPct = brokerPct
+                brokerFeesPct = brokerPct,
+                recoverableVatPct = recoverableVatPct.value.toCleanDouble()?.takeIf { it in 0.0..100.0 } ?: 0.0
             )
             _landedCostResult.value = result
             fobPriceInput.value = if (result.fobPrice <= 0.0 && targetLandedCostInput.value.isBlank()) {
@@ -129,7 +131,8 @@ class PricingMarginController(
                 logisticsPct = logPct,
                 dutyPct = dutyPct,
                 vatPct = vatPct,
-                brokerFeesPct = brokerPct
+                brokerFeesPct = brokerPct,
+                recoverableVatPct = recoverableVatPct.value.toCleanDouble()?.takeIf { it in 0.0..100.0 } ?: 0.0
             )
             _landedCostResult.value = result
             targetLandedCostInput.value = if (result.landedCost <= 0.0 && fobPriceInput.value.isBlank()) {
@@ -157,6 +160,7 @@ class PricingMarginController(
 
     fun applyCountryTradeProfile(country: CountryTradeProfile) {
         selectedCountry.value = country
+        recoverableVatPct.value = "0"
         customVatPct.value = country.defaultVatPct.toString()
         customDutyPct.value = country.defaultDutyPct.toString()
         customLogisticsPct.value = country.defaultLogisticsPct.toString()
@@ -193,7 +197,7 @@ class PricingMarginController(
     }
 
     fun transferLandedCostToMarginSolver() {
-        applyFobLandedCostToMargin(_landedCostResult.value.landedCost)
+        applyFobLandedCostToMargin(_landedCostResult.value.inventoryCost)
     }
 
     fun applyFobLandedCostToMargin(landedCost: Double) {
@@ -261,7 +265,7 @@ class PricingMarginController(
     }
 
     fun importCogsFromLandedCost() {
-        val landed = _landedCostResult.value.landedCost
+        val landed = _landedCostResult.value.inventoryCost
         waterfallCogs.value = if (landed > 0.0) session.formatCleanNum(landed) else ""
         updateWaterfallCalculations()
         session.emitLocalized(

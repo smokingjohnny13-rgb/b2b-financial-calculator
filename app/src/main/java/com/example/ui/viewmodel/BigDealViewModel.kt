@@ -180,6 +180,7 @@ class BigDealViewModel(
     val customLogisticsPct get() = pricing.customLogisticsPct
     val customDutyPct get() = pricing.customDutyPct
     val customVatPct get() = pricing.customVatPct
+    val recoverableVatPct get() = pricing.recoverableVatPct
     val customBrokerPct get() = pricing.customBrokerPct
     val landedCostResult: StateFlow<LandedCostResult> get() = pricing.landedCostResult
 
@@ -381,7 +382,7 @@ class BigDealViewModel(
             creditHedgeCostPct, creditExpectedFxShiftPct, creditCurrencyRates, creditAllocations,
             selectedCategory, selectedCountry, fobPriceInput, targetLandedCostInput,
             expressCoeffInput, isLandedReverseMode, customLogisticsPct, customDutyPct,
-            customVatPct, customBrokerPct, marginCostInput, marginPriceInput,
+            recoverableVatPct, customVatPct, customBrokerPct, marginCostInput, marginPriceInput,
             waterfallRsp, waterfallVat, waterfallRetailerMargin, waterfallFrontDiscount,
             waterfallBackBonus, waterfallLogistics, waterfallCogs,
             promoBasePrice, promoUnitCost, promoDiscountPct, promoBaseVolume, promoSimulatedLift,
@@ -683,7 +684,7 @@ class BigDealViewModel(
     fun applyFobLandedCostToMargin(landedCost: Double) = pricing.applyFobLandedCostToMargin(landedCost)
 
     fun transferLandedCostToDeal() {
-        val landed = landedCostResult.value.landedCost
+        val landed = landedCostResult.value.inventoryCost
         val costStr = if (landed > 0.0) session.formatCleanNum(landed) else ""
         dealApprovalCostPrice.value = costStr
 
@@ -755,8 +756,10 @@ class BigDealViewModel(
     }
 
     fun applyWaterfallToPnl() {
-        val net = waterfallResult.value.netNetPrice
-        val cogs = waterfallResult.value.supplierCogs
+        // Keep sales and delivery expense separate even when freight exceeds sales.
+        val waterfall = waterfallResult.value
+        val net = waterfall.invoicePrice.toBigDecimal().subtract(waterfall.backBonusAmount.toBigDecimal()).toDouble()
+        val cogs = (waterfall.supplierCogs.toBigDecimal() + waterfall.logisticsCostPerUnit.toBigDecimal()).toDouble()
         unitPrice.value = if (net > 0.0) session.formatCleanNum(net) else ""
         unitCost.value = if (cogs > 0.0) session.formatCleanNum(cogs) else ""
         val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
@@ -816,20 +819,21 @@ class BigDealViewModel(
         val npv = paymentTermsResult.value.netPresentValue
         val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
         if (vol > 0 && npv > 0.0) {
-            val effectiveUnitNetNet = npv / vol
             val d = (dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
             val b = (dealApprovalBonusPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
-            val logistics = (dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0).coerceAtLeast(0.0)
-            val effFactor = (1.0 - d) * (1.0 - b)
-            val adjustedListPrice = if (effFactor > 0.0) {
-                (effectiveUnitNetNet + logistics) / effFactor
-            } else {
-                effectiveUnitNetNet
+            val logistics = dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0
+            val factor = (1 - d) * (1 - b)
+            if (factor <= 0.0) {
+                session.emitLocalized("NPV requires positive invoice proceeds", "Для NPV нужен положительный счёт")
+                return
             }
-            session.nominalBaseUnitPriceBeforeNpv = nominalSp
-            val formattedEffectiveSp = session.formatCleanNum(adjustedListPrice)
-            dealApprovalSellingPrice.value = formattedEffectiveSp
-            session.lastAppliedNpvUnitPrice = formattedEffectiveSp.toCleanDouble()
+            val amount = termsDealAmount.value.toCleanDouble() ?: return
+            val imported = session.formatCleanNum((nominalSp * factor - logistics) * vol)
+            val nominal = if (imported.toCleanDouble() == amount) nominalSp else (amount / vol + logistics) / factor
+            dealApprovalFinancingRate.value = termsAnnualRate.value
+            dealApprovalPaymentDays.value = termsDays.value
+            session.nominalBaseUnitPriceBeforeNpv = nominal
+            session.lastAppliedNpvUnitPrice = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
             session.lastNpvVolumeUnits = vol
             session.isDealPriceNpvAdjusted = true
             recalculateDealScoring()
@@ -1053,9 +1057,43 @@ class BigDealViewModel(
         )
     }
 
-    fun recalculateDealScoring() = kamVault.recalculateDealScoring()
-    fun submitDealForApproval() = kamVault.submitDealForApproval()
-    fun approveDeal() = kamVault.approveDeal()
+    fun recalculateDealScoring() {
+        val prior = dealScoringResult.value
+        kamVault.recalculateDealScoring()
+        val updated = dealScoringResult.value
+        // Refresh only transferred values that the user has left untouched.
+        if (prior.isNpvAdjusted && updated.isNpvAdjusted && prior.totalRevenue != updated.totalRevenue) {
+            val next = session.formatCleanNum(updated.totalRevenue)
+            if (principalAmount.value.toCleanDouble() == prior.totalRevenue) {
+                principalAmount.value = next
+                updateFinancing()
+            }
+            if (pnlRevenue.value.toCleanDouble() == prior.totalRevenue) {
+                pnlRevenue.value = next
+                updatePnlCalculations()
+            }
+        }
+    }
+    private fun validForSave(): Boolean {
+        updateFinancing()
+        recalculateDealScoring()
+        val validPnl = with(com.example.domain.calculator.FinancialLimits) {
+            validNumber(pnlDurationMonths.value, MONTHS.toDouble()) &&
+                listOf(pnlCogs, pnlOpex, pnlInvestment, fixedCosts, unitCost).all { validNumber(it.value, MONEY) } &&
+                listOf(pnlRevenue, unitPrice).all { validNumber(it.value.removePrefix("-"), MONEY) }
+        }
+        if (amortization.value.inputError != null || !kamVault.termsValid() || !kamVault.planFactValid() ||
+            !validPnl || (currentFinancingSnapshot().hasData && tenureMonths.value.isBlank()) ||
+            (isGracePeriodEnabled.value && (graceTenureMonths.value.toCleanInt() ?: 0) == 0)) {
+            session.emitLocalized("Check the loan and deal fields before saving.",
+                "Проверьте поля кредита и сделки перед сохранением.")
+            return false
+        }
+        return true
+    }
+
+    fun submitDealForApproval() { if (validForSave()) kamVault.submitDealForApproval() }
+    fun approveDeal() { if (validForSave()) kamVault.approveDeal() }
     fun rejectDeal(reason: String = "") = kamVault.rejectDeal(reason)
     fun selectClient(clientId: String) = kamVault.selectClient(clientId)
     fun saveClientProfile(profile: ClientNegotiationProfile, isNew: Boolean) =
@@ -1077,6 +1115,9 @@ class BigDealViewModel(
         val finPrincipal = principalAmount.value.toCleanDouble() ?: 0.0
         val finRate = annualInterestRate.value.toCleanDouble() ?: 0.0
         val finTenure = tenureMonths.value.toCleanInt() ?: 0
+        // A price transfer alone is not a bank loan and must not invent a one-month term.
+        if (finTenure == 0 && annualInterestRate.value.isBlank() && !isGracePeriodEnabled.value &&
+            downPayment.value.isBlank() && customMonthlyPayment.value.isBlank()) return FinancingSnapshot()
         return FinancingSnapshot(
             principal = finPrincipal,
             annualRatePct = finRate,
@@ -1107,6 +1148,7 @@ class BigDealViewModel(
     )
 
     fun saveCurrentDeal() {
+        if (!validForSave()) return
         val currentScoring = dealScoringResult.value
         val fin = currentFinancingSnapshot()
         val pnlSnap = currentPnlSnapshot()
@@ -1212,14 +1254,14 @@ class BigDealViewModel(
 
             if (deal.dealIsNpvAdjusted && deal.dealSellingPrice > 0.0) {
                 session.nominalBaseUnitPriceBeforeNpv = deal.dealNominalSellingPriceBeforeNpv.takeIf { it > 0.0 } ?: deal.dealSellingPrice
-                session.lastAppliedNpvUnitPrice = deal.dealSellingPrice
+                session.lastAppliedNpvUnitPrice = dealApprovalSellingPrice.value.toCleanDouble()
                 session.lastNpvVolumeUnits = deal.dealVolumeUnits
                 session.isDealPriceNpvAdjusted = true
             } else {
                 clearNominalNpvTracking()
             }
 
-            recalculateDealScoring()
+            kamVault.recalculateDealScoring()
             kamVault.dealApprovalStatus.value = restoredStatus
             kamVault.loadedLegacyDealSummary.value = null
 
@@ -1290,7 +1332,7 @@ class BigDealViewModel(
             dealApprovalPaymentDays.value = ""
             dealApprovalFinancingRate.value = ""
             clearNominalNpvTracking()
-            recalculateDealScoring()
+            kamVault.recalculateDealScoring()
             kamVault.dealApprovalStatus.value = restoredStatus
             kamVault.loadedLegacyDealSummary.value = if (deal.hasFinancingSnapshot || deal.hasPnlSnapshot) null else deal
         }

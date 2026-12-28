@@ -159,6 +159,8 @@ fun PromoBreakEvenCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            } else if (result.volumeOutOfRange) {
+                Text(tr("Required volume exceeds the supported range", "Требуемый объём вне допустимого диапазона"))
             } else if (result.isFeasible) {
                 Box(
                     modifier = Modifier
@@ -187,7 +189,7 @@ fun PromoBreakEvenCard(
                                 color = EmeraldPrimary
                             )
                             Text(
-                                text = "${tr("Must sell", "Нужно продать")}: ${result.breakEvenRequiredUnits} ${tr("units", "шт")} (+${kotlin.math.max(0, result.breakEvenRequiredUnits - result.baseVolume)} ${tr("units", "шт")})",
+                                text = "${tr("Must sell", "Нужно продать")}: ${result.breakEvenRequiredUnits} ${tr("units", "шт")} (+${kotlin.math.max(0L, result.breakEvenRequiredUnits - result.baseVolume)} ${tr("units", "шт")})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )

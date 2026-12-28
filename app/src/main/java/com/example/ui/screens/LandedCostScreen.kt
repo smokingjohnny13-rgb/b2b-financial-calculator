@@ -108,6 +108,7 @@ fun LandedCostScreen(
     val logPct by viewModel.customLogisticsPct.collectAsState()
     val dutyPct by viewModel.customDutyPct.collectAsState()
     val vatPct by viewModel.customVatPct.collectAsState()
+    val recoverable by viewModel.recoverableVatPct.collectAsState()
     val brokerPct by viewModel.customBrokerPct.collectAsState()
 
     var showCustomBuilder by remember { mutableStateOf(false) }
@@ -784,7 +785,20 @@ fun LandedCostScreen(
                             )
                         }
 
-                        // Formula Visualization Box
+                        FinancialInputField(
+                            label = tr("Recoverable share of VAT (0–100%)", "Доля НДС к вычету (0–100%)"),
+                            value = recoverable,
+                            onValueChange = { input ->
+                                if (input.isBlank() || input.replace(',', '.').toDoubleOrNull()?.let { it in 0.0..100.0 } == true) {
+                                    viewModel.recoverableVatPct.value = input
+                                    viewModel.updateLandedCostCalculations()
+                                }
+                            },
+                            suffix = "%", testTag = "input_recoverable_vat"
+                        )
+                        Text(tr("Use only the deductible share. Check local taxes and the import tax base.",
+                            "Указывайте подтверждённую долю вычета. Проверьте местные налоги и базу ввозного НДС."),
+                            style = MaterialTheme.typography.bodySmall)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -846,7 +860,9 @@ fun LandedCostScreen(
                                 )
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.primary, thickness = 1.dp)
-                            BreakdownRow(tr("TOTAL WAREHOUSE COST (LANDED COST)", "ИТОГО НА СКЛАДЕ (LANDED COST)"), viewModel.formatCurrency(result.landedCost), isBold = true, color = EmeraldPrimary)
+                            BreakdownRow(tr("Cash outlay", "Денежный отток"), viewModel.formatCurrency(result.landedCost))
+                            BreakdownRow(tr("Recoverable VAT", "НДС к вычету"), viewModel.formatCurrency(result.recoverableVat))
+                            BreakdownRow(tr("Inventory cost", "Себестоимость для маржи"), viewModel.formatCurrency(result.inventoryCost), isBold = true, color = EmeraldPrimary)
                         }
                     }
                 }

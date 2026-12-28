@@ -63,7 +63,9 @@ data class AmortizationSummary(
     val firstPeriodicPayment: Double = periodicPayment,
     val lastPeriodicPayment: Double = periodicPayment,
     val trueEffectiveAprPct: Double = effectiveAverageRatePct,
-    val effectiveAnnualRatePct: Double = effectiveAverageRatePct
+    val effectiveAnnualRatePct: Double = effectiveAverageRatePct,
+    val inputError: String? = null,
+    val hasFractionalPeriods: Boolean = false
 )
 
 data class LtvMetrics(

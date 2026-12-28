@@ -4,6 +4,7 @@ import com.example.data.model.AmortizationScheme
 import com.example.data.model.AmortizationSummary
 import com.example.data.model.PaymentFrequency
 import com.example.domain.calculator.AmortizationEngine
+import com.example.domain.calculator.FinancialLimits
 import com.example.domain.calculator.CurrencyCreditLegInput
 import com.example.domain.calculator.MultiCurrencyCreditEngine
 import com.example.domain.calculator.MultiCurrencyCreditResult
@@ -70,6 +71,23 @@ class FinancingController(
     val multiCreditResult: StateFlow<MultiCurrencyCreditResult> = _multiCreditResult.asStateFlow()
 
     fun updateFinancing() {
+        val error = with(FinancialLimits) {
+            when {
+                listOf(principalAmount, downPayment, customMonthlyPayment, customGraceMonthlyPayment)
+                    .any { !validNumber(it.value, MONEY) } -> "amount"
+                listOf(annualInterestRate, graceInterestRate, postGraceInterestRate)
+                    .any { !validNumber(it.value, RATE) } -> "rate"
+                listOf(tenureMonths, graceTenureMonths).any {
+                    !validNumber(it.value, MONTHS.toDouble(), true)
+                } || (tenureMonths.value.isNotBlank() && tenureMonths.value.toCleanInt() == 0) -> "term"
+                else -> null
+            }
+        }
+        if (error != null) {
+            _amortization.value = AmortizationSummary(0.0, 0.0, 0.0, emptyList(),
+                paymentFrequency.value, inputError = error)
+            return
+        }
         val p = principalAmount.value.toCleanDouble() ?: 0.0
         val down = downPayment.value.toCleanDouble() ?: 0.0
         val r = annualInterestRate.value.toCleanDouble() ?: 0.0

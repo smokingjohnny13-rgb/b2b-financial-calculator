@@ -350,7 +350,7 @@ class AuditRegressionFixesTest {
             promoDiscountPct = 7.0,
             baseVolume = 100
         )
-        assertEquals(117, promo.breakEvenRequiredUnits)
+        assertEquals(117L, promo.breakEvenRequiredUnits)
         assertTrue(promo.breakEvenRequiredUnits * promo.promoUnitMargin >= promo.baseGrossProfit)
     }
 

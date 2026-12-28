@@ -1517,8 +1517,13 @@ object PdfExportService {
             isModeled = true,
             concessionTitle = giveGet.concessionType.labelEn,
             concessionCostLine = "Financial Drain: -${currencyFmt.format(giveGet.concessionFinancialCost)} (Margin: -${percentFmt.format(giveGet.marginErosionPp)} p.p.)",
-            counterVolumeLine = "Volume Lift: +${giveGet.requiredVolumeLiftUnits} units (+${percentFmt.format(giveGet.requiredVolumeLiftPct)}%)",
-            counterPriceLine = "Price Compensation: +${percentFmt.format(giveGet.requiredPriceCompensationPct)}% or prepayment",
+            counterVolumeLine = when {
+                giveGet.volumeOutOfRange -> "Volume exceeds the supported range"
+                !giveGet.volumeFeasible -> "Volume compensation is infeasible"
+                else -> "Volume Lift: +${giveGet.requiredVolumeLiftUnits} units (+${percentFmt.format(giveGet.requiredVolumeLiftPct)}%)"
+            },
+            counterPriceLine = giveGet.minimumListPrice?.let { "Minimum list price: ${currencyFmt.format(it)}" }
+                ?: "Price compensation is infeasible",
             scriptText = giveGet.negotiationScriptEn.ifBlank { "Counter-trade concession against volume or prepayment." }
         )
     }
@@ -1657,6 +1662,6 @@ object PdfExportService {
         if (landedCost == null || (landedCost.fobPrice <= 0.0 && landedCost.landedCost <= 0.0)) {
             return "Landed Cost not modeled — enter FOB price to compute warehouse cost."
         }
-        return "Trade Profile: Global Trade FOB Profile  |  FOB Factory Price: ${currencyFmt.format(landedCost.fobPrice)}  |  Multiplier (K): ${String.format(Locale.US, "%.2f", landedCost.coefficient)}x  |  Warehouse Landed Cost: ${currencyFmt.format(landedCost.landedCost)}"
+        return "Trade Profile: Global Trade FOB Profile  |  FOB Factory Price: ${currencyFmt.format(landedCost.fobPrice)}  |  Multiplier (K): ${String.format(Locale.US, "%.2f", landedCost.coefficient)}x  |  Cash outlay: ${currencyFmt.format(landedCost.landedCost)} | Recoverable VAT: ${currencyFmt.format(landedCost.recoverableVat)} | COGS: ${currencyFmt.format(landedCost.inventoryCost)}"
     }
 }

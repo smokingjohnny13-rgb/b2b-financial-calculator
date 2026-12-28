@@ -329,7 +329,7 @@ class FinancialArchitectureOptimizationsTest {
             concessionValue = 1000.0
         )
         assertEquals(-10.0, lossRes.unitContributionMargin, 0.01)
-        assertEquals(0, lossRes.requiredVolumeLiftUnits)
+        assertEquals(0L, lossRes.requiredVolumeLiftUnits)
         assertTrue(lossRes.counterTrades.first { it.id == "volume_lift" }.valueHeadlineEn.contains("Infeasible"))
         assertFalse(lossRes.negotiationScriptEn.contains("+0.0%"))
         assertFalse(lossRes.negotiationScriptRu.contains("+0.0%"))
