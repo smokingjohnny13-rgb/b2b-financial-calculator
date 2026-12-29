@@ -159,19 +159,26 @@ fun AnalyticsPnlScreen(
             ) {
                 MetricCard(
                     title = tr("Projected ROI", "Прогнозный ROI"),
-                    value = "${pnl.roiPct}%",
+                    value = if (pnl.hasInvestment) "${pnl.roiPct}%" else "—",
                     subtitle = tr("Gain on Investment", "Доходность на вложенный капитал"),
-                    badgeText = if (pnl.roiPct >= 100) tr("2x+ Return", "Доходность 2x+") else if (pnl.roiPct >= 0) tr("Positive", "В плюсе") else tr("Deficit", "Убыток"),
-                    badgeColor = if (pnl.roiPct >= 0) EmeraldPrimary else MaterialTheme.colorScheme.error,
+                    badgeText = when {
+                        !pnl.hasActivity -> "—"
+                        !pnl.hasInvestment -> tr("No investment", "Нет вложений")
+                        pnl.roiPct > 0 -> tr("Positive", "В плюсе")
+                        pnl.roiPct == 0.0 -> tr("Break-even", "Без прибыли")
+                        else -> tr("Deficit", "Убыток")
+                    },
+                    badgeColor = if (!pnl.hasInvestment || pnl.roiPct == 0.0) ElectricCyan
+                        else if (pnl.roiPct > 0) EmeraldPrimary else MaterialTheme.colorScheme.error,
                     icon = Icons.AutoMirrored.Filled.ShowChart,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
                     testTag = "card_roi_pct"
                 )
-                val hasPaybackData = pnl.initialInvestment > 0.0 || pnl.grossRevenue != 0.0 || pnl.netProfit != 0.0
                 val paybackText = when {
-                    !hasPaybackData -> "—"
+                    !pnl.hasActivity -> "—"
+                    !pnl.hasInvestment -> tr("N/A", "—")
                     !pnl.isPaybackAchievable -> tr("Not recovered", "Не окупается")
                     else -> "${pnl.paybackMonths} ${tr("mo", "мес")}"
                 }
@@ -179,8 +186,13 @@ fun AnalyticsPnlScreen(
                     title = tr("Payback Horizon", "Срок окупаемости"),
                     value = paybackText,
                     subtitle = tr("Capital Recovery", "Возврат инвестиций"),
-                    badgeText = if (!pnl.isPaybackAchievable) tr("Deficit Flow", "Убыточный поток") else "EBITDA: ${pnl.ebitdaMarginPct}%",
-                    badgeColor = if (!pnl.isPaybackAchievable) MaterialTheme.colorScheme.error else ElectricCyan,
+                    badgeText = when {
+                        !pnl.hasActivity -> "—"
+                        !pnl.hasInvestment -> tr("No investment", "Нет вложений")
+                        !pnl.isPaybackAchievable -> tr("Within this term", "За этот срок")
+                        else -> "EBITDA: ${pnl.ebitdaMarginPct}%"
+                    },
+                    badgeColor = if (pnl.hasInvestment && !pnl.isPaybackAchievable) MaterialTheme.colorScheme.error else ElectricCyan,
                     icon = Icons.Default.Timelapse,
                     modifier = Modifier
                         .weight(1f)

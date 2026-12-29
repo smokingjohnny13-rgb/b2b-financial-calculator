@@ -50,7 +50,7 @@ object PnlRoiEngine {
         // Payback period within finite contract horizon
         val safeDuration = if (dealDurationMonths.isFinite()) max(0.0, dealDurationMonths) else 0.0
         val isPaybackAchievable = when {
-            safeInvestment <= 0.0 -> true
+            safeInvestment <= 0.0 -> false
             safeDuration <= 0.0 -> false
             else -> netProfit >= safeInvestment
         }

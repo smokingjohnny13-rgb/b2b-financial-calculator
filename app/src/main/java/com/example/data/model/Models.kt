@@ -122,10 +122,13 @@ data class PnlModel(
     val pricePerUnit: Double = 0.0,
     val breakEvenUnits: Double = 0.0,
     val breakEvenRevenue: Double = 0.0,
-    val isPaybackAchievable: Boolean = true,
+    val isPaybackAchievable: Boolean = initialInvestment > 0.0,
     val isBreakEvenAttainable: Boolean = true,
     val breakEvenRequiredUnits: BigDecimal = BigDecimal.valueOf(ceil(breakEvenUnits)).setScale(0)
-)
+) {
+    val hasInvestment: Boolean get() = initialInvestment > 0.0
+    val hasActivity: Boolean get() = hasInvestment || grossRevenue != 0.0 || netProfit != 0.0
+}
 
 data class SavedDeal(
     val id: String = UUID.randomUUID().toString(),
@@ -189,5 +192,9 @@ data class SavedDeal(
     val financingHasPostGraceRate: Boolean = false,
     val planFactActualFields: Int = 0,
     val planFactPlanIsNpvAdjusted: Boolean = false,
-    val financingCustomGracePayment: Double? = null
+    val financingCustomGracePayment: Double? = null,
+    // Empty for older deals. Core loan, P&L and approval fields remain authoritative.
+    val moduleInputs: String = "",
+    val ltvAvailable: Boolean? = null,
+    val ratioAvailable: Boolean? = null
 )

@@ -334,7 +334,7 @@ object PdfExportService {
             deal.dealValue > 0.0 || deal.marginPct != 0.0 -> "${percentFmt.format(deal.marginPct)}%"
             else -> "—"
         }
-        val roiText = if (pnl.initialInvestment > 0.0 || pnl.grossRevenue > 0.0 || pnl.netProfit != 0.0) {
+        val roiText = if (pnl.hasInvestment) {
             "${percentFmt.format(pnl.roiPct)}%"
         } else {
             "—"
@@ -718,7 +718,8 @@ object PdfExportService {
                 else -> Color.rgb(2, 132, 199)
             }
             canvas.drawText(factSummary, leftX + 6f, currentY + 13f, paint)
-            currentY += 17f
+            // Clear both summary lines before the following 10 pt heading.
+            currentY += 15f + 14f
         } else {
             currentY += 10f
         }
@@ -1445,8 +1446,8 @@ object PdfExportService {
     }
 
     internal fun formatPaybackSummary(pnl: PnlModel): String {
-        val hasInputs = pnl.initialInvestment > 0.0 || pnl.grossRevenue > 0.0 || pnl.netProfit != 0.0
-        if (!hasInputs) return "—"
+        if (!pnl.hasActivity) return "—"
+        if (!pnl.hasInvestment) return "No investment"
         return if (!pnl.isPaybackAchievable) "Does not pay back" else "${pnl.paybackMonths} Months"
     }
 

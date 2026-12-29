@@ -68,7 +68,7 @@ service cloud.firestore {
                'financingPostGraceInterestRatePct', 'financingCustomPayment', 'financingHasPostGraceRate', 'financingCustomGracePayment',
                'hasPnlSnapshot', 'pnlRevenue', 'pnlCogs', 'pnlOpex',
                'pnlInvestment', 'pnlDurationMonths', 'pnlFixedCosts',
-               'pnlUnitPrice', 'pnlUnitCost'
+               'pnlUnitPrice', 'pnlUnitCost', 'moduleInputs', 'ltvAvailable', 'ratioAvailable'
              ]);
     }
 
@@ -87,6 +87,8 @@ service cloud.firestore {
              data.ltvCacRatio >= 0 &&
              data.marginPct is number &&
              data.markupPct is number &&
+             data.get('moduleInputs', '') is string && data.get('moduleInputs', '').size() <= 131072 &&
+             data.get('ltvAvailable', false) is bool && data.get('ratioAvailable', false) is bool &&
              data.roiPct is number &&
              data.paybackMonths >= 0 &&
              data.updatedAt is int && data.updatedAt >= 0;

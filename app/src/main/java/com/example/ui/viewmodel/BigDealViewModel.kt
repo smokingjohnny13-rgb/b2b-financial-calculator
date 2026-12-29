@@ -103,7 +103,9 @@ class BigDealViewModel(
         hurdleRateProvider = { workingCapital.hurdleCorporateRate.value.toCleanDouble() ?: 0.0 },
         pnlProvider = { workingCapital.pnlModel.value },
         financingSnapshotProvider = ::currentFinancingSnapshot,
-        pnlSnapshotProvider = ::currentPnlSnapshot
+        pnlSnapshotProvider = ::currentPnlSnapshot,
+        modulesProvider = ::moduleInputs,
+        ltvProvider = { workingCapital.ltvMetrics.value }
     )
     val aiExport = AiAndExportDelegate(
         scope = viewModelScope,
@@ -332,6 +334,12 @@ class BigDealViewModel(
     val ocrScanResult: MutableStateFlow<OcrExtractedDealData?> get() = aiExport.ocrScanResult
     val ocrError: MutableStateFlow<String?> get() = aiExport.ocrError
     val isOcrDialogOpen: MutableStateFlow<Boolean> get() = aiExport.isOcrDialogOpen
+
+    private fun moduleInputs() = draftStorage.encodeModules(financing, pricing, workingCapital, kamVault)
+
+    // Capture a clean baseline before the session draft is read. Missing fields in
+    // older deals must never fall back to another customer's live inputs.
+    private val emptyModules = moduleInputs()
 
     init {
         draftStorage.restoreInto(
@@ -732,7 +740,7 @@ class BigDealViewModel(
         val net = wf.netNetPrice
         val cogs = wf.supplierCogs
         val costStr = if (cogs > 0.0) session.formatCleanNum(cogs) else ""
-        val netStr = if (net > 0.0) session.formatCleanNum(net) else ""
+        val netStr = session.formatCleanNum(net)
         onMarginCostOrPriceChanged(newCost = costStr, newPrice = netStr)
         dealApprovalCostPrice.value = costStr
         dealApprovalSellingPrice.value = if (wf.retailerPurchasePrice > 0.0) {
@@ -1177,7 +1185,11 @@ class BigDealViewModel(
     }
 
     fun loadDeal(deal: SavedDeal) {
+        val legacy = deal.moduleInputs.isEmpty()
         session.negotiation.clear()
+        aiExport.resetSessionState()
+        selectedClientId.value = null
+        draftStorage.loadModules(emptyModules, financing, pricing, workingCapital, kamVault)
         dealTitle.value = deal.title
         clientName.value = deal.clientName
         selectedCurrency.value = deal.currencyCode
@@ -1208,7 +1220,7 @@ class BigDealViewModel(
             } else ""
             val gracePayment = deal.financingCustomGracePayment ?: deal.financingCustomPayment
             customGraceMonthlyPayment.value = if (gracePayment > 0.0) session.formatCleanNum(gracePayment) else ""
-        } else if (!deal.hasDealTermsSnapshot && !deal.hasPnlSnapshot && (deal.dealValue > 0.0 || deal.interestRatePct > 0.0 || deal.tenureMonths > 0)) {
+        } else if (legacy && !deal.hasDealTermsSnapshot && !deal.hasPnlSnapshot && (deal.dealValue > 0.0 || deal.interestRatePct > 0.0 || deal.tenureMonths > 0)) {
             principalAmount.value = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
             annualInterestRate.value = if (deal.interestRatePct > 0.0) session.formatCleanNum(deal.interestRatePct) else ""
             tenureMonths.value = if (deal.tenureMonths > 0) deal.tenureMonths.toString() else ""
@@ -1277,7 +1289,7 @@ class BigDealViewModel(
                 newPrice = if (restoredNetUnit != 0.0) session.formatCleanNum(restoredNetUnit) else ""
             )
 
-            if (!deal.hasPnlSnapshot) {
+            if (legacy && !deal.hasPnlSnapshot) {
                 pnlOpex.value = ""
                 pnlInvestment.value = ""
                 pnlDurationMonths.value = ""
@@ -1310,7 +1322,7 @@ class BigDealViewModel(
                 newCost = if (deal.dealValue > 0.0) session.formatCleanNum(impliedCost) else "",
                 newPrice = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
             )
-            if (!deal.hasPnlSnapshot) {
+            if (legacy && !deal.hasPnlSnapshot) {
                 pnlOpex.value = ""
                 pnlInvestment.value = ""
                 pnlDurationMonths.value = ""
@@ -1334,10 +1346,12 @@ class BigDealViewModel(
             clearNominalNpvTracking()
             kamVault.recalculateDealScoring()
             kamVault.dealApprovalStatus.value = restoredStatus
-            kamVault.loadedLegacyDealSummary.value = if (deal.hasFinancingSnapshot || deal.hasPnlSnapshot) null else deal
+            kamVault.loadedLegacyDealSummary.value = if (!legacy || deal.hasFinancingSnapshot || deal.hasPnlSnapshot) null else deal
         }
 
-        if (deal.hasPnlSnapshot) {
+        // An empty P&L in a versioned record is intentional. Only old totals
+        // need the previous revenue and cost estimates.
+        if (deal.hasPnlSnapshot || !legacy) {
             pnlRevenue.value = if (deal.pnlRevenue != 0.0) session.formatCleanNum(deal.pnlRevenue) else ""
             pnlCogs.value = if (deal.pnlCogs > 0.0) session.formatCleanNum(deal.pnlCogs) else ""
             pnlOpex.value = if (deal.pnlOpex > 0.0) session.formatCleanNum(deal.pnlOpex) else ""
@@ -1358,7 +1372,7 @@ class BigDealViewModel(
             planFactPlanDays.value = if (deal.planFactPlanDays > 0) deal.planFactPlanDays.toString() else ""
             kamVault.restorePlanFactActuals(deal)
             planFactCapitalRate.value = if (deal.planFactCapitalRate > 0.0) session.formatCleanNum(deal.planFactCapitalRate) else ""
-        } else if (deal.hasDealTermsSnapshot) {
+        } else if (deal.hasDealTermsSnapshot && legacy) {
             val scoring = dealScoringResult.value
             planFactPlanIsNpvAdjusted.value = scoring.isNpvAdjusted
             val planUnit = if (scoring.volumeUnits > 0 && scoring.sellingPrice > 0.0) {
@@ -1393,9 +1407,17 @@ class BigDealViewModel(
             planFactActualPenalties.value = ""
             planFactCapitalRate.value = ""
         }
-        updatePlanFactCalculations()
+        val restored = draftStorage.loadModules(deal.moduleInputs, financing, pricing, workingCapital, kamVault)
+        val legacySummary = kamVault.loadedLegacyDealSummary.value
+        recalculateAll()
+        kamVault.loadedLegacyDealSummary.value = legacySummary
 
-        if (deal.hasDealTermsSnapshot || deal.hasFinancingSnapshot || deal.hasPnlSnapshot) {
+        if (!restored && (deal.hasDealTermsSnapshot || deal.hasFinancingSnapshot || deal.hasPnlSnapshot)) {
+            session.emitLocalized(
+                "Loaded ${deal.title}. Additional module inputs are unavailable.",
+                "Загружена сделка «${deal.title}». Данные дополнительных модулей недоступны."
+            )
+        } else if (restored || deal.hasDealTermsSnapshot || deal.hasFinancingSnapshot || deal.hasPnlSnapshot) {
             session.emitLocalized(
                 "Loaded scenario: ${deal.title}",
                 "Загружен сценарий: ${deal.title}"

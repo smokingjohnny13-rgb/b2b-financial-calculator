@@ -91,7 +91,9 @@ class KamAndVaultController(
     private val hurdleRateProvider: () -> Double,
     private val pnlProvider: () -> PnlModel = { PnlModel() },
     private val financingSnapshotProvider: () -> FinancingSnapshot = { FinancingSnapshot() },
-    private val pnlSnapshotProvider: () -> PnlSnapshot = { PnlSnapshot() }
+    private val pnlSnapshotProvider: () -> PnlSnapshot = { PnlSnapshot() },
+    private val modulesProvider: () -> String = { "" },
+    private val ltvProvider: () -> com.example.data.model.LtvMetrics? = { null }
 ) {
     val savedDeals: StateFlow<List<SavedDeal>> = dealRepository.deals
     val isSyncing: StateFlow<Boolean> = dealRepository.isSyncing
@@ -378,6 +380,9 @@ class KamAndVaultController(
         deal: SavedDeal,
         snapshot: PnlSnapshot = pnlSnapshotProvider()
     ): SavedDeal = deal.copy(
+        moduleInputs = modulesProvider(),
+        ltvAvailable = ltvProvider()?.let { it.ltv != null },
+        ratioAvailable = ltvProvider()?.let { it.ltvCacRatio != null },
         hasPnlSnapshot = snapshot.hasData,
         pnlRevenue = if (snapshot.hasData) snapshot.revenue else 0.0,
         pnlCogs = if (snapshot.hasData) snapshot.cogs.coerceAtLeast(0.0) else 0.0,
@@ -410,53 +415,59 @@ class KamAndVaultController(
         fullFinancingSnapshot: FinancingSnapshot? = null,
         pnlSnapshot: PnlSnapshot = pnlSnapshotProvider()
     ) {
-        scope.launch {
-            val finSnapshot = fullFinancingSnapshot ?: if (hasFinancingSnapshot) {
-                FinancingSnapshot(
-                    principal = financingPrincipal,
-                    annualRatePct = interestRatePct,
-                    tenureMonths = tenureMonths,
-                    frequency = frequency,
-                    periodicPayment = periodicPayment
-                )
-            } else {
-                FinancingSnapshot(frequency = frequency)
-            }
-            val deal = attachPnlSnapshot(
-                attachFinancingSnapshot(
-                    attachDealTermsSnapshot(
-                        attachPlanFact(
-                            SavedDeal(
-                                title = session.dealTitle.value,
-                                clientName = session.clientName.value,
-                                currencyCode = session.selectedCurrency.value,
-                                dealValue = principal,
-                                ltv = ltv,
-                                ltvCacRatio = ltvCacRatio,
-                                marginPct = marginPct,
-                                markupPct = markupPct,
-                                roiPct = roiPct,
-                                paybackMonths = paybackMonths,
-                                updatedAt = System.currentTimeMillis()
-                            )
-                        )
-                    ),
-                    snapshot = finSnapshot
-                ),
-                snapshot = pnlSnapshot
+        // Freeze all inputs before dispatch so a quick switch cannot mix clients.
+        val finSnapshot = fullFinancingSnapshot ?: if (hasFinancingSnapshot) {
+            FinancingSnapshot(
+                principal = financingPrincipal,
+                annualRatePct = interestRatePct,
+                tenureMonths = tenureMonths,
+                frequency = frequency,
+                periodicPayment = periodicPayment
             )
+        } else {
+            FinancingSnapshot(frequency = frequency)
+        }
+        val deal = attachPnlSnapshot(
+            attachFinancingSnapshot(
+                attachDealTermsSnapshot(
+                    attachPlanFact(
+                        SavedDeal(
+                            title = session.dealTitle.value,
+                            clientName = session.clientName.value,
+                            currencyCode = session.selectedCurrency.value,
+                            dealValue = principal,
+                            ltv = ltv,
+                            ltvCacRatio = ltvCacRatio,
+                            marginPct = marginPct,
+                            markupPct = markupPct,
+                            roiPct = roiPct,
+                            paybackMonths = paybackMonths,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                ),
+                snapshot = finSnapshot
+            ),
+            snapshot = pnlSnapshot
+        )
+        scope.launch {
             dealRepository.saveDeal(deal)
                 .onSuccess {
-                    session.emitLocalized(
+                    if (dealRepository.usesCloud) session.emitLocalized(
                         "Deal proposal saved & synced: ${deal.title}",
                         "Сценарий сделки сохранен и синхронизирован: ${deal.title}"
+                    ) else session.emitLocalized(
+                        "Deal saved on this device: ${deal.title}",
+                        "Сделка сохранена на устройстве: ${deal.title}"
                     )
                 }
                 .onFailure {
                     if (it is IllegalArgumentException) {
                         session.emitLocalized("Deal not saved. Check numeric limits.",
                             "Сделка не сохранена. Проверьте допустимые диапазоны значений.")
-                    } else session.emitLocalized("Could not save the deal. Check the connection.",
+                    } else if (!dealRepository.usesCloud) session.emitLocalized(
+                        "Could not save the deal on this device.", "Не удалось сохранить сделку на устройстве."
+                    ) else session.emitLocalized("Could not save the deal. Check the connection.",
                         "Не удалось сохранить сделку. Проверьте связь.")
                 }
         }
@@ -662,7 +673,7 @@ class KamAndVaultController(
 
     fun approveDeal() {
         val currentScoring = _dealScoringResult.value
-        val client = selectedClient.value
+        val client = clientsList.value.firstOrNull { it.id == selectedClientId.value }
         val totalDealCost = currentScoring.costPrice * currentScoring.volumeUnits
         val calculatedRoiPct = if (totalDealCost > 0.0) {
             kotlin.math.round(((currentScoring.profitAfterCostOfCapital / totalDealCost) * 100.0) * 100.0) / 100.0
@@ -684,6 +695,8 @@ class KamAndVaultController(
                             dealValue = currentScoring.totalRevenue,
                             marginPct = currentScoring.netNetMarginPct,
                             markupPct = if (currentScoring.costPrice > 0) ((currentScoring.netNetPrice - currentScoring.costPrice) / currentScoring.costPrice) * 100.0 else 0.0,
+                            ltv = ltvProvider()?.ltv ?: 0.0,
+                            ltvCacRatio = ltvProvider()?.ltvCacRatio ?: 0.0,
                             roiPct = calculatedRoiPct,
                             paybackMonths = realPaybackMonths
                         )

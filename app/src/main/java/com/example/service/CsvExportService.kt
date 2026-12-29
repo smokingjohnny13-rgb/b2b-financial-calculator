@@ -7,6 +7,9 @@ import com.example.data.model.AmortizationRow
 import com.example.data.model.DealScoringResult
 import com.example.data.model.PnlModel
 import com.example.data.model.SavedDeal
+import com.example.data.model.AmortizationScheme
+import com.example.domain.calculator.AmortizationEngine
+import com.example.domain.calculator.summarizeVault
 import com.example.domain.calculator.CashGapResult
 import com.example.domain.calculator.PlanFactResult
 import java.io.File
@@ -137,13 +140,18 @@ object CsvExportService {
             sb.append("Operating Expenses (OPEX),${pnl.operatingExpenses},${if (pnl.grossRevenue > 0) String.format(Locale.US, "%.1f", pnl.operatingExpenses / pnl.grossRevenue * 100.0) else "0.0"}%\n")
             sb.append("EBITDA,${pnl.ebitda},${if (pnl.grossRevenue > 0) String.format(Locale.US, "%.1f", pnl.ebitda / pnl.grossRevenue * 100.0) else "0.0"}%\n")
             sb.append("Net Profit,${pnl.netProfit},${if (pnl.grossRevenue > 0) String.format(Locale.US, "%.1f", pnl.netProfit / pnl.grossRevenue * 100.0) else "0.0"}%\n")
-            sb.append("Net ROI %,${pnl.roiPct},%,Return on invested capital\n")
+            val roi = if (pnl.hasInvestment) pnl.roiPct.toString() else "No investment"
+            sb.append("Net ROI %,$roi,%,Return on invested capital\n")
             val breakEvenUnitsCell = if (!pnl.isBreakEvenAttainable) "Unattainable" else pnl.breakEvenRequiredUnits.toPlainString()
             val breakEvenRevCell = if (!pnl.isBreakEvenAttainable) "Unattainable" else pnl.breakEvenRevenue.toString()
-            val paybackCell = if (!pnl.isPaybackAchievable) "Does not pay back" else pnl.paybackMonths.toString()
+            val paybackCell = when {
+                !pnl.hasInvestment -> "No investment"
+                !pnl.isPaybackAchievable -> "Does not pay back"
+                else -> pnl.paybackMonths.toString()
+            }
             sb.append("Break-Even Units,$breakEvenUnitsCell,Units,Zero-profit sales volume (rounded up)\n")
             sb.append("Break-Even Revenue,$breakEvenRevCell,$cur,Zero-profit billing volume\n")
-            sb.append("Capital Payback Horizon,$paybackCell,${if (pnl.isPaybackAchievable) "Months" else "-"},Investment recovery period\n\n")
+            sb.append("Capital Payback Horizon,$paybackCell,${if (pnl.hasInvestment && pnl.isPaybackAchievable) "Months" else "-"},Investment recovery period\n\n")
         }
 
         // Section 4: Financing & Amortization Schedule
@@ -230,25 +238,25 @@ object CsvExportService {
         val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         val exportDate = dateFmt.format(Date())
 
-        val totalValue = deals.sumOf { it.dealValue }
-        val weightedAvgMargin = if (totalValue > 0.0) {
-            deals.sumOf { it.dealValue * it.marginPct } / totalValue
-        } else if (deals.isNotEmpty()) {
-            deals.map { it.marginPct }.average()
-        } else 0.0
-
         // Summary Header
         sb.append("NotaBigDeal - Deal Vault Portfolio Registry\n")
         sb.append("Export Date,${csvCell(exportDate)}\n")
         sb.append("Total Contracts,${deals.size}\n")
-        sb.append("Total Portfolio Value,${String.format(Locale.US, "%.2f", totalValue)}\n")
-        sb.append("Weighted Average Margin %,${String.format(Locale.US, "%.1f", weightedAvgMargin)}%\n")
+        for (summary in summarizeVault(deals)) {
+            val code = csvCell(summary.currency)
+            sb.append("Total Portfolio Value,${String.format(Locale.US, "%.2f", summary.total)},$code\n")
+            val weighted = summary.weightedMargin?.let { "$it%" } ?: "N/A"
+            sb.append("Average Margin per Deal %,${summary.averageMargin}%,$code\n")
+            sb.append("Weighted Average Margin %,$weighted,$code\n")
+        }
         sb.append("Contact,${csvCell("www.linkedin.com/in/snitkor")}\n\n")
 
         // Table Columns
-        sb.append("Contract ID,Deal Title,Client Account,Currency,Deal Value,Interest Rate %,Tenure (Mo),Frequency,Periodic Payment,Margin %,Markup %,ROI %,Payback (Mo),LTV,LTV:CAC,Last Updated\n")
+        sb.append("Contract ID,Deal Title,Client Account,Currency,Deal Value,Interest Rate %,Tenure (Mo),Frequency,Periodic Payment,Margin %,Markup %,ROI %,Payback (Mo),LTV,LTV:CAC,Last Updated,Grace (Mo),Grace Rate %,First Grace Payment,Post-Grace Rate %,First Post-Grace Payment\n")
 
         for (deal in deals) {
+            val split = deal.hasFinancingSnapshot && deal.financingIsGraceEnabled
+            val noInvestment = (deal.hasPnlSnapshot || deal.moduleInputs.isNotEmpty()) && deal.pnlInvestment <= 0.0
             val updatedStr = dateFmt.format(Date(deal.updatedAt))
             sb.append(
                 listOf(
@@ -257,21 +265,46 @@ object CsvExportService {
                     csvCell(deal.clientName),
                     csvCell(deal.currencyCode),
                     String.format(Locale.US, "%.2f", deal.dealValue),
-                    String.format(Locale.US, "%.2f", deal.interestRatePct),
+                    if (split) "" else String.format(Locale.US, "%.2f", deal.interestRatePct),
                     deal.tenureMonths.toString(),
                     csvCell(deal.frequency.name),
-                    String.format(Locale.US, "%.2f", deal.periodicPayment),
+                    if (split) "" else String.format(Locale.US, "%.2f", deal.periodicPayment),
                     String.format(Locale.US, "%.1f", deal.marginPct),
                     String.format(Locale.US, "%.1f", deal.markupPct),
-                    String.format(Locale.US, "%.1f", deal.roiPct),
-                    String.format(Locale.US, "%.1f", deal.paybackMonths),
-                    String.format(Locale.US, "%.2f", deal.ltv),
-                    String.format(Locale.US, "%.1f", deal.ltvCacRatio),
+                    if (noInvestment) "No investment" else String.format(Locale.US, "%.1f", deal.roiPct),
+                    when {
+                        noInvestment -> "No investment"
+                        deal.pnlInvestment > 0 && deal.paybackMonths == 0.0 -> "Does not pay back"
+                        else -> String.format(Locale.US, "%.1f", deal.paybackMonths)
+                    },
+                    if (deal.ltvAvailable == false) "N/A" else String.format(Locale.US, "%.2f", deal.ltv),
+                    if (deal.ratioAvailable == false) "N/A" else String.format(Locale.US, "%.1f", deal.ltvCacRatio),
                     csvCell(updatedStr)
-                ).joinToString(",") + "\n"
+                ).plus(if (split) phaseColumns(deal) else List(5) { "" }).joinToString(",") + "\n"
             )
         }
         return sb.toString()
+    }
+
+    // A requested early payment can differ from the actual instalment. Use
+    // the same schedule and legacy fallback as the financing screen.
+    private fun phaseColumns(deal: SavedDeal): List<String> = with(deal) {
+        val postRate = if (financingHasPostGraceRate || financingPostGraceInterestRatePct > 0.0)
+            financingPostGraceInterestRatePct else interestRatePct
+        val rows = AmortizationEngine.calculate(
+            principal = financingPrincipal, annualInterestRatePct = interestRatePct,
+            tenureMonths = tenureMonths, downPayment = financingDownPayment, frequency = frequency,
+            hasGracePeriod = true, graceTenureMonths = financingGraceTenureMonths,
+            graceInterestRatePct = financingGraceInterestRatePct, postGraceInterestRatePct = postRate,
+            scheme = AmortizationScheme.entries.firstOrNull { it.name == financingScheme }
+                ?: AmortizationScheme.ANNUITY,
+            customPeriodicPayment = financingCustomPayment.takeIf { it > 0.0 },
+            customGracePeriodicPayment = (financingCustomGracePayment ?: financingCustomPayment).takeIf { it > 0.0 }
+        ).schedule
+        fun firstPayment(grace: Boolean) = rows.firstOrNull { it.isGracePeriod == grace }
+            ?.let { String.format(Locale.US, "%.2f", it.payment) } ?: "N/A"
+        listOf(financingGraceTenureMonths.toString(), financingGraceInterestRatePct.toString(),
+            firstPayment(true), postRate.toString(), firstPayment(false))
     }
 
     private val formulaTriggerChars = setOf('=', '+', '-', '@', '\t', '\r')

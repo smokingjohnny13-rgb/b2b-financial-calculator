@@ -92,6 +92,13 @@ class PricingAndChurnScreenTest {
         tip.performScrollTo().assertIsDisplayed()
             .assertTextContains("15 units instead of 10", substring = true)
             .assertTextContains("each unit loses 20", substring = true)
+        val toggle = ui.onNodeWithTag("toggle_tip_ru")
+        toggle.performScrollTo().performClick()
+        ui.onNodeWithTag("formula_tip_ru").performScrollTo().assertIsDisplayed()
+            .assertTextContains("15 единиц вместо 10", substring = true)
+        tip.assertTextContains("15 units instead of 10", substring = true)
+        toggle.performScrollTo().performClick()
+        ui.onNodeWithTag("formula_tip_ru").assertDoesNotExist()
         ui.onNodeWithTag("btn_close_formula_dialog").performClick()
         tip.assertDoesNotExist()
     }

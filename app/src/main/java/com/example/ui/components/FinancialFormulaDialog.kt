@@ -45,6 +45,8 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.example.ui.i18n.AppLanguage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -472,6 +474,21 @@ private fun FormulaDetailCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     lineHeight = 18.sp
                 )
+                if (lang == AppLanguage.EN && item.id == "gross_margin") {
+                    var showRussian by remember(item.id) { mutableStateOf(false) }
+                    TextButton(
+                        onClick = { showRussian = !showRussian },
+                        modifier = Modifier.testTag("toggle_tip_ru")
+                    ) {
+                        Text(if (showRussian) "Скрыть перевод" else "Подсказка на русском")
+                    }
+                    if (showRussian) Text(
+                        text = item.kamTipRu,
+                        modifier = Modifier.testTag("formula_tip_ru"),
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 18.sp
+                    )
+                }
             }
         }
 

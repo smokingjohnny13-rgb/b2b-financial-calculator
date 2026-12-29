@@ -78,7 +78,7 @@ import androidx.compose.material3.Switch
 import com.example.ui.components.ClientNegotiationCard
 import com.example.ui.components.DealApprovalScoringCard
 import com.example.data.model.PaymentFrequency
-import com.example.data.model.SavedDeal
+import com.example.domain.calculator.summarizeVault
 import com.example.ui.i18n.tr
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPrimary
@@ -732,9 +732,7 @@ fun DealVaultScreen(
         }
 
         if (savedDeals.isNotEmpty()) {
-            item {
-                val totalVaultValue = savedDeals.sumOf { it.dealValue }
-                val avgMargin = if (savedDeals.isNotEmpty()) savedDeals.map { it.marginPct }.average() else 0.0
+            items(summarizeVault(savedDeals)) { summary ->
 
                 Box(
                     modifier = Modifier
@@ -750,13 +748,13 @@ fun DealVaultScreen(
                     ) {
                         Column(modifier = Modifier.weight(1.2f)) {
                             Text(
-                                text = tr("TOTAL PORTFOLIO PIPELINE", "СУММА ВСЕХ СОХРАНЕННЫХ СДЕЛОК"),
+                                text = tr("TOTAL BY CURRENCY", "СУММА ПО ВАЛЮТЕ"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp
                             )
                             Text(
-                                text = viewModel.formatCurrency(totalVaultValue),
+                                text = String.format(Locale.US, "%,.2f %s", summary.total, summary.currency),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Black,
                                 color = EmeraldPrimary,
@@ -770,14 +768,14 @@ fun DealVaultScreen(
                             horizontalAlignment = Alignment.End
                         ) {
                             Text(
-                                text = tr("AVG DEAL MARGIN", "СРЕДНЯЯ МАРЖА"),
+                                text = tr("AVG PER DEAL", "СРЕДНЯЯ ПО СДЕЛКАМ"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End
                             )
                             Text(
-                                text = "${String.format(Locale.US, "%.1f", avgMargin)}%",
+                                text = "${summary.averageMargin}%",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = GoldAccent,
@@ -891,11 +889,11 @@ fun DealVaultScreen(
                     ) {
                         Column(modifier = Modifier.weight(1.1f)) {
                             Text(tr("VALUE", "СУММА"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(viewModel.formatCurrency(deal.dealValue), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = EmeraldPrimary, softWrap = false, maxLines = 1)
+                            Text(String.format(Locale.US, "%,.2f %s", deal.dealValue, deal.currencyCode), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = EmeraldPrimary, softWrap = false, maxLines = 1)
                         }
                         Column(modifier = Modifier.weight(1.3f)) {
-                            Text(tr("PAYMENT", "ПЛАТЕЖ"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${viewModel.formatCurrency(deal.periodicPayment)} / $freqAbbr", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, softWrap = false, maxLines = 1)
+                            Text(tr("FIRST PAYMENT", "ПЕРВЫЙ ПЛАТЁЖ"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${String.format(Locale.US, "%,.2f %s", deal.periodicPayment, deal.currencyCode)} / $freqAbbr", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, softWrap = false, maxLines = 1)
                         }
                         Column(modifier = Modifier.weight(0.7f)) {
                             Text(tr("MARGIN", "МАРЖА"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -948,7 +946,7 @@ fun DealVaultScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
                 ) {
-                    Text(if (OfflineMode.strict) tr("Save locally", "Сохранить локально") else tr("Save & Sync", "Сохранить и синхр."), color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(if (OfflineMode.strict || currentUser == null) tr("Save locally", "Сохранить локально") else tr("Save & Sync", "Сохранить и синхр."), color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

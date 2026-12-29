@@ -189,8 +189,12 @@ class CsvExportServiceTest {
         // Header check
         assertTrue(csv.contains("NotaBigDeal - Deal Vault Portfolio Registry"))
         assertTrue(csv.contains("Total Contracts,2"))
-        assertTrue(csv.contains("Total Portfolio Value,250000.00"))
-        assertTrue(csv.contains("Weighted Average Margin %,37.0%"))
+        assertFalse(csv.contains("Total Portfolio Value,250000.00"))
+        assertFalse(csv.contains("Weighted Average Margin %,37.0%"))
+        assertTrue(csv.contains("Total Portfolio Value,100000.00,USD"))
+        assertTrue(csv.contains("Total Portfolio Value,150000.00,EUR"))
+        assertTrue(csv.contains("Weighted Average Margin %,25.0%,USD"))
+        assertTrue(csv.contains("Weighted Average Margin %,45.0%,EUR"))
 
         // Column line check
         assertTrue(csv.contains("Contract ID,Deal Title,Client Account,Currency,Deal Value,Interest Rate %,Tenure (Mo)"))
