@@ -1,8 +1,7 @@
 package com.example.domain.calculator
 
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.round
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 enum class SensitivityFactorType {
     PRICE,
@@ -17,8 +16,8 @@ data class SensitivityFactorResult(
     val nameEn: String,
     val nameRu: String,
     val baselineValue: Double,
-    val upsideEbitda: Double,        // EBITDA when lever moves favorably
-    val downsideEbitda: Double,      // EBITDA when lever moves unfavorably
+    val upsideEbitda: Double,        // EBITDA at +delta for price/volume, -delta for costs
+    val downsideEbitda: Double,      // EBITDA at the opposite change
     val ebitdaImpactDollar: Double,  // Absolute magnitude of EBITDA shift for delta%
     val ebitdaImpactPct: Double,     // % change in EBITDA relative to base
     val leverageMultiplier: Double,  // % EBITDA change per 1% change in this factor
@@ -40,7 +39,7 @@ data class TornadoAnalysisResult(
 
 object TornadoSensitivityEngine {
 
-    private fun r2(value: Double): Double = round(value * 100.0) / 100.0
+    private fun r2(value: BigDecimal) = value.setScale(2, RoundingMode.HALF_EVEN).toDouble()
 
     /**
      * Calculates DuPont / McKinsey profit leverage sensitivity for key contract drivers.
@@ -53,26 +52,24 @@ object TornadoSensitivityEngine {
         deltaPct: Double = 5.0,
         discountPct: Double = 5.0
     ): TornadoAnalysisResult {
-        val safeRevenue = max(0.0, revenue)
-        val safeCogs = max(0.0, cogs)
-        val safeOpex = max(0.0, opex)
-        val safeDiscountPct = max(0.0, discountPct)
-        val safeDeltaPct = if (deltaPct > 0.0) deltaPct else 5.0
-        val delta = safeDeltaPct / 100.0
+        fun nonnegative(n: Double) = n.takeIf { it.isFinite() && it > 0.0 }?.toBigDecimal() ?: BigDecimal.ZERO
+        val safeRevenue = nonnegative(revenue)
+        val safeCogs = nonnegative(cogs)
+        val safeOpex = nonnegative(opex)
+        val safeDiscountPct = nonnegative(discountPct)
+        val safeDeltaPct = deltaPct.takeIf { it.isFinite() && it > 0.0 } ?: 5.0
+        val delta = safeDeltaPct.toBigDecimal().movePointLeft(2)
 
         val grossProfit = safeRevenue - safeCogs
         val baseEbitda = grossProfit - safeOpex
-        val absEbitda = abs(baseEbitda)
+        val absEbitda = baseEbitda.abs()
 
-        // Helper for % change in EBITDA
-        fun calcImpactPct(impact: Double): Double {
-            return if (absEbitda > 0.01) r2((impact / absEbitda) * 100.0) else 0.0
-        }
+        fun ratio(a: BigDecimal, b: BigDecimal) =
+            if (b.signum() == 0) 0.0 else a.divide(b, 2, RoundingMode.HALF_EVEN).toDouble()
 
-        // Helper for leverage multiplier (% EBITDA change per 1% change in factor)
-        fun calcLeverage(impact: Double): Double {
-            return if (absEbitda > 0.01) r2(impact / (absEbitda * delta)) else 0.0
-        }
+        // Bar widths are magnitudes. Leverage retains the direction relative to |EBITDA|.
+        fun calcImpactPct(impact: BigDecimal) = ratio(impact.abs().movePointRight(2), absEbitda)
+        fun calcLeverage(impact: BigDecimal) = ratio(impact, absEbitda * delta)
 
         // 1. Selling Price Sensitivity:
         // Favorable (+delta): Revenue expands by Revenue * delta. COGS and OPEX remain unchanged.
@@ -94,25 +91,30 @@ object TornadoSensitivityEngine {
             recommendationRu = "Максимальная чувствительность к прибыли. Каждый 1% скидки сильно режет EBITDA. Защищайте базовую цену в первую очередь."
         )
 
-        // 2. Sales Volume Sensitivity:
-        // Favorable (+delta): Revenue and Variable COGS both expand by delta -> Gross Profit expands by Gross Profit * delta.
-        // Unfavorable (-delta): Gross profit drops by Gross Profit * delta.
-        val safeGrossProfit = max(0.0, grossProfit)
-        val volumeImpact = safeGrossProfit * delta
+        // OpenStax, Managerial Accounting §3.1. Here COGS varies with volume and OPEX stays fixed.
+        val volumeImpact = grossProfit * delta
         val volumeUpside = baseEbitda + volumeImpact
         val volumeDownside = baseEbitda - volumeImpact
         val volumeFactor = SensitivityFactorResult(
             factorType = SensitivityFactorType.VOLUME,
             nameEn = "Sales Volume (Q)",
             nameRu = "Объем продаж (Q)",
-            baselineValue = r2(safeGrossProfit),
+            baselineValue = r2(grossProfit),
             upsideEbitda = r2(volumeUpside),
             downsideEbitda = r2(volumeDownside),
-            ebitdaImpactDollar = r2(volumeImpact),
+            ebitdaImpactDollar = r2(volumeImpact.abs()),
             ebitdaImpactPct = calcImpactPct(volumeImpact),
             leverageMultiplier = calcLeverage(volumeImpact),
-            recommendationEn = "Volume leverage scales by Gross Profit margin, not total revenue. Never trade price for uncommitted volume.",
-            recommendationRu = "Рычаг объема масштабируется валовой прибылью, а не выручкой. Никогда не давайте скидку под негарантированный объем."
+            recommendationEn = when (grossProfit.signum()) {
+                -1 -> "Variable costs exceed revenue. Selling more at this price increases the loss."
+                0 -> "Sales cover only variable costs. Volume alone does not change EBITDA."
+                else -> "Additional units contribute to fixed costs and profit. Check the unit margin after any discount."
+            },
+            recommendationRu = when (grossProfit.signum()) {
+                -1 -> "Переменные затраты выше выручки. При этой цене рост объёма увеличит убыток."
+                0 -> "Продажи покрывают только переменные затраты. Изменение объёма не влияет на EBITDA."
+                else -> "Каждая дополнительная единица покрывает часть постоянных затрат или увеличивает прибыль. Проверьте маржу после скидки."
+            }
         )
 
         // 3. Direct Costs / COGS Sensitivity:
@@ -157,7 +159,7 @@ object TornadoSensitivityEngine {
 
         // 5. Rebates & Commercial Concessions Sensitivity:
         // Concession pool is discountPct% of revenue. A delta shift in bonus expectations:
-        val discountBase = safeRevenue * (safeDiscountPct / 100.0)
+        val discountBase = safeRevenue * safeDiscountPct.movePointLeft(2)
         val discountImpact = discountBase * delta
         val discountUpside = baseEbitda + discountImpact
         val discountDownside = baseEbitda - discountImpact
@@ -182,11 +184,7 @@ object TornadoSensitivityEngine {
             .mapIndexed { index, factor -> factor.copy(rank = index + 1) }
 
         val dominant = sortedFactors.firstOrNull()
-        val priceVsVolRatio = when {
-            volumeImpact > 0.0 -> r2(priceImpact / volumeImpact)
-            priceImpact > 0.0 -> 1.0
-            else -> 0.0
-        }
+        val priceVsVolRatio = ratio(priceImpact, volumeImpact.abs())
 
         return TornadoAnalysisResult(
             baseRevenue = r2(safeRevenue),

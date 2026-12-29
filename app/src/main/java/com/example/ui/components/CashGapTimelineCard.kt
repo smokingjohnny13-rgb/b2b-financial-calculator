@@ -509,7 +509,7 @@ fun CashGapTimelineCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = tr("NET WORKING CAPITAL (NWC)", "ЧИСТЫЙ ОБОРОТНЫЙ КАПИТАЛ (NWC)"),
+                                    text = tr("OPERATING NWC", "ОПЕРАЦИОННЫЙ NWC"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = ElectricCyan,
@@ -795,12 +795,36 @@ fun CashGapTimelineCard(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "+${result.factoringRequiredPriceUpliftPct}% ${tr("to price", "к цене")} (APR ${result.factoringAprPct}%)",
+                                        text = when {
+                                            !result.isFactoringApplicable -> tr("Not applicable", "Не применяется")
+                                            result.factoringMinimumInvoice == null -> tr("Not achievable", "Недостижима")
+                                            else -> "+${result.factoringRequiredPriceUpliftPct}%"
+                                        },
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Black,
                                         color = GoldAccent
                                     )
                                 }
+                            }
+                            if (result.isFactoringApplicable) {
+                                Text(
+                                    text = tr(
+                                        "Direct costs: ${result.factoringCostSharePct}% of invoice · APR ${result.factoringAprPct}%",
+                                        "Прямые расходы: ${result.factoringCostSharePct}% счёта · APR ${result.factoringAprPct}%"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                val minimum = result.factoringMinimumInvoice
+                                Text(
+                                    text = if (minimum == null) tr(
+                                        "Charges consume the entire invoice or more.",
+                                        "Расходы равны сумме счёта или превышают её."
+                                    ) else tr(
+                                        "Minimum invoice to cover fees and interest: $currencySym ${minimum.toPlainString()}. Excludes overdraft.",
+                                        "Минимальный счёт с учётом комиссии и процентов: $currencySym ${minimum.toPlainString()}. Без овердрафта."
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
                         }
                     }

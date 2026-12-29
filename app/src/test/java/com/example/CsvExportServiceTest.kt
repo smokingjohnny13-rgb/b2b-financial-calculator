@@ -331,4 +331,18 @@ class CsvExportServiceTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun signedWorkingCapitalAndFactoringQuotesSurviveExport() {
+        fun csv(fee: Double, advance: Double = 80.0): String {
+            val result = CashGapEngine.calculate(1000.0, 600.0, 0.0, 90, 10, 5,
+                factoringAdvancePct = advance, factoringFeePct = fee)
+            return CsvExportService.buildActiveDealCsv(SavedDeal(), null, result, null, emptyList())
+        }
+        val example = csv(5.0)
+        assertTrue(example.contains("Net Working Capital (NWC),-112.33,USD,"))
+        assertTrue(example.contains("Required Price Uplift %,5.27,%,"))
+        assertTrue(example.contains("Minimum Invoice,1052.64,USD,"))
+        assertTrue(csv(100.0).contains("Minimum Invoice,Not achievable,"))
+        assertTrue(csv(5.0, 0.0).contains("Minimum Invoice,Not applicable,"))
+    }
 }

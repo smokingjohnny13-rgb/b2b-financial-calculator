@@ -765,8 +765,10 @@ class BigDealCalculatorsTest {
         assertEquals(2794.52, result.factoringInterestCost, 0.1)
         // Total Cost = 1,500 + 2,794.52 = 4,294.52
         assertEquals(4294.52, result.factoringTotalCost, 0.1)
-        // Price Uplift = 4.29%
-        assertEquals(4.29, result.factoringRequiredPriceUpliftPct, 0.05)
+        // Direct cost share and the gross-up on the new invoice have different bases.
+        assertEquals("4.29", result.factoringCostSharePct.toString())
+        assertEquals("4.49", result.factoringRequiredPriceUpliftPct.toString())
+        assertEquals("104487.23", result.factoringMinimumInvoice.toString())
     }
 
     @Test

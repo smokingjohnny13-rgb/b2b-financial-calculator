@@ -954,4 +954,14 @@ class AuditRegressionFixesTest {
         assertTrue(fullRecovery.isPaybackAchievable)
         assertEquals(6.0, fullRecovery.paybackMonths, 0.01)
     }
+
+    @Test fun pdfShowsTheDirectionOfVolumeAndTheMinimumInvoice() {
+        val currency = NumberFormat.getCurrencyInstance(Locale.US)
+        val tornado = com.example.domain.calculator.TornadoSensitivityEngine.calculate(1000.0, 1200.0, 100.0, 10.0)
+        val snapshot = PdfExportService.buildTornadoSectionSnapshot(tornado, currency, NumberFormat.getNumberInstance(Locale.US))
+        assertTrue(snapshot.bannerText.contains("Volume +10%: EBITDA " + currency.format(-320.0)))
+        val gap = CashGapEngine.calculate(1000.0, customerPayDays = 30, factoringAdvancePct = 80.0,
+            factoringFeePct = 5.0)
+        assertTrue(PdfExportService.formatFactoringSummary(gap, currency).contains(currency.format(1052.64)))
+    }
 }

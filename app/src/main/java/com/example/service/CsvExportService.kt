@@ -107,14 +107,17 @@ object CsvExportService {
             sb.append("Accounts Receivable (AR),${cashGap.accountsReceivable},$cur,Tied up in unpaid client invoices\n")
             sb.append("Inventory Capital (Inv),${cashGap.inventoryValue},$cur,Tied up in goods/warehouse\n")
             sb.append("Accounts Payable (AP),${cashGap.accountsPayable},$cur,Funded by suppliers\n")
-            sb.append("Net Working Capital (NWC),${cashGap.netWorkingCapital},$cur,AR + Inv - AP liquidity need\n")
+            sb.append("Net Working Capital (NWC),${cashGap.netWorkingCapital},$cur,Operating AR + Inv - AP (signed)\n")
             sb.append("Factoring Advance Rate,${cashGap.factoringAdvancePct},%,Immediate funding percentage\n")
             sb.append("Immediate Cash Day 0,${cashGap.factoringNetImmediateCash},$cur,Funded on shipment date\n")
             sb.append("Total Factoring Fee & Interest,${cashGap.factoringTotalCost},$cur,Direct factoring expense\n")
             sb.append("Factoring Bridge Overdraft,${cashGap.factoringBridgeOverdraftCost},$cur,Pre-invoice & uncovered gap overdraft\n")
             sb.append("Factoring Scenario Total Cost,${cashGap.factoringScenarioTotalCost},$cur,Factoring + bridge overdraft total\n")
             sb.append("Effective Factoring APR,${cashGap.factoringAprPct},%,Annualized factoring cost\n")
-            sb.append("Required Price Uplift %,+${cashGap.factoringRequiredPriceUpliftPct},%,Compensation needed in price\n")
+            val unavailable = if (cashGap.isFactoringApplicable) "Not achievable" else "Not applicable"
+            sb.append("Factoring Cost Share,${cashGap.factoringCostSharePct ?: "Not applicable"},%,Direct costs divided by invoice\n")
+            sb.append("Required Price Uplift %,${cashGap.factoringRequiredPriceUpliftPct ?: unavailable},%,Rounded up to 0.01 percentage points\n")
+            sb.append("Minimum Invoice,${cashGap.factoringMinimumInvoice ?: unavailable},$cur,Covers fee and interest only\n")
             sb.append("Alternative Overdraft Cost,${cashGap.overdraftCost},$cur,Pure bank overdraft comparison\n")
             val strategy = when {
                 !cashGap.isFactoringApplicable -> "Bank Overdraft (Factoring has 0% advance / 0 DSO)"

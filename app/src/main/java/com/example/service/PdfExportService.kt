@@ -25,6 +25,7 @@ import com.example.data.model.DealScoringLevel
 import com.example.data.model.DealScoringResult
 import com.example.domain.calculator.GiveGetResult
 import com.example.domain.calculator.TornadoAnalysisResult
+import com.example.domain.calculator.SensitivityFactorType
 import com.example.domain.calculator.PriceWaterfallResult
 import com.example.domain.calculator.LtvCalculator
 import com.example.domain.calculator.CashGapResult
@@ -707,7 +708,7 @@ object PdfExportService {
             paint.textSize = 7f
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.color = Color.rgb(30, 41, 59)
-            val nwcSummary = "Working Capital (NWC): ${currencyFmt.format(cashGap.netWorkingCapital)}  |  CCC: ${cashGap.cashConversionCycleDays}d (DSO ${cashGap.customerPayDays}d + DIO ${cashGap.inventoryDays}d - DPO ${cashGap.supplierPayDays}d)"
+            val nwcSummary = "Operating NWC: ${currencyFmt.format(cashGap.netWorkingCapital)}  |  CCC: ${cashGap.cashConversionCycleDays}d (DSO ${cashGap.customerPayDays}d + DIO ${cashGap.inventoryDays}d - DPO ${cashGap.supplierPayDays}d)"
             val factSummary = formatFactoringSummary(cashGap, currencyFmt)
             canvas.drawText(nwcSummary, leftX + 6f, currentY + 6.5f, paint)
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
@@ -1421,7 +1422,10 @@ object PdfExportService {
         return if (!cashGap.isFactoringApplicable) {
             "Factoring: Not applicable (0% advance / 0 DSO)  |  Pure Overdraft Cost: ${currencyFmt.format(cashGap.overdraftCost)}"
         } else {
-            "Factoring Adv (${cashGap.factoringAdvancePct.toInt()}%): ${currencyFmt.format(cashGap.factoringAdvanceAmount)}  |  Total w/ Bridge: ${currencyFmt.format(cashGap.factoringScenarioTotalCost)} vs Overdraft ${currencyFmt.format(cashGap.overdraftCost)}"
+            val quote = cashGap.factoringMinimumInvoice?.let {
+                "Min. invoice ${currencyFmt.format(it)} (+${cashGap.factoringRequiredPriceUpliftPct}%, excl. bridge)"
+            } ?: "Uplift not achievable"
+            "Advance ${currencyFmt.format(cashGap.factoringAdvanceAmount)}  |  With bridge ${currencyFmt.format(cashGap.factoringScenarioTotalCost)} vs OD ${currencyFmt.format(cashGap.overdraftCost)}  |  $quote"
         }
     }
 
@@ -1552,8 +1556,8 @@ object PdfExportService {
         }
         val domLever = tornado.dominantFactor?.nameEn ?: "—"
         val domMult = tornado.dominantFactor?.leverageMultiplier ?: 0.0
-        val pVsV = tornado.priceVsVolumeRatio
-        val deltaP = tornado.deltaPct.toInt()
+        val volume = tornado.factors.singleOrNull { it.factorType == SensitivityFactorType.VOLUME }
+        val deltaP = tornado.deltaPct.toBigDecimal().stripTrailingZeros().toPlainString()
         val rows = activeFactors.map { f ->
             Tuple5(
                 "#${f.rank} ${f.nameEn}",
@@ -1565,7 +1569,9 @@ object PdfExportService {
         }
         return PdfTornadoSectionSnapshot(
             isModeled = true,
-            bannerText = "PRIMARY PROFIT LEVER: $domLever (${domMult}x Leverage)  |  Price is ${pVsV}x more sensitive than Volume",
+            bannerText = "PRIMARY PROFIT LEVER: $domLever (${domMult}x)" + (volume?.let {
+                "  |  Volume +$deltaP%: EBITDA ${currencyFmt.format(it.upsideEbitda)}  |  -$deltaP%: ${currencyFmt.format(it.downsideEbitda)}"
+            } ?: ""),
             shiftHeader = "EBITDA SHIFT (±$deltaP%)",
             rows = rows
         )

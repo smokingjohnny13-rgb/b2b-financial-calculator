@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.calculator.SensitivityFactorResult
+import com.example.domain.calculator.SensitivityFactorType
 import com.example.domain.calculator.TornadoAnalysisResult
 import com.example.ui.i18n.tr
 import com.example.ui.theme.CrimsonAlert
@@ -68,13 +69,13 @@ fun TornadoSensitivityCard(
 
     val numberFormat = remember {
         NumberFormat.getNumberInstance(Locale.US).apply {
-            maximumFractionDigits = 0
+            maximumFractionDigits = 2
             minimumFractionDigits = 0
         }
     }
 
     fun formatAmount(amount: Double): String {
-        return "$currencySymbol${numberFormat.format(amount)}"
+        return (if (amount < 0) "-" else "") + currencySymbol + numberFormat.format(kotlin.math.abs(amount))
     }
 
     val maxImpact = remember(tornadoResult) {
@@ -211,11 +212,17 @@ fun TornadoSensitivityCard(
                                 )
                             }
                             Spacer(modifier = Modifier.height(2.dp))
+                            val volume = tornadoResult.factors.first { it.factorType == SensitivityFactorType.VOLUME }
+                            val delta = numberFormat.format(tornadoResult.deltaPct)
+                            val ratio = if (volume.ebitdaImpactDollar == 0.0) "" else tr(
+                                "Impact ratio (price / volume) ${tornadoResult.priceVsVolumeRatio}×.",
+                                "Отношение силы влияния цены к объёму ${tornadoResult.priceVsVolumeRatio}×."
+                            )
                             Text(
                                 text = tr(
-                                    "Price is ${tornadoResult.priceVsVolumeRatio}x more sensitive than Volume. A ${tornadoResult.deltaPct.toInt()}% price concession requires +${(dominant.ebitdaImpactDollar / maxOf(1.0, tornadoResult.baseEbitda) * 100).toInt()}% volume growth just to stay neutral.",
-                                    "Цена в ${tornadoResult.priceVsVolumeRatio}x чувствительнее объема. Уступка в ${tornadoResult.deltaPct.toInt()}% цены требует компенсации объемом для сохранения EBITDA."
-                                ),
+                                    "Volume +$delta% → EBITDA ${formatAmount(volume.upsideEbitda)}. Volume −$delta% → EBITDA ${formatAmount(volume.downsideEbitda)}.",
+                                    "Объём +$delta% → EBITDA ${formatAmount(volume.upsideEbitda)}. Объём −$delta% → EBITDA ${formatAmount(volume.downsideEbitda)}."
+                                ) + " " + ratio,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
@@ -267,7 +274,7 @@ fun TornadoSensitivityCard(
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = tr("Downside (-${tornadoResult.deltaPct.toInt()}%)", "Ухудшение (-${tornadoResult.deltaPct.toInt()}%)"),
+                            text = tr("Lower EBITDA", "Снижение EBITDA"),
                             style = MaterialTheme.typography.labelSmall,
                             color = CrimsonAlert,
                             fontSize = 10.5.sp,
@@ -292,7 +299,7 @@ fun TornadoSensitivityCard(
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = tr("Upside (+${tornadoResult.deltaPct.toInt()}%)", "Улучшение (+${tornadoResult.deltaPct.toInt()}%)"),
+                            text = tr("Higher EBITDA", "Рост EBITDA"),
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldPrimary,
                             fontSize = 10.5.sp,
@@ -412,7 +419,7 @@ private fun TornadoFactorItem(
     currencySymbol: String,
     formatAmount: (Double) -> String
 ) {
-    val relativeFraction = (factor.ebitdaImpactDollar / maxImpact).toFloat().coerceIn(0.08f, 1.0f)
+    val relativeFraction = (factor.ebitdaImpactDollar / maxImpact).toFloat().coerceIn(0f, 1f)
 
     Column(
         modifier = Modifier
