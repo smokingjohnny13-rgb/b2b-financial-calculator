@@ -5,9 +5,9 @@ import com.example.data.model.AmortizationScheme
 import com.example.data.model.AmortizationSummary
 import com.example.data.model.PaymentFrequency
 import java.math.BigDecimal
+import java.math.MathContext
 import java.math.RoundingMode
 import kotlin.math.max
-import kotlin.math.pow
 
 object AmortizationEngine {
 
@@ -21,44 +21,89 @@ object AmortizationEngine {
 
     private fun fromCents(cents: Long): Double = cents / 100.0
 
-    /**
-     * Solves the true Actuarial Internal Rate of Return (IRR / ПСК / Effective APR)
-     * and compounded Effective Annual Rate (EAR) from exact cash flows using Bisection.
-     * Cash flow at t=0: +principal
-     * Cash flow at t=1..N: -payment_t
-     * Equation: principal - \sum_{t=1}^N payment_t / (1 + r)^t = 0
+    // Recompute from the initial quote, never from a rounded previous reset.
+    internal fun rateAtReset(initial: BigDecimal, trend: Double, elapsedMonths: Int): BigDecimal {
+        val change = (trend.toBigDecimal() * elapsedMonths.toBigDecimal())
+            .divide(12.toBigDecimal(), MathContext.DECIMAL128)
+        return (initial + change).max(BigDecimal.ZERO)
+    }
+
+    // A regular annuity in minor units. Keep extra digits for cancellation in factor - 1.
+    private fun annuityCents(balance: Long, rate: BigDecimal, periods: Int, denominator: BigDecimal): Long {
+        val principal = balance.toBigDecimal()
+        if (rate.signum() == 0) {
+            return principal.divide(periods.toBigDecimal(), 0, RoundingMode.HALF_UP).longValueExact()
+        }
+        val guardDigits = max(0, denominator.precision() + rate.scale() - rate.precision() + 1)
+        val mc = MathContext(MathContext.DECIMAL128.precision + guardDigits, RoundingMode.HALF_EVEN)
+        val factor = (BigDecimal.ONE + rate.divide(denominator, mc)).pow(periods, mc)
+        return (principal * rate * factor).divide(denominator * (factor - BigDecimal.ONE),
+            0, RoundingMode.HALF_UP).longValueExact()
+    }
+
+    /** Conventional loan cash flows, with one advance and nonnegative repayments.
+     * Returns nominal APR and compounded EAR in percent. No negative-rate loans.
      */
-    fun calculateIrr(principal: Double, payments: List<Double>, periodsPerYear: Int): Pair<Double, Double> {
-        if (principal <= 0.0 || payments.isEmpty()) return Pair(0.0, 0.0)
-        val totalPayments = payments.sum()
-        if (totalPayments <= principal) return Pair(0.0, 0.0)
+    fun calculateIrr(principal: Double, payments: List<Double>, periodsPerYear: Int): Pair<Double, Double> =
+        loanRates(principal, payments, periodsPerYear, 12)
 
-        var low = 0.0
-        var high = 5.0 // up to 500% periodic rate
-        var periodicRate = 0.0
+    // One full period is 12 ticks. Only the last period can be short.
+    internal fun loanRates(
+        principal: Double, payments: List<Double>, periodsPerYear: Int, lastTicks: Int
+    ): Pair<Double, Double> {
+        require(principal.isFinite() && principal > 0 && periodsPerYear > 0 && lastTicks in 1..12)
+        require(payments.isNotEmpty() && payments.all { it.isFinite() && it >= 0.0 })
+        val advance = principal.toBigDecimal()
+        val flows = payments.map { it.toBigDecimal() }
+        val total = flows.fold(BigDecimal.ZERO, BigDecimal::add)
+        require(total >= advance) { "Repayments below principal require a negative rate" }
+        if (total.compareTo(advance) == 0) return 0.0 to 0.0
 
-        for (iter in 0 until 40) {
-            val mid = (low + high) / 2.0
-            var npv = principal
-            var discountFactor = 1.0
-            val factorStep = 1.0 + mid
-
-            for (payment in payments) {
-                discountFactor *= factorStep
-                npv -= payment / discountFactor
+        val mc = MathContext.DECIMAL128
+        val one = BigDecimal.ONE
+        val fraction = lastTicks.toBigDecimal().divide(12.toBigDecimal(), mc)
+        // Discount backwards. The second value is -dPV/dr for safeguarded Newton steps.
+        fun evaluate(rate: BigDecimal): Pair<BigDecimal, BigDecimal> {
+            val discount = one.divide(one + rate, mc)
+            var pv = BigDecimal.ZERO
+            var slope = BigDecimal.ZERO
+            for (i in flows.indices.reversed()) {
+                val weight = if (i == flows.lastIndex) fraction else one
+                val df = if (weight == one) discount else one.divide(one + rate * weight, mc)
+                pv = (pv + flows[i]).multiply(df, mc)
+                slope = (slope + pv * weight).multiply(df, mc)
             }
-
-            if (npv > 0.0) {
-                high = mid
-            } else {
-                low = mid
-            }
-            periodicRate = mid
+            return (pv - advance) to slope
         }
 
-        val nominalApr = roundTwoDecimals(periodicRate * periodsPerYear * 100.0)
-        val compoundEar = roundTwoDecimals(((1.0 + periodicRate).pow(periodsPerYear.toDouble()) - 1.0) * 100.0)
-        return Pair(nominalApr, compoundEar)
+        // PV strictly decreases. Keep the root bracketed even for rates above 500%.
+        val two = 2.toBigDecimal()
+        var low = BigDecimal.ZERO
+        var high = one
+        while (evaluate(high).first.signum() > 0) {
+            high *= two
+            require(high.toDouble().isFinite()) { "IRR outside numeric range" }
+        }
+        val tolerance = advance.movePointLeft(26)
+        var rate = if (high > one) high.divide(two) else low
+        repeat(128) {
+            val (residual, slope) = evaluate(rate)
+            if (residual.abs() <= tolerance) {
+                fun percent(value: BigDecimal): Double {
+                    // Remove solver noise well below the output precision at exact half ties.
+                    val result = value.movePointRight(2).setScale(22, RoundingMode.HALF_EVEN)
+                        .setScale(2, RoundingMode.HALF_UP).toDouble()
+                    require(result.isFinite()) { "Annual rate outside numeric range" }
+                    return result
+                }
+                return percent(rate * periodsPerYear.toBigDecimal()) to
+                    percent((one + rate).pow(periodsPerYear, mc) - one)
+            }
+            if (residual.signum() > 0) low = rate else high = rate
+            val next = rate.add(residual.divide(slope, mc), mc)
+            rate = if (next > low && next <= high) next else (low + high).divide(two, mc)
+        }
+        error("IRR failed the present value check")
     }
 
     /**
@@ -129,53 +174,41 @@ object AmortizationEngine {
         val totalPeriods = ticks / 12
         val rateDenominator = (100 * frequency.periodsPerYear).toBigDecimal()
         // Round once, in minor units, including exact half-cent ties.
-        fun accrued(balanceCents: Long, annualPct: Double): Long =
-            (balanceCents.toBigDecimal() * annualPct.toBigDecimal())
+        fun accrued(balanceCents: Long, annualPct: BigDecimal): Long =
+            (balanceCents.toBigDecimal() * annualPct)
                 .divide(rateDenominator, 0, RoundingMode.HALF_UP).longValueExact()
 
-        // --- 1. FLOATING RATE ENGINE (Плавающая ставка: бенчмарк + спред с пересмотром) ---
+        val targetCents = toCents(customPeriodicPayment ?: 0.0)
+        fun scheduledCents(balance: Long, rate: BigDecimal, periods: Int, interest: Long): Long =
+            if (scheme == AmortizationScheme.DIFFERENTIATED) {
+                interest + balance.toBigDecimal().divide(periods.toBigDecimal(), 0, RoundingMode.HALF_UP).longValueExact()
+            } else annuityCents(balance, rate, periods, rateDenominator)
+
+        // --- 1. FLOATING RATE ENGINE ---
         if (isFloatingRate) {
-            var currentAnnualRate = max(0.0, floatingBenchmarkRatePct + floatingSpreadPct)
+            val initialRate = (floatingBenchmarkRatePct.toBigDecimal() + floatingSpreadPct.toBigDecimal()).max(BigDecimal.ZERO)
+            var currentAnnualRate = initialRate
             val resetIntervalPeriods = max(1, kotlin.math.round((floatingResetIntervalMonths / 12.0) * frequency.periodsPerYear).toInt())
-            val trendPerReset = floatingRateTrendAnnualPct * (floatingResetIntervalMonths / 12.0)
+            fun resetRate(period: Int) = rateAtReset(initialRate, floatingRateTrendAnnualPct,
+                ((period - 1) / resetIntervalPeriods) * floatingResetIntervalMonths)
 
             var remainingCents = initialPrincipalCents
             val schedule = mutableListOf<AmortizationRow>()
             var sumInterestCents = 0L
             var sumPaymentCents = 0L
             var sumRates = 0.0
-            var firstStandardPayment = 0.0
             var period = 1
 
-            val hasPrepayment = customPeriodicPayment != null && customPeriodicPayment > 0.0
+            val hasPrepayment = targetCents > 0L
 
             while (remainingCents > 0L && period <= totalPeriods) {
-                val balance = fromCents(remainingCents)
                 if (period > 1 && (period - 1) % resetIntervalPeriods == 0) {
-                    currentAnnualRate = max(0.0, currentAnnualRate + trendPerReset)
+                    currentAnnualRate = resetRate(period)
                 }
-                val periodicRate = (currentAnnualRate / 100.0) / frequency.periodsPerYear
-                sumRates += currentAnnualRate
-
-                val remainingPeriods = totalPeriods - period + 1
-                val standardPeriodicPayment = if (scheme == AmortizationScheme.DIFFERENTIATED) {
-                    val basePrincipalPart = balance / remainingPeriods
-                    val interestPart = if (periodicRate > 0.0) balance * periodicRate else 0.0
-                    basePrincipalPart + interestPart
-                } else {
-                    if (periodicRate <= 0.000001) {
-                        balance / remainingPeriods
-                    } else {
-                        val factor = (1.0 + periodicRate).pow(remainingPeriods.toDouble())
-                        balance * (periodicRate * factor) / (factor - 1.0)
-                    }
-                }
-
-                if (period == 1) firstStandardPayment = standardPeriodicPayment
-
+                sumRates += currentAnnualRate.toDouble()
                 val interestCents = accrued(remainingCents, currentAnnualRate)
-                val targetPayment = if (hasPrepayment) maxOf(standardPeriodicPayment, customPeriodicPayment!!) else standardPeriodicPayment
-                val rawPrincipalCents = toCents(targetPayment - fromCents(interestCents)).coerceAtLeast(0L)
+                val minimum = scheduledCents(remainingCents, currentAnnualRate, totalPeriods - period + 1, interestCents)
+                val rawPrincipalCents = (maxOf(minimum, targetCents) - interestCents).coerceAtLeast(0L)
 
                 val principalCents = if (period == totalPeriods || rawPrincipalCents >= remainingCents) {
                     remainingCents
@@ -195,7 +228,7 @@ object AmortizationEngine {
                         interest = fromCents(interestCents),
                         remainingBalance = fromCents(remainingCents),
                         isGracePeriod = false,
-                        rateAppliedPct = roundTwoDecimals(currentAnnualRate)
+                        rateAppliedPct = roundTwoDecimals(currentAnnualRate.toDouble())
                     )
                 )
                 period++
@@ -207,27 +240,17 @@ object AmortizationEngine {
             val periodsSaved = if (hasPrepayment) max(0, totalPeriods - actualPeriods) else 0
             var baselineInterestCents = sumInterestCents
             if (hasPrepayment) {
-                var baseRate = max(0.0, floatingBenchmarkRatePct + floatingSpreadPct)
+                var baseRate = initialRate
                 var baseRemCents = initialPrincipalCents
                 var baseIntCents = 0L
                 for (p in 1..totalPeriods) {
                     if (baseRemCents <= 0L) break
-                    val baseBal = fromCents(baseRemCents)
                     if (p > 1 && (p - 1) % resetIntervalPeriods == 0) {
-                        baseRate = max(0.0, baseRate + trendPerReset)
-                    }
-                    val pRate = (baseRate / 100.0) / frequency.periodsPerYear
-                    val rem = totalPeriods - p + 1
-                    val schedPmt = if (scheme == AmortizationScheme.DIFFERENTIATED) {
-                        (baseBal / rem) + (if (pRate > 0.0) baseBal * pRate else 0.0)
-                    } else if (pRate <= 0.000001) {
-                        baseBal / rem
-                    } else {
-                        val factor = (1.0 + pRate).pow(rem.toDouble())
-                        baseBal * (pRate * factor) / (factor - 1.0)
+                        baseRate = resetRate(p)
                     }
                     val intCents = accrued(baseRemCents, baseRate)
-                    val rawPrincCents = toCents(schedPmt - fromCents(intCents)).coerceAtLeast(0L)
+                    val minimum = scheduledCents(baseRemCents, baseRate, totalPeriods - p + 1, intCents)
+                    val rawPrincCents = (minimum - intCents).coerceAtLeast(0L)
                     val princCents = if (p == totalPeriods || rawPrincCents >= baseRemCents) baseRemCents else rawPrincCents
                     baseRemCents -= princCents
                     baseIntCents += intCents
@@ -236,12 +259,12 @@ object AmortizationEngine {
             }
             val interestSaved = if (hasPrepayment) fromCents(max(0L, baselineInterestCents - sumInterestCents)) else 0.0
             val (trueApr, trueEar) = calculateIrr(netPrincipal, schedule.map { it.payment }, frequency.periodsPerYear)
-            val avgRate = if (actualPeriods > 0) sumRates / actualPeriods else currentAnnualRate
-            val firstRowPmt = schedule.firstOrNull()?.payment ?: roundTwoDecimals(firstStandardPayment)
-            val lastRowPmt = schedule.lastOrNull()?.payment ?: 0.0
+            val avgRate = if (actualPeriods > 0) sumRates / actualPeriods else currentAnnualRate.toDouble()
+            val firstRowPmt = schedule.first().payment
+            val lastRowPmt = schedule.last().payment
 
             return AmortizationSummary(
-                periodicPayment = roundTwoDecimals(firstStandardPayment),
+                periodicPayment = firstRowPmt,
                 totalPayments = totalPayments,
                 totalInterest = accumulatedInterest,
                 schedule = schedule,
@@ -249,9 +272,9 @@ object AmortizationEngine {
                 hasGracePeriod = false,
                 gracePeriodsCount = 0,
                 gracePeriodicPayment = 0.0,
-                postGracePeriodicPayment = roundTwoDecimals(firstStandardPayment),
+                postGracePeriodicPayment = firstRowPmt,
                 graceInterestRatePct = 0.0,
-                postGraceInterestRatePct = roundTwoDecimals(currentAnnualRate),
+                postGraceInterestRatePct = roundTwoDecimals(currentAnnualRate.toDouble()),
                 totalGracePayments = 0.0,
                 totalPostGracePayments = totalPayments,
                 isFloatingRate = true,
@@ -274,48 +297,27 @@ object AmortizationEngine {
         // --- 2. FIXED RATE / GRACE PERIOD CALCULATION ---
         val isGraceActive = hasGracePeriod && graceTenureMonths > 0
         val calculatedGracePeriods = graceTicks / 12
-        val postGracePeriods = totalPeriods - calculatedGracePeriods
 
-        val standardPeriodicRate = (annualInterestRatePct / 100.0) / frequency.periodsPerYear
-        val gracePeriodicRate = (graceInterestRatePct / 100.0) / frequency.periodsPerYear
-        val postGracePeriodicRate = (postGraceInterestRatePct / 100.0) / frequency.periodsPerYear
-
-        // Single-tier fixed rate calculation
+        // Single-tier fixed rate. The contractual principal share stays fixed even
+        // after extra payments. Compare the target with each row's own minimum.
         if (!isGraceActive || calculatedGracePeriods <= 0) {
-            val standardPaymentAnnuity = if (standardPeriodicRate <= 0.000001) {
-                netPrincipal / totalPeriods
-            } else {
-                val factor = (1.0 + standardPeriodicRate).pow(totalPeriods.toDouble())
-                netPrincipal * (standardPeriodicRate * factor) / (factor - 1.0)
-            }
-            val basePrincipalChunk = netPrincipal / totalPeriods
-
-            // Calculate standard baseline interest (without prepayment) according to scheme
+            val annualRate = annualInterestRatePct.toBigDecimal()
+            val differentiated = scheme == AmortizationScheme.DIFFERENTIATED
+            val installment = annuityCents(initialPrincipalCents,
+                if (differentiated) BigDecimal.ZERO else annualRate, totalPeriods, rateDenominator)
+            fun minimum(interest: Long) = if (differentiated) installment + interest else installment
             var baselineInterestCents = 0L
             var baseRemCents = initialPrincipalCents
-            var baselineFirstPayment = 0.0
-            for (p in 1..totalPeriods) {
-                if (baseRemCents <= 0L) break
-                val intCents = accrued(baseRemCents, annualInterestRatePct)
-                val targetPmt = if (scheme == AmortizationScheme.DIFFERENTIATED) {
-                    basePrincipalChunk + fromCents(intCents)
-                } else {
-                    standardPaymentAnnuity
+            if (targetCents > 0) {
+                for (p in 1..totalPeriods) {
+                    if (baseRemCents <= 0L) break
+                    val interest = accrued(baseRemCents, annualRate)
+                    baselineInterestCents += interest
+                    baseRemCents -= (minimum(interest) - interest).coerceIn(0L, baseRemCents)
                 }
-                val rawPrincCents = if (scheme == AmortizationScheme.DIFFERENTIATED) {
-                    toCents(basePrincipalChunk)
-                } else {
-                    toCents(targetPmt - fromCents(intCents)).coerceAtLeast(0L)
-                }
-                val princCents = if (p == totalPeriods || rawPrincCents >= baseRemCents) baseRemCents else rawPrincCents
-                baseRemCents -= princCents
-                baselineInterestCents += intCents
-                if (p == 1) baselineFirstPayment = fromCents(princCents + intCents)
             }
 
-            val requiredMinPayment = if (scheme == AmortizationScheme.DIFFERENTIATED) baselineFirstPayment else standardPaymentAnnuity
-            val isAccelerated = customPeriodicPayment != null && customPeriodicPayment > requiredMinPayment
-
+            var isAccelerated = false
             var remainingCents = initialPrincipalCents
             val schedule = mutableListOf<AmortizationRow>()
             var sumInterestCents = 0L
@@ -324,18 +326,11 @@ object AmortizationEngine {
             val maxPeriods = totalPeriods
 
             while (remainingCents > 0L && period <= maxPeriods) {
-                val interestCents = accrued(remainingCents, annualInterestRatePct)
-                val standardScheduledPayment = if (scheme == AmortizationScheme.DIFFERENTIATED) {
-                    basePrincipalChunk + fromCents(interestCents)
-                } else {
-                    standardPaymentAnnuity
-                }
-
-                val targetPayment = if (isAccelerated) customPeriodicPayment!! else standardScheduledPayment
-                val rawPrincipalCents = if (!isAccelerated && scheme == AmortizationScheme.DIFFERENTIATED) {
-                    toCents(basePrincipalChunk)
-                } else {
-                    toCents(targetPayment - fromCents(interestCents)).coerceAtLeast(0L)
+                val interestCents = accrued(remainingCents, annualRate)
+                val due = minimum(interestCents)
+                val rawPrincipalCents = (maxOf(due, targetCents) - interestCents).coerceAtLeast(0L)
+                if (period < maxPeriods && targetCents > due && due < remainingCents + interestCents) {
+                    isAccelerated = true
                 }
 
                 val principalCents = if (period == maxPeriods || rawPrincipalCents >= remainingCents) {
@@ -368,11 +363,11 @@ object AmortizationEngine {
             val periodsSaved = if (isAccelerated) max(0, totalPeriods - actualPeriods) else 0
             val interestSaved = if (isAccelerated) fromCents(max(0L, baselineInterestCents - sumInterestCents)) else 0.0
             val (trueApr, trueEar) = calculateIrr(netPrincipal, schedule.map { it.payment }, frequency.periodsPerYear)
-            val firstRowPmt = schedule.firstOrNull()?.payment ?: 0.0
-            val lastRowPmt = schedule.lastOrNull()?.payment ?: 0.0
+            val firstRowPmt = schedule.first().payment
+            val lastRowPmt = schedule.last().payment
 
             return AmortizationSummary(
-                periodicPayment = roundTwoDecimals(if (isAccelerated) customPeriodicPayment!! else (if (scheme == AmortizationScheme.DIFFERENTIATED) firstRowPmt else standardPaymentAnnuity)),
+                periodicPayment = firstRowPmt,
                 totalPayments = totalPayments,
                 totalInterest = accumulatedInterest,
                 schedule = schedule,
@@ -380,7 +375,7 @@ object AmortizationEngine {
                 hasGracePeriod = false,
                 gracePeriodsCount = 0,
                 gracePeriodicPayment = 0.0,
-                postGracePeriodicPayment = roundTwoDecimals(if (scheme == AmortizationScheme.DIFFERENTIATED) firstRowPmt else standardPaymentAnnuity),
+                postGracePeriodicPayment = firstRowPmt,
                 graceInterestRatePct = 0.0,
                 postGraceInterestRatePct = annualInterestRatePct,
                 totalGracePayments = 0.0,
@@ -401,38 +396,25 @@ object AmortizationEngine {
         }
 
         // --- TWO-TIER / GRACE PERIOD CALCULATION ---
-        val standardPostGracePaymentAnnuity = if (postGracePeriodicRate <= 0.000001) {
-            netPrincipal / postGracePeriods
-        } else {
-            val factor = (1.0 + postGracePeriodicRate).pow(postGracePeriods.toDouble())
-            netPrincipal * (postGracePeriodicRate * factor) / (factor - 1.0)
-        }
-        val basePostGracePrincipalChunk = netPrincipal / postGracePeriods
-
-        // Calculate baseline standard interest for comparison
+        val graceRate = graceInterestRatePct.toBigDecimal()
+        val postGraceRate = postGraceInterestRatePct.toBigDecimal()
+        val graceTargetCents = toCents(customGracePeriodicPayment ?: 0.0)
+        val hasCustomPayment = graceTargetCents > 0 || targetCents > 0
         var baselineInterestCents = 0L
-        var baseRemCents = initialPrincipalCents
-        for (p in 1..totalPeriods) {
-            if (baseRemCents <= 0L) break
-            val isG = p <= calculatedGracePeriods
-            val intCents = accrued(baseRemCents, if (isG) graceInterestRatePct else postGraceInterestRatePct)
-            val princCents = if (isG) {
-                0L
-            } else {
-                val raw = if (scheme == AmortizationScheme.DIFFERENTIATED) {
-                    toCents(basePostGracePrincipalChunk)
-                } else {
-                    toCents(standardPostGracePaymentAnnuity - fromCents(intCents)).coerceAtLeast(0L)
+        if (hasCustomPayment) {
+            var balance = initialPrincipalCents
+            for (p in 1..totalPeriods) {
+                if (balance == 0L) break
+                val inGrace = p <= calculatedGracePeriods
+                val rate = if (inGrace) graceRate else postGraceRate
+                val interest = accrued(balance, rate)
+                baselineInterestCents += interest
+                if (!inGrace) {
+                    val minimum = scheduledCents(balance, rate, totalPeriods - p + 1, interest)
+                    balance -= (minimum - interest).coerceIn(0L, balance)
                 }
-                if (p == totalPeriods || raw >= baseRemCents) baseRemCents else raw
             }
-            baseRemCents -= princCents
-            baselineInterestCents += intCents
         }
-
-        val graceCustom = customGracePeriodicPayment?.takeIf { it.isFinite() && it > 0.0 }
-        val postGraceCustom = customPeriodicPayment?.takeIf { it.isFinite() && it > 0.0 }
-        val hasCustomPayment = graceCustom != null || postGraceCustom != null
 
         var remainingCents = initialPrincipalCents
         val schedule = mutableListOf<AmortizationRow>()
@@ -442,52 +424,18 @@ object AmortizationEngine {
         var period = 1
 
         while (remainingCents > 0L && period <= totalPeriods) {
-            val balance = fromCents(remainingCents)
             val isGrace = period <= calculatedGracePeriods
-            val appliedRatePct = if (isGrace) graceInterestRatePct else postGraceInterestRatePct
-            val activeRate = if (isGrace) gracePeriodicRate else postGracePeriodicRate
+            val appliedRatePct = if (isGrace) graceRate else postGraceRate
 
             val interestCents = accrued(remainingCents, appliedRatePct)
-            val principalCents: Long
-            val paymentCents: Long
-
-            if (isGrace) {
-                val interestFloat = fromCents(interestCents)
-                if (graceCustom != null && graceCustom > interestFloat) {
-                    val excessCents = toCents(graceCustom - interestFloat).coerceAtLeast(0L)
-                    principalCents = if (period == totalPeriods || excessCents >= remainingCents) {
-                        remainingCents
-                    } else {
-                        excessCents
-                    }
-                } else {
-                    principalCents = if (period == totalPeriods) remainingCents else 0L
-                }
-                paymentCents = principalCents + interestCents
-                remainingCents -= principalCents
-                sumGracePaidCents += paymentCents
-            } else {
-                val remainingPostGrace = totalPeriods - period + 1
-                val standardPostGraceScheduled = if (scheme == AmortizationScheme.DIFFERENTIATED) {
-                    (balance / remainingPostGrace) + fromCents(interestCents)
-                } else {
-                    if (activeRate <= 0.000001) balance / remainingPostGrace
-                    else {
-                        val factor = (1.0 + activeRate).pow(remainingPostGrace.toDouble())
-                        balance * (activeRate * factor) / (factor - 1.0)
-                    }
-                }
-                val targetPayment = postGraceCustom?.let { maxOf(standardPostGraceScheduled, it) } ?: standardPostGraceScheduled
-                val rawPrincipalCents = toCents(targetPayment - fromCents(interestCents)).coerceAtLeast(0L)
-                principalCents = if (period == totalPeriods || rawPrincipalCents >= remainingCents) {
-                    remainingCents
-                } else {
-                    rawPrincipalCents
-                }
-                paymentCents = principalCents + interestCents
-                remainingCents -= principalCents
-                sumPostGracePaidCents += paymentCents
-            }
+            val minimum = if (isGrace) interestCents else
+                scheduledCents(remainingCents, appliedRatePct, totalPeriods - period + 1, interestCents)
+            val target = if (isGrace) graceTargetCents else targetCents
+            val principalCents = if (period == totalPeriods) remainingCents else
+                (maxOf(minimum, target) - interestCents).coerceIn(0L, remainingCents)
+            val paymentCents = principalCents + interestCents
+            remainingCents -= principalCents
+            if (isGrace) sumGracePaidCents += paymentCents else sumPostGracePaidCents += paymentCents
 
             sumInterestCents += interestCents
 
@@ -499,7 +447,7 @@ object AmortizationEngine {
                     interest = fromCents(interestCents),
                     remainingBalance = fromCents(remainingCents),
                     isGracePeriod = isGrace,
-                    rateAppliedPct = appliedRatePct
+                    rateAppliedPct = appliedRatePct.toDouble()
                 )
             )
             period++
@@ -515,12 +463,12 @@ object AmortizationEngine {
         val isAccelerated = hasCustomPayment && (periodsSaved > 0 || interestSaved > 0.5)
 
         val (trueApr, trueEar) = calculateIrr(netPrincipal, schedule.map { it.payment }, frequency.periodsPerYear)
-        val firstRowPmt = schedule.firstOrNull()?.payment ?: 0.0
-        val lastRowPmt = schedule.lastOrNull()?.payment ?: 0.0
+        val firstRowPmt = schedule.first().payment
+        val lastRowPmt = schedule.last().payment
 
         val firstPostGracePayment = schedule.firstOrNull { !it.isGracePeriod }?.payment
         return AmortizationSummary(
-            periodicPayment = firstPostGracePayment ?: firstRowPmt,
+            periodicPayment = firstRowPmt,
             totalPayments = totalPayments,
             totalInterest = accumulatedInterest,
             schedule = schedule,

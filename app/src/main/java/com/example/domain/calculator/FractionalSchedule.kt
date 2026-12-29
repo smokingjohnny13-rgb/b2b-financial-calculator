@@ -4,7 +4,6 @@ import com.example.data.model.*
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
-import kotlin.math.pow
 
 /** No start date is supplied. One year is 12 months or 52/26 equal weekly/biweekly periods.
  * Interest is accrued on both sides of a grace/reset boundary. A payment belongs to its due date.
@@ -25,6 +24,7 @@ internal fun fractionalSchedule(
     val graceCents = cents(graceTarget)
     val targetCents = cents(target)
     fun end(i: Int) = minOf(ticks, 12 * (i + 1))
+    val initialRate = if (floating) benchmark.toBigDecimal() + spread.toBigDecimal() else BigDecimal.ZERO
     val rates = Array(periods) { i ->
         var start = 12 * i
         var weighted = BigDecimal.ZERO
@@ -33,11 +33,12 @@ internal fun fractionalSchedule(
             val step = start / reset
             val stop = minOf(end(i), (step + 1) * reset, if (start < grace) grace else ticks)
             val rate = when {
-                start < grace -> graceRate
-                floating -> (benchmark + spread + trend * step * resetMonths / 12.0).coerceIn(0.0, FinancialLimits.RATE)
-                else -> standardRate
+                start < grace -> graceRate.toBigDecimal()
+                floating -> AmortizationEngine.rateAtReset(initialRate, trend, step * resetMonths)
+                    .min(FinancialLimits.RATE.toBigDecimal())
+                else -> standardRate.toBigDecimal()
             }
-            weighted += rate.toBigDecimal() * (stop - start).toBigDecimal()
+            weighted += rate * (stop - start).toBigDecimal()
             start = stop
         }
         weighted
@@ -79,20 +80,10 @@ internal fun fractionalSchedule(
     val first = rows.first().payment
     val post = rows.getOrNull(graceCount)?.payment
     val firstGrace = rows.firstOrNull { it.isGracePeriod }?.payment ?: 0.0
-    // Actuarial fractional charge i*f. The final shortened payment is not a full period.
-    var lo = 0.0
-    var hi = 16.0
-    if (totalInterest > 0) repeat(60) {
-        val rate = (lo + hi) / 2
-        var pv = 0.0
-        for (i in rows.indices.reversed()) {
-            pv = (pv + rows[i].payment) / (1 + rate * (end(i) - 12 * i) / 12.0)
-        }
-        if (pv > money(principal)) lo = rate else hi = rate
-    }
-    val apr = (lo * perYear * 100).decimalRound()
+    val lastTicks = end(rows.lastIndex) - 12 * rows.lastIndex
+    val (apr, ear) = AmortizationEngine.loanRates(money(principal), rows.map { it.payment }, perYear, lastTicks)
     return AmortizationSummary(
-        periodicPayment = post ?: first, totalPayments = money(principal + totalInterest),
+        periodicPayment = first, totalPayments = money(principal + totalInterest),
         totalInterest = money(totalInterest), schedule = rows, frequency = frequency,
         hasGracePeriod = grace > 0, gracePeriodsCount = graceCount,
         gracePeriodicPayment = firstGrace, postGracePeriodicPayment = post ?: 0.0,
@@ -102,7 +93,7 @@ internal fun fractionalSchedule(
         effectiveAverageRatePct = apr, customPayment = target, isAccelerated = savings > 0 || rows.size < periods,
         acceleratedPeriods = rows.size, periodsSaved = periods - rows.size, interestSaved = money(savings),
         scheme = scheme, firstPeriodicPayment = first, lastPeriodicPayment = rows.last().payment,
-        trueEffectiveAprPct = apr, effectiveAnnualRatePct = (((1 + lo).pow(perYear) - 1) * 100).decimalRound(),
+        trueEffectiveAprPct = apr, effectiveAnnualRatePct = ear,
         hasFractionalPeriods = true
     )
 }
