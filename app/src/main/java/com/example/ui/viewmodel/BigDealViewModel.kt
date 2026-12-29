@@ -860,8 +860,8 @@ class BigDealViewModel(
         }
         val realCogs = if (scoring.costPrice > 0.0 && scoring.volumeUnits > 0) {
             scoring.costPrice * scoring.volumeUnits
-        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
-            rev * (1.0 - (marginState.value.marginPct / 100.0))
+        } else if (rev > 0.0 && marginState.value.calculationMarginPct > 0.0) {
+            rev * (1.0 - (marginState.value.calculationMarginPct / 100.0))
         } else {
             0.0
         }
@@ -890,15 +890,15 @@ class BigDealViewModel(
         }
         val tiedUp = if (scoring.costPrice > 0.0 && scoring.volumeUnits > 0) {
             scoring.costPrice * scoring.volumeUnits
-        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
-            rev * (1.0 - (marginState.value.marginPct / 100.0))
+        } else if (rev > 0.0 && marginState.value.calculationMarginPct > 0.0) {
+            rev * (1.0 - (marginState.value.calculationMarginPct / 100.0))
         } else {
             0.0
         }
         val netProfit = if (scoring.totalRevenue > 0.0) {
             scoring.profitAfterCostOfCapital
-        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
-            rev * (marginState.value.marginPct / 100.0)
+        } else if (rev > 0.0 && marginState.value.calculationMarginPct > 0.0) {
+            rev * (marginState.value.calculationMarginPct / 100.0)
         } else {
             0.0
         }

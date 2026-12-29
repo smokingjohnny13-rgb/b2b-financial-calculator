@@ -99,7 +99,9 @@ data class MarginMarkupState(
     val sellingPrice: Double = 0.0,
     val grossProfit: Double = 0.0,
     val marginPct: Double = 0.0,
-    val markupPct: Double = 0.0
+    val markupPct: Double = 0.0,
+    // Preserve the ratio for thresholds and transfers. marginPct is the displayed value.
+    val calculationMarginPct: Double = marginPct
 )
 
 data class PnlModel(

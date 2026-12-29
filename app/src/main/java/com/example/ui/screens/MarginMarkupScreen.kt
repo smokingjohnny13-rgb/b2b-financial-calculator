@@ -208,8 +208,8 @@ fun MarginMarkupScreen(
                             title = tr("Gross Margin", "Валовая маржа"),
                             value = "${marginState.marginPct}%",
                             subtitle = tr("Profit / Revenue", "Прибыль / Выручка"),
-                            badgeText = if (marginState.marginPct >= 40.0) tr("High Margin", "Высокая маржа") else tr("Standard", "Стандартная"),
-                            badgeColor = if (marginState.marginPct >= 40.0) EmeraldPrimary else GoldAccent,
+                            badgeText = if (marginState.calculationMarginPct >= 40.0) tr("High Margin", "Высокая маржа") else tr("Standard", "Стандартная"),
+                            badgeColor = if (marginState.calculationMarginPct >= 40.0) EmeraldPrimary else GoldAccent,
                             icon = Icons.Default.Percent,
                             modifier = Modifier
                                 .weight(1f)
@@ -452,7 +452,7 @@ fun MarginMarkupScreen(
                 // Dedicated Margin vs. Markup Calculator Component
                 item {
                     MarginVsMarkupCalculator(
-                        initialMarginPct = marginState.marginPct,
+                        initialMarginPct = marginState.calculationMarginPct,
                         sampleBaseCost = marginState.cost,
                         currencySymbol = currencySym,
                         onCostChanged = { newCost ->

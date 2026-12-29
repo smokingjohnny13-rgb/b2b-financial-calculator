@@ -164,7 +164,11 @@ fun PipelineLtvScreen(
                     value = ltvMetrics.ltvCacRatio?.let { String.format(Locale.US, "%.1fx", it) } ?: "—",
                     badgeText = localizedHealthLabel,
                     badgeColor = healthColor,
-                    subtitle = "${tr("Payback", "Окупаемость")}: ${String.format(Locale.US, "%.1f", ltvMetrics.monthsToRecoverCac)} ${tr("mo", "мес")}",
+                    subtitle = when {
+                        cac.isBlank() -> "—"
+                        ltvMetrics.cac == 0.0 -> tr("No investment", "Нет вложений")
+                        else -> "${tr("Payback", "Окупаемость")}: ${String.format(Locale.US, "%.1f", ltvMetrics.monthsToRecoverCac)} ${tr("mo", "мес")}"
+                    },
                     icon = Icons.Default.PieChart,
                     modifier = Modifier
                         .weight(1f)

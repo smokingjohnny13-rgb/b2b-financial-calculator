@@ -26,7 +26,7 @@ object LtvCalculator {
         val rate = churnRatePct?.takeIf { it > 0.0 && it <= 100.0 }?.div(100.0)
         val customerLifetimeMonths = rate?.let { 1.0 / it }?.takeIf { it.isFinite() }
         val ltv = customerLifetimeMonths?.let { safeArpu * safeMarginRate * it }?.takeIf { it.isFinite() }
-        val ltvCacRatio = ltv?.let { if (safeCac > 0.0) it / safeCac else 0.0 }?.takeIf { it.isFinite() }
+        val ltvCacRatio = ltv?.takeIf { safeCac > 0.0 }?.let { it / safeCac }?.takeIf { it.isFinite() }
 
         val monthlyMarginContribution = safeArpu * safeMarginRate
         val monthsToRecoverCac = if (monthlyMarginContribution > 0.0) {

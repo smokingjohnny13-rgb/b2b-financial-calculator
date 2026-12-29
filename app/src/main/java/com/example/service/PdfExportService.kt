@@ -779,7 +779,7 @@ object PdfExportService {
             Pair("Monthly Account Churn Rate", ltv.churnRatePct?.let { "${percentFmt.format(it)}%" } ?: "—") to Pair("LTV : CAC Health Benchmark", ltv.ltvCacRatio?.let {
                 "${percentFmt.format(it)}x (${LtvCalculator.getLtvCacHealthLabel(it).first})"
             } ?: "—"),
-            Pair("Customer Lifetime Value (LTV)", ltv.ltv?.let { currencyFmt.format(it) } ?: "—") to Pair("CAC Recovery Horizon", "${percentFmt.format(ltv.monthsToRecoverCac)} Months")
+            Pair("Customer Lifetime Value (LTV)", ltv.ltv?.let { currencyFmt.format(it) } ?: "—") to Pair("CAC Recovery Horizon", if (ltv.cac == 0.0) "N/A" else "${percentFmt.format(ltv.monthsToRecoverCac)} Months")
         )
 
         for ((col1, col2) in ltvRows) {

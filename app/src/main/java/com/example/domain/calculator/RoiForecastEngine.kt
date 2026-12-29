@@ -14,6 +14,8 @@ data class MonthlyForecastPoint(
     val isPaybackAchieved: Boolean
 )
 
+enum class CacPaybackStatus { NO_FORECAST, NO_INVESTMENT, NOT_RECOVERED, IMMEDIATE, RECOVERED }
+
 data class RoiPnlForecast(
     val cohortSize: Int,
     val cac: Double,
@@ -26,11 +28,19 @@ data class RoiPnlForecast(
     val total12MonthGrossProfit: Double,
     val total12MonthOpex: Double,
     val total12MonthNetProfit: Double,
-    val roi12MonthPct: Double,
-    val paybackMonth: Double,
+    val roi12MonthPct: Double?,
+    val paybackMonth: Double?,
     val customerRetention12MoPct: Double,
     val monthlyPoints: List<MonthlyForecastPoint>
-)
+) {
+    val paybackStatus: CacPaybackStatus get() = when {
+        monthlyPoints.isEmpty() -> CacPaybackStatus.NO_FORECAST
+        totalCacInvestment == 0.0 -> CacPaybackStatus.NO_INVESTMENT
+        paybackMonth == null -> CacPaybackStatus.NOT_RECOVERED
+        paybackMonth == 0.0 -> CacPaybackStatus.IMMEDIATE
+        else -> CacPaybackStatus.RECOVERED
+    }
+}
 
 object RoiForecastEngine {
 
@@ -65,8 +75,8 @@ object RoiForecastEngine {
                 total12MonthGrossProfit = 0.0,
                 total12MonthOpex = 0.0,
                 total12MonthNetProfit = 0.0,
-                roi12MonthPct = 0.0,
-                paybackMonth = 0.0,
+                roi12MonthPct = null,
+                paybackMonth = null,
                 customerRetention12MoPct = 0.0,
                 monthlyPoints = emptyList()
             )
@@ -90,7 +100,7 @@ object RoiForecastEngine {
 
         val monthlyPoints = mutableListOf<MonthlyForecastPoint>()
         var runningCashflow = -totalCacInvestment
-        var paybackAchievedMonth = 0.0
+        var paybackAchievedMonth: Double? = null
         var totalRev = 0.0
         var totalGrossProfit = 0.0
         var totalOpexCumulative = 0.0
@@ -105,11 +115,11 @@ object RoiForecastEngine {
             val prevCashflow = runningCashflow
             runningCashflow += monthlyNet
 
-            if (paybackAchievedMonth == 0.0 && runningCashflow >= 0.0) {
+            if (totalCacInvestment > 0.0 && paybackAchievedMonth == null && runningCashflow >= 0.0) {
                 // Exact linear interpolation for month of payback
                 val deficit = -prevCashflow
                 val fraction = if (monthlyNet > 0.0) (deficit / monthlyNet).coerceIn(0.0, 1.0) else 0.0
-                paybackAchievedMonth = r2((m - 1) + fraction)
+                paybackAchievedMonth = (m - 1) + fraction
             }
 
             totalRev += monthlyRevenue
@@ -124,19 +134,15 @@ object RoiForecastEngine {
                     grossProfit = r2(monthlyGross),
                     netCashflow = r2(monthlyNet),
                     cumulativeProfit = r2(runningCashflow),
-                    isPaybackAchieved = runningCashflow >= 0.0
+                    isPaybackAchieved = totalCacInvestment > 0.0 && runningCashflow >= 0.0
                 )
             )
         }
 
-        if (paybackAchievedMonth == 0.0) {
-            paybackAchievedMonth = if (runningCashflow >= 0.0) 12.0 else 0.0
-        }
-
         val total12MonthNetProfit = runningCashflow // Total cumulative net gain after recovering initial CAC
         val roi12MonthPct = if (totalCacInvestment > 0.0) {
-            (total12MonthNetProfit / totalCacInvestment) * 100.0
-        } else 0.0
+            r2((total12MonthNetProfit / totalCacInvestment) * 100.0)
+        } else null
 
         val customerRetention12MoPct = (1.0 - safeChurn).pow(12.0) * 100.0
 
@@ -147,13 +153,13 @@ object RoiForecastEngine {
             churnRatePct = r2(churnRatePct),
             arpu = r2(derivedArpu),
             grossMarginPct = r2(grossMarginPct),
-            totalCacInvestment = r2(totalCacInvestment),
+            totalCacInvestment = totalCacInvestment,
             total12MonthRevenue = r2(totalRev),
             total12MonthGrossProfit = r2(totalGrossProfit),
             total12MonthOpex = r2(totalOpexCumulative),
             total12MonthNetProfit = r2(total12MonthNetProfit),
-            roi12MonthPct = r2(roi12MonthPct),
-            paybackMonth = r2(paybackAchievedMonth),
+            roi12MonthPct = roi12MonthPct,
+            paybackMonth = paybackAchievedMonth,
             customerRetention12MoPct = r2(customerRetention12MoPct),
             monthlyPoints = monthlyPoints
         )

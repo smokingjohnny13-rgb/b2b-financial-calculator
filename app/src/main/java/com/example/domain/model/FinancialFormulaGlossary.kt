@@ -41,10 +41,16 @@ object FinancialFormulaGlossary {
             titleRu = "Валовая маржа (%)",
             formulaLatexEn = "Margin % = ((Price - COGS) / Price) × 100%",
             formulaLatexRu = "Маржа % = ((Цена - Себестоимость) / Цена) × 100%",
-            definitionEn = "The percentage of revenue retained as profit after deducting the direct cost of goods or services sold (COGS).",
-            definitionRu = "Доля выручки, остающаяся у компании в виде прибыли после вычета прямой себестоимости проданного товара или услуги.",
-            kamTipEn = "Never confuse Margin with Markup! A 50% discount requires 100% volume increase just to break even. Defend your margin floor vigorously.",
-            kamTipRu = "Никогда не путайте маржу с наценкой! Маржа никогда не может превышать 100%. Скидка 10% при марже 25% требует роста продаж на +67% для компенсации прибыли.",
+            definitionEn = "The percentage of revenue retained as profit after deducting the direct cost of goods or services sold (COGS). The price and cost calculator rounds percentages to two decimals, with exact ties rounded to the nearest even digit.",
+            definitionRu = "Доля выручки, остающаяся у компании в виде прибыли после вычета прямой себестоимости проданного товара или услуги. При расчёте по цене и себестоимости проценты округляются до сотых. Если значение ровно посередине, выбирается чётная сотая.",
+            kamTipEn = "How many units must you sell after a discount to maintain profit? Use this formula and round up to whole units.\n" +
+                "Q × (P − C) / (P × (1 − d) − C)\n" +
+                "Q is the original volume, P the original price, C the variable cost per unit and d the discount as a fraction. Fixed costs stay the same.\n" +
+                "At a price of 100 and a cost of 70, a 10% discount means selling 15 units instead of 10. At 50% off, each unit loses 20. If the new price is at or below cost, selling more units cannot restore the original profit.",
+            kamTipRu = "Сколько нужно продать после скидки, чтобы сохранить прибыль? Рассчитайте объём по формуле и округлите вверх до целых единиц.\n" +
+                "Q × (P − C) / (P × (1 − d) − C)\n" +
+                "Q — исходный объём, P — цена до скидки, C — переменные затраты на единицу, d — скидка в долях единицы. Постоянные расходы не меняются.\n" +
+                "При цене 100 и затратах 70 скидка 10% требует продать 15 единиц вместо 10. При скидке 50% убыток составит 20 на каждой единице. Если новая цена не выше переменных затрат, рост продаж не вернёт прежнюю прибыль.",
             warningEn = "Margin < 15% leaves zero safety buffer for unexpected logistics or warranty costs.",
             warningRu = "Маржа ниже 15% в B2B не оставляет финансового буфера на логистические сбои и валютные колебания."
         ),

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.calculator.LtvCalculator
+import com.example.domain.calculator.CacPaybackStatus
 import com.example.domain.calculator.RoiForecastEngine
 import com.example.domain.calculator.RoiPnlForecast
 import com.example.ui.i18n.tr
@@ -207,6 +208,19 @@ fun RoiPnlModeler(
                 }
             }
 
+            val payback = forecast?.paybackMonth
+            val paybackLabel = when (forecast?.paybackStatus) {
+                null, CacPaybackStatus.NO_FORECAST -> "—"
+                CacPaybackStatus.NO_INVESTMENT -> tr("No investment", "Нет вложений")
+                CacPaybackStatus.NOT_RECOVERED -> tr("> 12 mo", "> 12 мес")
+                CacPaybackStatus.IMMEDIATE -> tr("Immediate", "Сразу")
+                CacPaybackStatus.RECOVERED -> {
+                    val months = requireNotNull(payback)
+                    val value = if (months < 0.01) tr("< 0.01", "< 0,01")
+                        else String.format(Locale.US, "%.2f", months).trimEnd('0').trimEnd('.')
+                    "$value ${tr("mo", "мес")}"
+                }
+            }
             if (forecast == null) {
                 val message = when {
                     churnInput.isBlank() -> tr("Enter monthly churn.", "Введите месячный отток.")
@@ -217,7 +231,8 @@ fun RoiPnlModeler(
                 }
                 Text(message, modifier = Modifier.testTag("forecast_input_message"))
             } else {
-                val hasInputs = currentCac > 0.0 || currentLtv > 0.0 || currentCohort > 0
+                val roi = forecast.roi12MonthPct
+                val hasInputs = forecast.monthlyPoints.isNotEmpty()
                 // 1. Hero 4-Grid Outcome Cards
                 Row(
                     modifier = Modifier
@@ -246,15 +261,19 @@ fun RoiPnlModeler(
                     )
                     MetricCard(
                         title = tr("12-Month Net ROI", "Чистый ROI 12м"),
-                        value = "${numberFmt.format(forecast.roi12MonthPct)}%",
+                        value = roi?.let { "${numberFmt.format(it)}%" } ?: "—",
                         subtitle = tr("On CAC Capital", "На вложенный CAC"),
                         badgeText = when {
-                            !hasInputs -> "—"
-                            forecast.roi12MonthPct >= 100 -> tr("2x+ Return", "Доходность 2x+")
-                            forecast.roi12MonthPct >= 0 -> tr("Growth", "Рост")
+                            roi == null -> "—"
+                            roi >= 100 -> tr("2x+ Return", "Доходность 2x+")
+                            roi >= 0 -> tr("Growth", "Рост")
                             else -> tr("Negative", "Убыток")
                         },
-                        badgeColor = if (!hasInputs) MaterialTheme.colorScheme.onSurfaceVariant else if (forecast.roi12MonthPct >= 0) EmeraldPrimary else MaterialTheme.colorScheme.error,
+                        badgeColor = when {
+                            roi == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            roi >= 0 -> EmeraldPrimary
+                            else -> MaterialTheme.colorScheme.error
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -270,19 +289,19 @@ fun RoiPnlModeler(
                 ) {
                     MetricCard(
                         title = tr("CAC Payback Horizon", "Срок окупаемости CAC"),
-                        value = if (!hasInputs) "—" else if (forecast.paybackMonth > 0.0) "${forecast.paybackMonth} ${tr("mo", "мес")}" else "> 12 ${tr("mo", "мес")}",
+                        value = paybackLabel,
                         subtitle = tr("Break-Even Point", "Точка безубыточности"),
                         badgeText = when {
-                            !hasInputs -> "—"
-                            forecast.paybackMonth in 0.01..8.0 -> tr("Fast Recovery", "Быстрый возврат")
-                            forecast.paybackMonth > 8.0 -> tr("Standard", "Стандарт")
-                            else -> tr("> 12 mo", "> 12 мес")
+                            forecast.paybackStatus == CacPaybackStatus.NOT_RECOVERED -> tr("Not recovered", "Не окупилось")
+                            payback == null -> "—"
+                            payback <= 8.0 -> tr("Fast Recovery", "Быстрый возврат")
+                            else -> tr("Standard", "Стандарт")
                         },
                         badgeColor = when {
-                            !hasInputs -> MaterialTheme.colorScheme.onSurfaceVariant
-                            forecast.paybackMonth in 0.01..8.0 -> EmeraldPrimary
-                            forecast.paybackMonth > 8.0 -> GoldAccent
-                            else -> MaterialTheme.colorScheme.error
+                            forecast.paybackStatus == CacPaybackStatus.NOT_RECOVERED -> MaterialTheme.colorScheme.error
+                            payback == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            payback <= 8.0 -> EmeraldPrimary
+                            else -> GoldAccent
                         },
                         icon = Icons.Default.Timelapse,
                         modifier = Modifier
@@ -444,7 +463,7 @@ fun RoiPnlModeler(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (forecast.paybackMonth > 0.0) {
+                        if (payback != null) {
                             Surface(
                                 color = EmeraldPrimary.copy(alpha = 0.15f),
                                 shape = RoundedCornerShape(6.dp),
@@ -452,7 +471,7 @@ fun RoiPnlModeler(
                                 modifier = Modifier.padding(start = 8.dp)
                             ) {
                                 Text(
-                                    text = "${tr("Payback", "Окупаемость")}: M${forecast.paybackMonth} 🎯",
+                                    text = "${tr("Payback", "Окупаемость")}: $paybackLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontSize = 11.sp,
                                     color = EmeraldPrimary,

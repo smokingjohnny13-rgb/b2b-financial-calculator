@@ -127,7 +127,7 @@ fun MarginVsMarkupCalculator(
     val markupInput = if (targetIsMarkup) targetInput else result?.let { percentText(it.markupPct) }.orEmpty()
 
     LaunchedEffect(initialMarginPct) {
-        if (initialMarginPct != marginValue && initialMarginPct.isFinite()) {
+        if (initialMarginPct != result?.calculationMarginPct && initialMarginPct.isFinite()) {
             targetInput = percentText(initialMarginPct)
             targetIsMarkup = false
         }

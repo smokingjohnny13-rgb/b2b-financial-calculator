@@ -465,8 +465,8 @@ class AuditRegressionFixesTest {
             cashDiscountTermsDays = 10
         )
         assertFalse(sameDayTerms.isTradeCreditAprDefined)
-        assertEquals(0.0, sameDayTerms.tradeCreditApr, 0.0)
-        assertEquals(0.0, sameDayTerms.tradeCreditCompoundEarPct, 0.0)
+        org.junit.Assert.assertNull(sameDayTerms.tradeCreditApr)
+        org.junit.Assert.assertNull(sameDayTerms.tradeCreditCompoundEarPct)
     }
 
     // 8. State isolation on loadDeal & importPlanFromCurrentDeal

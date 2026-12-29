@@ -136,7 +136,7 @@ class BigDealCalculatorsTest {
         assertEquals(100000.0, forecast.totalCacInvestment, 0.01)
         assertEquals(12, forecast.monthlyPoints.size)
         assertTrue(forecast.total12MonthRevenue > 0.0)
-        assertTrue(forecast.paybackMonth > 0.0)
+        assertTrue(requireNotNull(forecast.paybackMonth) > 0.0)
         assertTrue(forecast.customerRetention12MoPct > 70.0)
     }
 
@@ -559,7 +559,7 @@ class BigDealCalculatorsTest {
         assertEquals(1479.45, terms.additionalFinancingCost, 0.1)
 
         // Trade Credit APR for 2/10 net 60 = (2 / 98) * (365 / 50) = 14.90%
-        assertEquals(14.90, terms.tradeCreditApr, 0.1)
+        assertEquals(14.90, requireNotNull(terms.tradeCreditApr), 0.1)
     }
 
     @Test
