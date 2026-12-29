@@ -196,7 +196,8 @@ fun AnalyticsPnlScreen(
                 RoiPnlModeler(
                     initialCac = viewModel.cac.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                     initialLtv = viewModel.ltvMetrics.value.ltv,
-                    initialChurnRatePct = viewModel.churnRatePct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                    initialChurn = viewModel.churnRatePct.value,
+                    initialArpu = viewModel.arpu.value,
                     initialGrossMarginPct = viewModel.grossMarginPct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                     currencySymbol = currencySym,
                     onApplyForecastToPnl = { forecast ->

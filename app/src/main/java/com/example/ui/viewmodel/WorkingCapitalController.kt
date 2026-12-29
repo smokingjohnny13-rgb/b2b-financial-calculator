@@ -38,7 +38,7 @@ class WorkingCapitalController(
     val churnRatePct = MutableStateFlow("")
     val cac = MutableStateFlow("")
     private val _ltvMetrics = MutableStateFlow(
-        LtvCalculator.calculate(0.0, 0.0, 0.0, 0.0)
+        LtvMetrics()
     )
     val ltvMetrics: StateFlow<LtvMetrics> = _ltvMetrics.asStateFlow()
 
@@ -169,7 +169,7 @@ class WorkingCapitalController(
         _ltvMetrics.value = LtvCalculator.calculate(
             arpu = arpu.value.toCleanDouble() ?: 0.0,
             grossMarginPct = grossMarginPct.value.toCleanDouble() ?: 0.0,
-            churnRatePct = churnRatePct.value.toCleanDouble() ?: 0.0,
+            churnRatePct = churnRatePct.value.toCleanDouble(),
             cac = cac.value.toCleanDouble() ?: 0.0
         )
     }
@@ -224,6 +224,7 @@ class WorkingCapitalController(
     }
 
     fun applyRoiPnlForecast(forecast: RoiPnlForecast) {
+        if (forecast.monthlyPoints.isEmpty()) return
         pnlRevenue.value = session.formatCleanNum(forecast.total12MonthRevenue)
         val cogs = maxOf(0.0, forecast.total12MonthRevenue - forecast.total12MonthGrossProfit)
         pnlCogs.value = session.formatCleanNum(cogs)

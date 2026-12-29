@@ -71,12 +71,12 @@ data class AmortizationSummary(
 data class LtvMetrics(
     val arpu: Double = 0.0, // Average Revenue Per User/Account per period
     val grossMarginPct: Double = 0.0,
-    val churnRatePct: Double = 0.0,
+    val churnRatePct: Double? = null,
     val cac: Double = 0.0, // Customer Acquisition Cost
-    val ltv: Double = 0.0,
-    val ltvCacRatio: Double = 0.0,
+    val ltv: Double? = null,
+    val ltvCacRatio: Double? = null,
     val monthsToRecoverCac: Double = 0.0,
-    val avgCustomerLifetimeMonths: Double = 0.0
+    val avgCustomerLifetimeMonths: Double? = null
 )
 
 data class FunnelStage(

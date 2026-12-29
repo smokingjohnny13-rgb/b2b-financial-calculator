@@ -30,10 +30,10 @@ class BigDealCalculatorsTest {
             churnRatePct = 2.5,
             cac = 4000.0
         )
-        assertEquals(64000.0, metrics.ltv, 0.01)
-        assertEquals(16.0, metrics.ltvCacRatio, 0.01)
+        assertEquals(64000.0, requireNotNull(metrics.ltv), 0.01)
+        assertEquals(16.0, requireNotNull(metrics.ltvCacRatio), 0.01)
         assertEquals(2.5, metrics.monthsToRecoverCac, 0.01)
-        assertEquals(40.0, metrics.avgCustomerLifetimeMonths, 0.01)
+        assertEquals(40.0, requireNotNull(metrics.avgCustomerLifetimeMonths), 0.01)
     }
 
     @Test

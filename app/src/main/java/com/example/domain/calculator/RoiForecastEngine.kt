@@ -17,7 +17,7 @@ data class MonthlyForecastPoint(
 data class RoiPnlForecast(
     val cohortSize: Int,
     val cac: Double,
-    val ltv: Double,
+    val ltv: Double?,
     val churnRatePct: Double,
     val arpu: Double,
     val grossMarginPct: Double,
@@ -45,13 +45,18 @@ object RoiForecastEngine {
         ltv: Double = 0.0,
         churnRatePct: Double = 0.0,
         grossMarginPct: Double = 0.0,
-        monthlyOpex: Double = 0.0
+        monthlyOpex: Double = 0.0,
+        arpu: Double? = null
     ): RoiPnlForecast {
-        if (cohortSize <= 0 || (ltv <= 0.0 && cac <= 0.0 && monthlyOpex <= 0.0)) {
+        require(churnRatePct in 0.0..100.0) { "Monthly churn must be in [0,100]%" }
+        if (cohortSize > 0 && churnRatePct == 0.0) {
+            require(arpu != null && arpu.isFinite() && arpu >= 0.0) { "Zero churn requires monthly ARPU" }
+        }
+        if (cohortSize <= 0 || (churnRatePct > 0.0 && ltv <= 0.0 && cac <= 0.0 && monthlyOpex <= 0.0)) {
             return RoiPnlForecast(
                 cohortSize = max(0, cohortSize),
                 cac = r2(max(0.0, cac)),
-                ltv = r2(max(0.0, ltv)),
+                ltv = if (churnRatePct == 0.0) null else r2(max(0.0, ltv)),
                 churnRatePct = r2(max(0.0, churnRatePct)),
                 arpu = 0.0,
                 grossMarginPct = r2(max(0.0, grossMarginPct)),
@@ -69,13 +74,17 @@ object RoiForecastEngine {
         val safeCohort = max(1, cohortSize)
         val safeCac = max(0.0, cac)
         val safeLtv = max(0.0, ltv)
-        val safeChurn = max(0.0, churnRatePct) / 100.0
+        val safeChurn = churnRatePct / 100.0
         val safeMargin = max(0.0, grossMarginPct) / 100.0
         val safeOpex = max(0.0, monthlyOpex)
 
         // Derive monthly ARPU from LTV formula: LTV = (ARPU * GrossMargin) / Churn
         // ARPU = (LTV * Churn) / GrossMargin
-        val derivedArpu = if (safeMargin > 0.0) (safeLtv * safeChurn) / safeMargin else 0.0
+        val derivedArpu = when {
+            churnRatePct == 0.0 -> requireNotNull(arpu)
+            safeMargin > 0.0 -> (safeLtv * safeChurn) / safeMargin
+            else -> 0.0
+        }
 
         val totalCacInvestment = safeCohort * safeCac
 
@@ -134,7 +143,7 @@ object RoiForecastEngine {
         return RoiPnlForecast(
             cohortSize = safeCohort,
             cac = r2(safeCac),
-            ltv = r2(safeLtv),
+            ltv = if (churnRatePct == 0.0) null else r2(safeLtv),
             churnRatePct = r2(churnRatePct),
             arpu = r2(derivedArpu),
             grossMarginPct = r2(grossMarginPct),

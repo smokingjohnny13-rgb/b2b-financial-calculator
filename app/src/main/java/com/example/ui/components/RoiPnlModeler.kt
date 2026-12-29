@@ -78,8 +78,9 @@ import java.util.Locale
 fun RoiPnlModeler(
     modifier: Modifier = Modifier,
     initialCac: Double = 0.0,
-    initialLtv: Double = 0.0,
-    initialChurnRatePct: Double = 0.0,
+    initialLtv: Double? = null,
+    initialChurn: String = "",
+    initialArpu: String = "",
     initialCohortSize: Int = 0,
     initialGrossMarginPct: Double = 0.0,
     initialMonthlyOpex: Double = 0.0,
@@ -89,8 +90,9 @@ fun RoiPnlModeler(
 ) {
     fun fmtClean(v: Double): String = if (v <= 0.0) "" else if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
     var cacInput by remember { mutableStateOf(fmtClean(initialCac)) }
-    var ltvInput by remember { mutableStateOf(fmtClean(initialLtv)) }
-    var churnInput by remember { mutableStateOf(fmtClean(initialChurnRatePct)) }
+    var ltvInput by remember { mutableStateOf(fmtClean(initialLtv ?: 0.0)) }
+    var churnInput by remember { mutableStateOf(initialChurn) }
+    var arpuInput by remember { mutableStateOf(initialArpu) }
     var cohortInput by remember { mutableStateOf(if (initialCohortSize > 0) initialCohortSize.toString() else "") }
     var grossMarginInput by remember { mutableStateOf(fmtClean(initialGrossMarginPct)) }
     var opexInput by remember { mutableStateOf(fmtClean(initialMonthlyOpex)) }
@@ -108,24 +110,28 @@ fun RoiPnlModeler(
 
     val currentCac = cacInput.replace(',', '.').toDoubleOrNull() ?: 0.0
     val currentLtv = ltvInput.replace(',', '.').toDoubleOrNull() ?: 0.0
-    val currentChurn = churnInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val currentChurn = churnInput.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
+    val currentArpu = arpuInput.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val zeroChurn = currentChurn == 0.0
     val currentCohort = cohortInput.replace(',', '.').toIntOrNull() ?: 0
     val currentMargin = grossMarginInput.replace(',', '.').toDoubleOrNull() ?: 0.0
     val currentOpex = opexInput.replace(',', '.').toDoubleOrNull() ?: 0.0
 
-    val forecast = remember(currentCac, currentLtv, currentChurn, currentCohort, currentMargin, currentOpex) {
+    val forecast = remember(currentCac, currentLtv, currentChurn, currentCohort, currentMargin, currentOpex, currentArpu) {
+        if (currentChurn == null || (zeroChurn && currentArpu == null) || currentCohort <= 0) return@remember null
         RoiForecastEngine.calculate12MonthForecast(
             cohortSize = currentCohort,
             cac = currentCac,
             ltv = currentLtv,
             churnRatePct = currentChurn,
             grossMarginPct = currentMargin,
-            monthlyOpex = currentOpex
+            monthlyOpex = currentOpex,
+            arpu = currentArpu
         )
     }
 
-    val ltvCacRatio = if (currentCac > 0) currentLtv / currentCac else 0.0
-    val (healthLabel, healthColorName) = LtvCalculator.getLtvCacHealthLabel(ltvCacRatio)
+    val ltvCacRatio = if (currentChurn != null && !zeroChurn && currentCac > 0) currentLtv / currentCac else null
+    val (_, healthColorName) = LtvCalculator.getLtvCacHealthLabel(ltvCacRatio)
     val healthColor = when (healthColorName) {
         "Green" -> EmeraldPrimary
         "Cyan" -> ElectricCyan
@@ -184,7 +190,7 @@ fun RoiPnlModeler(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Box(
+                if (ltvCacRatio != null) Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(healthColor.copy(alpha = 0.15f))
@@ -201,91 +207,102 @@ fun RoiPnlModeler(
                 }
             }
 
-            val hasInputs = currentCac > 0.0 || currentLtv > 0.0 || currentCohort > 0
-            // 1. Hero 4-Grid Outcome Cards
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MetricCard(
-                    title = tr("12-Mo Net Profit", "Чистая прибыль 12м"),
-                    value = formatMoney(forecast.total12MonthNetProfit),
-                    subtitle = tr("After Initial CAC", "После вычета CAC"),
-                    badgeText = when {
-                        !hasInputs -> "—"
-                        forecast.total12MonthNetProfit >= 0 -> tr("Profitable", "В плюсе")
-                        else -> tr("Deficit", "Дефицит")
-                    },
-                    badgeColor = when {
-                        !hasInputs -> MaterialTheme.colorScheme.onSurfaceVariant
-                        forecast.total12MonthNetProfit >= 0 -> EmeraldPrimary
-                        else -> MaterialTheme.colorScheme.error
-                    },
+            if (forecast == null) {
+                val message = when {
+                    churnInput.isBlank() -> tr("Enter monthly churn.", "Введите месячный отток.")
+                    currentChurn == null -> tr("Churn must be 0–100%.", "Отток должен быть от 0 до 100%.")
+                    zeroChurn && currentArpu == null -> tr("Enter monthly ARPU for zero churn.",
+                        "При нулевом оттоке укажите ARPU за месяц.")
+                    else -> tr("Enter cohort size.", "Укажите размер когорты.")
+                }
+                Text(message, modifier = Modifier.testTag("forecast_input_message"))
+            } else {
+                val hasInputs = currentCac > 0.0 || currentLtv > 0.0 || currentCohort > 0
+                // 1. Hero 4-Grid Outcome Cards
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    testTag = "card_12mo_profit"
-                )
-                MetricCard(
-                    title = tr("12-Month Net ROI", "Чистый ROI 12м"),
-                    value = "${numberFmt.format(forecast.roi12MonthPct)}%",
-                    subtitle = tr("On CAC Capital", "На вложенный CAC"),
-                    badgeText = when {
-                        !hasInputs -> "—"
-                        forecast.roi12MonthPct >= 100 -> tr("2x+ Return", "Доходность 2x+")
-                        forecast.roi12MonthPct >= 0 -> tr("Growth", "Рост")
-                        else -> tr("Negative", "Убыток")
-                    },
-                    badgeColor = if (!hasInputs) MaterialTheme.colorScheme.onSurfaceVariant else if (forecast.roi12MonthPct >= 0) EmeraldPrimary else MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    testTag = "card_12mo_roi"
-                )
-            }
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricCard(
+                        title = tr("12-Mo Net Profit", "Чистая прибыль 12м"),
+                        value = formatMoney(forecast.total12MonthNetProfit),
+                        subtitle = tr("After Initial CAC", "После вычета CAC"),
+                        badgeText = when {
+                            !hasInputs -> "—"
+                            forecast.total12MonthNetProfit >= 0 -> tr("Profitable", "В плюсе")
+                            else -> tr("Deficit", "Дефицит")
+                        },
+                        badgeColor = when {
+                            !hasInputs -> MaterialTheme.colorScheme.onSurfaceVariant
+                            forecast.total12MonthNetProfit >= 0 -> EmeraldPrimary
+                            else -> MaterialTheme.colorScheme.error
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        testTag = "card_12mo_profit"
+                    )
+                    MetricCard(
+                        title = tr("12-Month Net ROI", "Чистый ROI 12м"),
+                        value = "${numberFmt.format(forecast.roi12MonthPct)}%",
+                        subtitle = tr("On CAC Capital", "На вложенный CAC"),
+                        badgeText = when {
+                            !hasInputs -> "—"
+                            forecast.roi12MonthPct >= 100 -> tr("2x+ Return", "Доходность 2x+")
+                            forecast.roi12MonthPct >= 0 -> tr("Growth", "Рост")
+                            else -> tr("Negative", "Убыток")
+                        },
+                        badgeColor = if (!hasInputs) MaterialTheme.colorScheme.onSurfaceVariant else if (forecast.roi12MonthPct >= 0) EmeraldPrimary else MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        testTag = "card_12mo_roi"
+                    )
+                }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MetricCard(
-                    title = tr("CAC Payback Horizon", "Срок окупаемости CAC"),
-                    value = if (!hasInputs) "—" else if (forecast.paybackMonth > 0.0) "${forecast.paybackMonth} ${tr("mo", "мес")}" else "> 12 ${tr("mo", "мес")}",
-                    subtitle = tr("Break-Even Point", "Точка безубыточности"),
-                    badgeText = when {
-                        !hasInputs -> "—"
-                        forecast.paybackMonth in 0.01..8.0 -> tr("Fast Recovery", "Быстрый возврат")
-                        forecast.paybackMonth > 8.0 -> tr("Standard", "Стандарт")
-                        else -> tr("> 12 mo", "> 12 мес")
-                    },
-                    badgeColor = when {
-                        !hasInputs -> MaterialTheme.colorScheme.onSurfaceVariant
-                        forecast.paybackMonth in 0.01..8.0 -> EmeraldPrimary
-                        forecast.paybackMonth > 8.0 -> GoldAccent
-                        else -> MaterialTheme.colorScheme.error
-                    },
-                    icon = Icons.Default.Timelapse,
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    testTag = "card_payback_horizon"
-                )
-                MetricCard(
-                    title = tr("12-Mo Retention", "Удержание 12м"),
-                    value = "${numberFmt.format(forecast.customerRetention12MoPct)}%",
-                    subtitle = tr("Active Accounts", "Активные клиенты"),
-                    badgeText = "${forecast.monthlyPoints.lastOrNull()?.activeCustomers ?: 0.0} ${tr("left", "осталось")}",
-                    badgeColor = ElectricCyan,
-                    icon = Icons.Default.Speed,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    testTag = "card_customer_retention"
-                )
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricCard(
+                        title = tr("CAC Payback Horizon", "Срок окупаемости CAC"),
+                        value = if (!hasInputs) "—" else if (forecast.paybackMonth > 0.0) "${forecast.paybackMonth} ${tr("mo", "мес")}" else "> 12 ${tr("mo", "мес")}",
+                        subtitle = tr("Break-Even Point", "Точка безубыточности"),
+                        badgeText = when {
+                            !hasInputs -> "—"
+                            forecast.paybackMonth in 0.01..8.0 -> tr("Fast Recovery", "Быстрый возврат")
+                            forecast.paybackMonth > 8.0 -> tr("Standard", "Стандарт")
+                            else -> tr("> 12 mo", "> 12 мес")
+                        },
+                        badgeColor = when {
+                            !hasInputs -> MaterialTheme.colorScheme.onSurfaceVariant
+                            forecast.paybackMonth in 0.01..8.0 -> EmeraldPrimary
+                            forecast.paybackMonth > 8.0 -> GoldAccent
+                            else -> MaterialTheme.colorScheme.error
+                        },
+                        icon = Icons.Default.Timelapse,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        testTag = "card_payback_horizon"
+                    )
+                    MetricCard(
+                        title = tr("12-Mo Retention", "Удержание 12м"),
+                        value = "${numberFmt.format(forecast.customerRetention12MoPct)}%",
+                        subtitle = tr("Active Accounts", "Активные клиенты"),
+                        badgeText = "${forecast.monthlyPoints.lastOrNull()?.activeCustomers ?: 0.0} ${tr("left", "осталось")}",
+                        badgeColor = ElectricCyan,
+                        icon = Icons.Default.Speed,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        testTag = "card_customer_retention"
+                    )
+                }
             }
 
             // 2. Primary Cohort Input Modeler (CAC, LTV, Churn)
@@ -318,12 +335,13 @@ fun RoiPnlModeler(
                             testTag = "input_modeler_cac"
                         )
                         FinancialInputField(
-                            label = tr("Customer Lifetime Value (LTV)", "Жизненный цикл (LTV)"),
-                            value = ltvInput,
-                            onValueChange = { ltvInput = it },
+                            label = if (zeroChurn) tr("Monthly ARPU", "ARPU за месяц")
+                                else tr("Customer Lifetime Value (LTV)", "Ценность клиента (LTV)"),
+                            value = if (zeroChurn) arpuInput else ltvInput,
+                            onValueChange = { if (zeroChurn) arpuInput = it else ltvInput = it },
                             prefix = currencySymbol,
                             modifier = Modifier.weight(1f),
-                            testTag = "input_modeler_ltv"
+                            testTag = if (zeroChurn) "input_modeler_arpu" else "input_modeler_ltv"
                         )
                     }
 
@@ -372,7 +390,7 @@ fun RoiPnlModeler(
                     }
 
                     // Derived Unit Economics Summary
-                    Box(
+                    if (forecast != null) Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
@@ -389,7 +407,7 @@ fun RoiPnlModeler(
                                 Text(formatMoney(forecast.totalCacInvestment), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             }
                             Column {
-                                Text(tr("DERIVED ARPU", "РАСЧЕТНЫЙ ARPU"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(tr("MONTHLY ARPU", "ARPU ЗА МЕСЯЦ"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${formatMoney(forecast.arpu)} / ${tr("mo", "мес")}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
                             }
                             Column(horizontalAlignment = Alignment.End) {
@@ -402,7 +420,7 @@ fun RoiPnlModeler(
             }
 
             // 3. Visual 12-Month Cumulative Cashflow Timeline
-            Box(
+            if (forecast != null) Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))

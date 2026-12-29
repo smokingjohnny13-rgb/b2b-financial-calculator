@@ -37,8 +37,18 @@ object AmortizationEngine {
         val guardDigits = max(0, denominator.precision() + rate.scale() - rate.precision() + 1)
         val mc = MathContext(MathContext.DECIMAL128.precision + guardDigits, RoundingMode.HALF_EVEN)
         val factor = (BigDecimal.ONE + rate.divide(denominator, mc)).pow(periods, mc)
-        return (principal * rate * factor).divide(denominator * (factor - BigDecimal.ONE),
-            0, RoundingMode.HALF_UP).longValueExact()
+        val numerator = principal * rate * factor
+        val divisor = denominator * (factor - BigDecimal.ONE)
+        val cents = numerator.divide(divisor, 12, RoundingMode.HALF_EVEN)
+        // Near a half-cent even DECIMAL128 can pick the wrong side of a tie.
+        // Cancel the rate denominator before exponentiation, then round the exact quotient once.
+        if (cents.remainder(BigDecimal.ONE).compareTo(BigDecimal("0.5")) == 0) {
+            val growth = (denominator + rate).stripTrailingZeros().pow(periods)
+            val base = denominator.stripTrailingZeros().pow(periods)
+            return (principal * rate * growth).divide(denominator * (growth - base),
+                0, RoundingMode.HALF_UP).longValueExact()
+        }
+        return cents.setScale(0, RoundingMode.HALF_UP).longValueExact()
     }
 
     /** Conventional loan cash flows, with one advance and nonnegative repayments.

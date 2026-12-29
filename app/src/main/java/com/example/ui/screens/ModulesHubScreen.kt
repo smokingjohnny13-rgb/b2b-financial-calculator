@@ -494,7 +494,7 @@ private fun ModulesDirectoryView(
                                     if (planFact.netProfitDelta >= 0) EmeraldInk else MaterialTheme.colorScheme.error
                             }
                         AppModule.SAAS_LTV_FUNNEL ->
-                            "LTV/CAC ${String.format(Locale.US, "%.1fx", ltv.ltvCacRatio)}" to CyanInk
+                            (ltv.ltvCacRatio?.let { String.format(Locale.US, "LTV/CAC %.1fx", it) } ?: "LTV/CAC —") to CyanInk
                     }
 
                     ModuleLaunchTile(
@@ -779,7 +779,8 @@ private fun SingleModuleWorkspace(
                             AppModule.COHORT_ROI -> RoiPnlModeler(
                                 initialCac = viewModel.cac.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 initialLtv = viewModel.ltvMetrics.value.ltv,
-                                initialChurnRatePct = viewModel.churnRatePct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                                initialChurn = viewModel.churnRatePct.value,
+                                initialArpu = viewModel.arpu.value,
                                 initialGrossMarginPct = viewModel.grossMarginPct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 currencySymbol = activeCurrency.symbol,
                                 onApplyForecastToPnl = { forecast -> viewModel.applyRoiPnlForecast(forecast) },

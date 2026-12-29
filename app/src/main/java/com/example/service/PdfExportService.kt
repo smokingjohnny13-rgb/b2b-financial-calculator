@@ -776,8 +776,10 @@ object PdfExportService {
         currentY += 12f
         val ltvRows = listOf(
             Pair("Average Revenue Per Account (ARPU)", currencyFmt.format(ltv.arpu)) to Pair("Customer Acquisition Cost (CAC)", currencyFmt.format(ltv.cac)),
-            Pair("Monthly Account Churn Rate", "${percentFmt.format(ltv.churnRatePct)}%") to Pair("LTV : CAC Health Benchmark", "${percentFmt.format(ltv.ltvCacRatio)}x (${LtvCalculator.getLtvCacHealthLabel(ltv.ltvCacRatio).first})"),
-            Pair("Customer Lifetime Value (LTV)", currencyFmt.format(ltv.ltv)) to Pair("CAC Recovery Horizon", "${percentFmt.format(ltv.monthsToRecoverCac)} Months")
+            Pair("Monthly Account Churn Rate", ltv.churnRatePct?.let { "${percentFmt.format(it)}%" } ?: "—") to Pair("LTV : CAC Health Benchmark", ltv.ltvCacRatio?.let {
+                "${percentFmt.format(it)}x (${LtvCalculator.getLtvCacHealthLabel(it).first})"
+            } ?: "—"),
+            Pair("Customer Lifetime Value (LTV)", ltv.ltv?.let { currencyFmt.format(it) } ?: "—") to Pair("CAC Recovery Horizon", "${percentFmt.format(ltv.monthsToRecoverCac)} Months")
         )
 
         for ((col1, col2) in ltvRows) {

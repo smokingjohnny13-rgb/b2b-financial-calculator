@@ -459,8 +459,9 @@ fun MarginMarkupScreen(
                             val costStr = if (newCost <= 0.0) "" else if (newCost % 1.0 == 0.0) newCost.toLong().toString() else String.format(Locale.US, "%.2f", newCost).trimEnd('0').trimEnd('.')
                             viewModel.onMarginCostOrPriceChanged(newCost = costStr)
                         },
-                        onStrategySelected = { selectedMargin, selectedMarkup, multiplier ->
-                            viewModel.applyMarginPercentPreset(selectedMargin)
+                        onStrategySelected = { target, isMarkup ->
+                            if (isMarkup) viewModel.applyMarkupPercentPreset(target)
+                            else viewModel.applyMarginPercentPreset(target)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
