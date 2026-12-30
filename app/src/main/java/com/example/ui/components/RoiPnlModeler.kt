@@ -115,11 +115,12 @@ fun RoiPnlModeler(
     val currentArpu = arpuInput.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
     val zeroChurn = currentChurn == 0.0
     val currentCohort = cohortInput.replace(',', '.').toIntOrNull() ?: 0
+    val invalidMargin = invalidShare(grossMarginInput)
     val currentMargin = grossMarginInput.replace(',', '.').toDoubleOrNull() ?: 0.0
     val currentOpex = opexInput.replace(',', '.').toDoubleOrNull() ?: 0.0
 
-    val forecast = remember(currentCac, currentLtv, currentChurn, currentCohort, currentMargin, currentOpex, currentArpu) {
-        if (currentChurn == null || (zeroChurn && currentArpu == null) || currentCohort <= 0) return@remember null
+    val forecast = remember(currentCac, currentLtv, currentChurn, currentCohort, currentMargin, currentOpex, currentArpu, invalidMargin) {
+        if (invalidMargin || currentChurn == null || (zeroChurn && currentArpu == null) || currentCohort <= 0) return@remember null
         RoiForecastEngine.calculate12MonthForecast(
             cohortSize = currentCohort,
             cac = currentCac,
@@ -131,7 +132,7 @@ fun RoiPnlModeler(
         )
     }
 
-    val ltvCacRatio = if (currentChurn != null && !zeroChurn && currentCac > 0) currentLtv / currentCac else null
+    val ltvCacRatio = if (!invalidMargin && currentChurn != null && !zeroChurn && currentCac > 0) currentLtv / currentCac else null
     val (_, healthColorName) = LtvCalculator.getLtvCacHealthLabel(ltvCacRatio)
     val healthColor = when (healthColorName) {
         "Green" -> EmeraldPrimary
@@ -224,7 +225,7 @@ fun RoiPnlModeler(
             if (forecast == null) {
                 val message = when {
                     churnInput.isBlank() -> tr("Enter monthly churn.", "Введите месячный отток.")
-                    currentChurn == null -> tr("Churn must be 0–100%.", "Отток должен быть от 0 до 100%.")
+                    invalidMargin || currentChurn == null -> tr("Check the highlighted fields.", "Проверьте выделенные поля.")
                     zeroChurn && currentArpu == null -> tr("Enter monthly ARPU for zero churn.",
                         "При нулевом оттоке укажите ARPU за месяц.")
                     else -> tr("Enter cohort size.", "Укажите размер когорты.")
@@ -371,6 +372,8 @@ fun RoiPnlModeler(
                         FinancialInputField(
                             label = tr("Monthly Churn Rate (%)", "Месячный отток (%)"),
                             value = churnInput,
+                            errorMessage = if (invalidShare(churnInput))
+                                tr("Churn must be 0–100%.", "Отток должен быть от 0 до 100%.") else null,
                             onValueChange = { churnInput = it },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
@@ -396,6 +399,7 @@ fun RoiPnlModeler(
                             onValueChange = { grossMarginInput = it },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_modeler_margin"
                         )
                         FinancialInputField(

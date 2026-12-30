@@ -21,8 +21,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.ui.i18n.tr
 import com.example.ui.theme.ExecutiveBorder
 import com.example.ui.theme.ExecutiveSurfaceVariant
+
+internal fun invalidShare(value: String): Boolean = value.isNotBlank() &&
+    value.replace(',', '.').toDoubleOrNull()?.let { it in 0.0..100.0 } != true
 
 @Composable
 fun FinancialInputField(
@@ -34,6 +38,8 @@ fun FinancialInputField(
     suffix: String? = null,
     testTag: String = "financial_input",
     formulaId: String? = null,
+    boundedPercent: Boolean = false,
+    errorMessage: String? = null,
     onInfoClick: (() -> Unit)? = null
 ) {
     var showFormulaDialog by remember { mutableStateOf(false) }
@@ -45,7 +51,11 @@ fun FinancialInputField(
         )
     }
 
+    val warning = errorMessage ?: if (boundedPercent && invalidShare(value))
+        tr("Enter 0–100%.", "Введите от 0 до 100%.") else null
     OutlinedTextField(
+        isError = warning != null,
+        supportingText = warning?.let { message -> { Text(message, modifier = Modifier.testTag("${testTag}_error")) } },
         value = value,
         onValueChange = { input ->
             // Allow numbers and decimal points; automatically normalize comma to dot for RU locale keyboards

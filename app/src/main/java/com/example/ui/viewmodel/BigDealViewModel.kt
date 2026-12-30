@@ -2,6 +2,11 @@
 // Copyright (C) 2026 NotaBigDeal (www.linkedin.com/in/snitkor) — Dual-Licensed: AGPLv3 or Commercial
 package com.example.ui.viewmodel
 
+import com.example.service.DealReport
+import com.example.service.ReportFile
+import com.example.service.ExportFormat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
@@ -1083,6 +1088,18 @@ class BigDealViewModel(
         }
     }
     private fun validForSave(): Boolean {
+        val shares = listOf(churnRatePct, grossMarginPct, waterfallVat, waterfallRetailerMargin, waterfallFrontDiscount,
+            waterfallBackBonus, cashGapPrepaidPct, cashGapFactoringAdvancePct, fxHedgedPct, promoDiscountPct,
+            termsCashDiscount, tradeOffAnnualRate, rebateBaseMarginPct, dealApprovalDiscountPct, dealApprovalBonusPct)
+        if (tradeOffDiscountPct.value.isNotBlank() && tradeOffDiscountPct.value.toCleanDouble()?.let { it in 0.0..50.0 } != true) {
+            session.emitLocalized("Trade-off discount must be 0–50%.", "Скидка при сравнении с отсрочкой должна быть от 0 до 50%.")
+            return false
+        }
+        if (shares.any { it.value.isNotBlank() && it.value.toCleanDouble()?.let { n -> n in 0.0..100.0 } != true }) {
+            session.emitLocalized("Check percentages. Shares must be 0–100%.",
+                "Проверьте процентные поля. Доли должны быть от 0 до 100%.")
+            return false
+        }
         updateFinancing()
         recalculateDealScoring()
         val validPnl = with(com.example.domain.calculator.FinancialLimits) {
@@ -1467,41 +1484,80 @@ class BigDealViewModel(
         )
     }
 
-    fun exportPdf(context: Context) {
-        aiExport.exportPdf(
-            context = context,
-            deal = buildActiveSavedDeal(),
-            amortization = amortization.value,
-            pnl = pnlModel.value,
-            ltv = ltvMetrics.value,
-            margin = marginState.value,
-            landedCost = landedCostResult.value,
-            dealScoring = dealScoringResult.value,
-            dealStatus = dealApprovalStatus.value,
-            giveGet = giveGetResult.value,
-            tornado = tornadoResult.value,
-            waterfall = waterfallResult.value,
-            cashGap = cashGapResult.value,
-            planFact = planFactResult.value
+    internal val exportChoice = MutableStateFlow<ReportFile?>(null)
+    internal var pendingSave: ReportFile? = null
+
+    internal fun captureReport(): DealReport {
+        val deal = buildActiveSavedDeal()
+        fun entered(vararg fields: StateFlow<String>) = fields.any { it.value.isNotBlank() }
+        val hasPnl = entered(pnlRevenue, pnlCogs, pnlOpex, pnlInvestment, fixedCosts, unitPrice, unitCost)
+        val hasLoan = deal.hasFinancingSnapshot && entered(principalAmount)
+        return DealReport(
+            deal = deal,
+            scoring = dealScoringResult.value.takeIf { entered(dealApprovalSellingPrice, dealApprovalCostPrice, dealApprovalVolumeUnits) },
+            cashGap = cashGapResult.value.takeIf { entered(cashGapRevenue, cashGapCogs) },
+            pnl = pnlModel.value.takeIf { hasPnl },
+            amortization = if (hasLoan) amortization.value.schedule.toList() else emptyList(),
+            planFact = planFactResult.value.takeIf {
+                entered(planFactPlanPrice, planFactPlanVolume, planFactPlanCost, planFactActualPrice,
+                    planFactActualVolume, planFactActualCost, planFactActualPenalties)
+            },
+            pricing = marginState.value.takeIf { entered(marginCostInput, marginPriceInput) },
+            waterfall = waterfallResult.value.takeIf { entered(waterfallRsp, waterfallCogs, waterfallLogistics) },
+            landed = landedCostResult.value.takeIf { entered(fobPriceInput, targetLandedCostInput) },
+            giveGet = giveGetResult.value.takeIf { entered(giveConcessionValue) },
+            tornado = tornadoResult.value.takeIf { hasPnl },
+            loan = amortization.value.takeIf { hasLoan },
+            status = dealApprovalStatus.value
         )
+    }
+
+    internal fun requestExport(format: ExportFormat) {
+        if (format == ExportFormat.REGISTRY) {
+            val saved = savedDeals.value
+            if (saved.isEmpty()) session.emitLocalized("No saved deals to export.", "Нет сохранённых сделок для экспорта.")
+            else exportChoice.value = ReportFile.registry(saved)
+            return
+        }
+        if (!validForSave()) return
+        val report = captureReport()
+        if (report.isEmpty) {
+            session.emitLocalized("Enter deal data before exporting.", "Сначала заполните данные сделки.")
+            return
+        }
+        exportChoice.value = ReportFile.model(format, report)
+    }
+
+    internal fun saveDocument(context: Context, file: ReportFile, uri: android.net.Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { file.save(context, uri) }
+                session.emitLocalized("Document saved", "Документ сохранён")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = e.localizedMessage ?: e.javaClass.simpleName
+                session.emitLocalized("Could not save the document: $reason", "Не удалось сохранить документ. $reason")
+            }
+        }
+    }
+
+    internal fun shareDocument(context: Context, file: ReportFile) {
+        val app = context.applicationContext
+        viewModelScope.launch {
+            try {
+                val chooser = withContext(Dispatchers.IO) { file.chooser(app, file.prepareShare(app)) }
+                context.startActivity(chooser)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = e.localizedMessage ?: e.javaClass.simpleName
+                session.emitLocalized("Could not share the document: $reason", "Не удалось передать документ. $reason")
+            }
+        }
     }
 
     fun exportProductFlyerPdf(context: Context) = aiExport.exportProductFlyerPdf(context)
-
-    fun exportDealCsv(context: Context) {
-        aiExport.exportDealCsv(
-            context = context,
-            deal = buildActiveSavedDeal(),
-            scoring = dealScoringResult.value,
-            cashGap = cashGapResult.value,
-            pnl = pnlModel.value,
-            amortization = amortization.value,
-            planFact = planFactResult.value
-        )
-    }
-
-    fun exportVaultRegistryCsv(context: Context) =
-        aiExport.exportVaultRegistryCsv(context, savedDeals.value)
 
     fun signInWithGoogle(activityContext: Context) {
         if (com.example.util.OfflineMode.strict) return

@@ -82,6 +82,7 @@ fun PriceWaterfallCard(
     val backBonusInput by viewModel.waterfallBackBonus.collectAsState()
     val logInput by viewModel.waterfallLogistics.collectAsState()
     val cogsInput by viewModel.waterfallCogs.collectAsState()
+    val validRates = listOf(vatInput, retMarginInput, frontDiscInput, backBonusInput).none(::invalidShare)
     val result by viewModel.waterfallResult.collectAsState()
 
     var showDetails by remember { mutableStateOf(true) }
@@ -213,6 +214,7 @@ fun PriceWaterfallCard(
                     Text(tr("From Landed Cost", "Из Landed Cost"), fontSize = 11.sp)
                 }
                 OutlinedButton(
+                    enabled = validRates,
                     onClick = {
                         viewModel.applyWaterfallToMarginSolver()
                         onNavigateToMarginSolver?.invoke()
@@ -266,6 +268,7 @@ fun PriceWaterfallCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_vat"
                         )
                     }
@@ -283,6 +286,7 @@ fun PriceWaterfallCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_retailer_margin"
                         )
                         FinancialInputField(
@@ -294,6 +298,7 @@ fun PriceWaterfallCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_front_discount"
                         )
                     }
@@ -312,6 +317,7 @@ fun PriceWaterfallCard(
                             formulaId = "net_net_price",
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_back_bonus"
                         )
                         FinancialInputField(
@@ -451,6 +457,7 @@ fun PriceWaterfallCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
+                    enabled = validRates,
                     onClick = {
                         viewModel.applyWaterfallToPnl()
                     },
@@ -462,6 +469,7 @@ fun PriceWaterfallCard(
                 }
                 if (onNavigateToPromo != null) {
                     Button(
+                        enabled = validRates,
                         onClick = {
                             viewModel.importPromoFromWaterfall()
                             onNavigateToPromo()

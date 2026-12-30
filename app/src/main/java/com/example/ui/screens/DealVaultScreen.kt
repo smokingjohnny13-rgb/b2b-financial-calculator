@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.service.accountMetrics
+import com.example.service.ExportFormat
 import android.app.Activity
 import com.example.util.OfflineMode
 import androidx.compose.foundation.background
@@ -503,7 +505,7 @@ fun DealVaultScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Button(
-                            onClick = { viewModel.exportPdf(context) },
+                            onClick = { viewModel.requestExport(ExportFormat.PDF) },
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
@@ -520,7 +522,7 @@ fun DealVaultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = tr("Export & Share PDF", "Экспорт и отправка PDF"),
+                                text = tr("Export PDF", "Экспорт PDF"),
                                 color = Color.Black,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
@@ -559,7 +561,7 @@ fun DealVaultScreen(
                     }
 
                     OutlinedButton(
-                        onClick = { viewModel.exportDealCsv(context) },
+                        onClick = { viewModel.requestExport(ExportFormat.CSV) },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -707,7 +709,7 @@ fun DealVaultScreen(
                 if (savedDeals.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     TextButton(
-                        onClick = { viewModel.exportVaultRegistryCsv(context) },
+                        onClick = { viewModel.requestExport(ExportFormat.REGISTRY) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier.testTag("btn_export_registry_csv")
                     ) {
@@ -881,6 +883,12 @@ fun DealVaultScreen(
                     }
 
                     HorizontalDivider(color = ExecutiveBorder, thickness = 1.dp)
+
+                    val accountLine = remember(deal) { deal.accountMetrics()?.summary(deal.currencyCode).orEmpty() }
+                    if (accountLine.isNotEmpty()) {
+                        Text(accountLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth().testTag("vault_account_metrics"))
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

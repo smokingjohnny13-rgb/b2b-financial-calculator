@@ -260,6 +260,7 @@ fun PaymentTermsCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_terms_cash_discount"
                         )
                     }

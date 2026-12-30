@@ -639,6 +639,7 @@ fun CashGapTimelineCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_factoring_advance"
                         )
                         FinancialInputField(
@@ -925,6 +926,7 @@ fun CashGapTimelineCard(
                     },
                     suffix = "%",
                     modifier = Modifier.weight(1f),
+                    boundedPercent = true,
                     testTag = "input_cash_gap_prepaid"
                 )
             }

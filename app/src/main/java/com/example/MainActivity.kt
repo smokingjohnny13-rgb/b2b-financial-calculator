@@ -2,6 +2,8 @@
 // Copyright (C) 2026 NotaBigDeal (www.linkedin.com/in/snitkor) — Dual-Licensed: AGPLv3 or Commercial
 package com.example
 
+import com.example.ui.components.ExportDialog
+import com.example.service.ExportFormat
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -305,6 +307,7 @@ fun BigDealAppRoot(
     }
 
     CompositionLocalProvider(LocalAppLanguage provides currentLanguage) {
+        ExportDialog(viewModel)
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = ExecutiveMidnight,
@@ -469,7 +472,7 @@ fun BigDealAppRoot(
                                     },
                                     onClick = {
                                         showPdfExportMenu = false
-                                        viewModel.exportPdf(context)
+                                        viewModel.requestExport(ExportFormat.PDF)
                                     }
                                 )
 
@@ -531,7 +534,7 @@ fun BigDealAppRoot(
                                     },
                                     onClick = {
                                         showPdfExportMenu = false
-                                        viewModel.exportDealCsv(context)
+                                        viewModel.requestExport(ExportFormat.CSV)
                                     }
                                 )
                             }

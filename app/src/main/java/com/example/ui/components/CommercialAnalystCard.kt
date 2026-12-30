@@ -189,6 +189,7 @@ fun CommercialAnalystCard(
                         },
                         suffix = "%",
                         modifier = Modifier.weight(0.8f),
+                        boundedPercent = true,
                         testTag = "input_tradeoff_rate"
                     )
                 }
@@ -206,6 +207,9 @@ fun CommercialAnalystCard(
                         },
                         suffix = "%",
                         modifier = Modifier.weight(1f),
+                        errorMessage = if (invalidShare(tradeOffDiscount) ||
+                            (tradeOffDiscount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 50.0)
+                            tr("Enter 0–50%.", "Введите от 0 до 50%.") else null,
                         testTag = "input_tradeoff_discount"
                     )
                     FinancialInputField(
@@ -861,6 +865,7 @@ fun CommercialAnalystCard(
                         },
                         suffix = "%",
                         modifier = Modifier.weight(0.8f),
+                        boundedPercent = true,
                         testTag = "input_rebate_base_margin"
                     )
                 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.calculator.LtvCalculator
+import com.example.ui.components.invalidShare
 import com.example.ui.components.FinancialInputField
 import com.example.ui.components.MetricCard
 import com.example.ui.i18n.tr
@@ -69,7 +70,9 @@ fun PipelineLtvScreen(
     val marginPct by viewModel.grossMarginPct.collectAsState()
     val churnPct by viewModel.churnRatePct.collectAsState()
     val cac by viewModel.cac.collectAsState()
-    val ltvMetrics by viewModel.ltvMetrics.collectAsState()
+    val calculated by viewModel.ltvMetrics.collectAsState()
+    val ltvMetrics = if (invalidShare(marginPct) || marginPct.isBlank() || arpu.isBlank())
+        calculated.copy(ltv = null, ltvCacRatio = null) else calculated
 
     val leads by viewModel.funnelLeads.collectAsState()
     val mqls by viewModel.funnelMqls.collectAsState()
@@ -90,7 +93,7 @@ fun PipelineLtvScreen(
 
     val churnMessage = when {
         churnPct.isBlank() -> tr("Enter monthly churn.", "Введите месячный отток.")
-        ltvMetrics.churnRatePct == null -> tr("Churn must be 0–100%.", "Отток должен быть от 0 до 100%.")
+        ltvMetrics.churnRatePct == null -> null
         ltvMetrics.churnRatePct == 0.0 -> tr("At zero churn there is no finite lifetime estimate.",
             "При нулевом оттоке срок жизни клиента не ограничен. Конечную LTV определить нельзя.")
         else -> null
@@ -161,7 +164,7 @@ fun PipelineLtvScreen(
                 )
                 MetricCard(
                     title = tr("LTV : CAC Ratio", "Соотношение LTV : CAC"),
-                    value = ltvMetrics.ltvCacRatio?.let { String.format(Locale.US, "%.1fx", it) } ?: "—",
+                    value = ltvMetrics.ltvCacRatio?.let { String.format(Locale.US, "%.2fx", it) } ?: "—",
                     badgeText = localizedHealthLabel,
                     badgeColor = healthColor,
                     subtitle = when {
@@ -220,6 +223,7 @@ fun PipelineLtvScreen(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_ltv_margin"
                         )
                     }
@@ -231,6 +235,8 @@ fun PipelineLtvScreen(
                         FinancialInputField(
                             label = tr("Monthly Churn Rate (%)", "Месячный отток (%)"),
                             value = churnPct,
+                            errorMessage = if (invalidShare(churnPct))
+                                tr("Churn must be 0–100%.", "Отток должен быть от 0 до 100%.") else null,
                             onValueChange = {
                                 viewModel.churnRatePct.value = it
                                 viewModel.updateLtvCalculations()

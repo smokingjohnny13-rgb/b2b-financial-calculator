@@ -404,6 +404,7 @@ fun DealApprovalScoringCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FinancialInputField(
+                        boundedPercent = true,
                         value = viewModel.dealApprovalDiscountPct.collectAsState().value,
                         onValueChange = {
                             viewModel.dealApprovalDiscountPct.value = it
@@ -414,6 +415,7 @@ fun DealApprovalScoringCard(
                         modifier = Modifier.weight(1f)
                     )
                     FinancialInputField(
+                        boundedPercent = true,
                         value = viewModel.dealApprovalBonusPct.collectAsState().value,
                         onValueChange = {
                             viewModel.dealApprovalBonusPct.value = it

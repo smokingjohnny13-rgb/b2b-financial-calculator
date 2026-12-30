@@ -337,6 +337,7 @@ fun PromoBreakEvenCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_promo_discount"
                         )
                         FinancialInputField(
