@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -120,7 +119,7 @@ fun DealVaultScreen(
     var saveTitleInput by remember { mutableStateOf(currentTitle) }
     var saveClientInput by remember { mutableStateOf(currentClient) }
     val vaultSubTab by viewModel.vaultSubTabIndex.collectAsState() // 0: Deal Approval & Scoring, 1: Client History, 2: Vault & PDF
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
     LaunchedEffect(vaultSubTab) {
         listState.scrollToItem(0)
     }

@@ -81,6 +81,7 @@ fun AnalyticsPnlScreen(
     var activeSubTab by remember { mutableIntStateOf(0) }
 
     LazyColumn(
+        state = rememberEditorListState(),
         modifier = modifier
             .fillMaxSize()
             .testTag("analytics_pnl_screen")

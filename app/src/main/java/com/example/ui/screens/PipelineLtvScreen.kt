@@ -111,6 +111,7 @@ fun PipelineLtvScreen(
     }
 
     LazyColumn(
+        state = rememberEditorListState(),
         modifier = modifier
             .fillMaxSize()
             .testTag("pipeline_ltv_screen")

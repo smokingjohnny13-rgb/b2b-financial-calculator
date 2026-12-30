@@ -21,7 +21,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -109,7 +108,7 @@ fun MarginMarkupScreen(
         tr("Pricing & Mix", "Коммерческий анализ") to Icons.Default.Balance
     )
 
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
     LaunchedEffect(activeSubTab) {
         listState.scrollToItem(0)
     }
@@ -455,10 +454,9 @@ fun MarginMarkupScreen(
                         initialMarginPct = marginState.calculationMarginPct,
                         sampleBaseCost = marginState.cost,
                         currencySymbol = currencySym,
-                        onCostChanged = { newCost ->
-                            val costStr = if (newCost <= 0.0) "" else if (newCost % 1.0 == 0.0) newCost.toLong().toString() else String.format(Locale.US, "%.2f", newCost).trimEnd('0').trimEnd('.')
-                            viewModel.onMarginCostOrPriceChanged(newCost = costStr)
-                        },
+                        costText = marginCost,
+                        onCostChanged = { viewModel.onMarginCostOrPriceChanged(newCost = it) },
+                        onPreview = viewModel::previewPricingTarget,
                         onStrategySelected = { target, isMarkup ->
                             if (isMarkup) viewModel.applyMarkupPercentPreset(target)
                             else viewModel.applyMarginPercentPreset(target)

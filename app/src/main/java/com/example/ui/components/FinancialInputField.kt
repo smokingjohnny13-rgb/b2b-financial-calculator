@@ -1,5 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +38,7 @@ import com.example.ui.theme.ExecutiveSurfaceVariant
 internal fun invalidShare(value: String): Boolean = value.isNotBlank() &&
     value.replace(',', '.').toDoubleOrNull()?.let { it in 0.0..100.0 } != true
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FinancialInputField(
     label: String,
@@ -42,6 +53,20 @@ fun FinancialInputField(
     errorMessage: String? = null,
     onInfoClick: (() -> Unit)? = null
 ) {
+    val requester = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    if (focused) {
+        val ime = WindowInsets.ime
+        val density = LocalDensity.current
+        LaunchedEffect(requester, ime, density) {
+            snapshotFlow { ime.getBottom(density) }.collectLatest { bottom ->
+                if (bottom > 0) {
+                    withFrameNanos { }
+                    requester.bringIntoView()
+                }
+            }
+        }
+    }
     var showFormulaDialog by remember { mutableStateOf(false) }
 
     if (showFormulaDialog && formulaId != null) {
@@ -115,6 +140,8 @@ fun FinancialInputField(
         ),
         modifier = modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(requester)
+            .onFocusChanged { focused = it.isFocused }
             .testTag(testTag)
     )
 }

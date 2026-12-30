@@ -161,7 +161,7 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
         }
         IconButton(onClick={modal="menu"}){Icon(Icons.Default.MoreVert,tr("Actions","Действия"))}
     }
-    Column(Modifier.fillMaxSize().imePadding()){
+    Column(Modifier.fillMaxSize()){
         Box(Modifier.weight(1f)) {
             holder.SaveableStateProvider(stack.size.toString()+route){
                 when {
@@ -172,6 +172,7 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                         onJumpToModule={target(it)},onNavigateToVault={vault(0)}) }
                     route=="tools" -> DealVaultScreen(vm,onOpen={open(it)},onSave={save()})
                     else -> LazyColumn(Modifier.fillMaxSize().testTag("workspace_$route"),
+                        state=rememberEditorListState(),
                         contentPadding=PaddingValues(16.dp,10.dp,16.dp,24.dp),
                         verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         when(route){
@@ -268,8 +269,8 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
     },close){
         when(modal){
             "new","name","copy"->{
-                OutlinedTextField(draftName,{draftName=it.take(120)},label={Text(tr("Deal name","Название сделки"))},singleLine=true,modifier=Modifier.testTag("deal_name"))
-                OutlinedTextField(draftClient,{draftClient=it.take(120)},label={Text(tr("Client","Клиент"))},singleLine=true)
+                OutlinedTextField(draftName,{draftName=it.take(120)},label={Text(tr("Deal name","Название сделки"))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("deal_name"))
+                OutlinedTextField(draftClient,{draftClient=it.take(120)},label={Text(tr("Client","Клиент"))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("deal_client"))
                 Button(enabled=draftName.isNotBlank()&&!writing,onClick={
                     if(modal=="new")vm.newWorkspace()
                     vm.dealTitle.value=draftName.trim()

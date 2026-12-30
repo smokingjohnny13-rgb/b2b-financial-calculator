@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -156,7 +155,7 @@ fun FinancingFxScreen(
     var showFxSourcesPanel by remember { mutableStateOf(false) }
     var activeSubTab by remember(initialSubTab) { mutableStateOf(initialSubTab) }
 
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val fxAmountFmt = remember {
         NumberFormat.getNumberInstance(Locale.US).apply {

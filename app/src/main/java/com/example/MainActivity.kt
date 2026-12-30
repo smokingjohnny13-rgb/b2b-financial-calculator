@@ -3,6 +3,7 @@
 package com.example
 
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.consumeWindowInsets
 
 import com.example.ui.components.ExportDialog
 import com.example.service.ExportFormat
@@ -308,7 +309,7 @@ fun BigDealAppRoot(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             contentWindowInsets = WindowInsets.safeDrawing
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 com.example.ui.screens.DealWorkspace(viewModel) {
                     TopAppBar(
                         title = {

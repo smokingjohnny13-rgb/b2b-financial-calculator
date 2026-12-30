@@ -836,6 +836,13 @@ class BigDealViewModel(
 
     fun onMarginCostOrPriceChanged(newCost: String? = null, newPrice: String? = null) =
         pricing.onMarginCostOrPriceChanged(newCost, newPrice)
+    internal fun previewPricingTarget(target: Double, isMarkup: Boolean) {
+        // Typing a target without a cost must not write a fictitious zero selling price.
+        if (marginCostInput.value.toCleanDouble() == null) return
+        if (isMarkup) pricing.applyMarkupPercentPreset(target, notify = false)
+        else pricing.applyMarginPercentPreset(target, notify = false)
+    }
+
     fun applyMarginPercentPreset(marginPct: Double) = pricing.applyMarginPercentPreset(marginPct)
     fun applyMarkupPercentPreset(markupPct: Double) = pricing.applyMarkupPercentPreset(markupPct)
 

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -116,7 +115,7 @@ fun LandedCostScreen(
     var countryMenuExpanded by remember { mutableStateOf(false) }
 
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 } }
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
 
     LaunchedEffect(isReverse) {
         listState.scrollToItem(0)

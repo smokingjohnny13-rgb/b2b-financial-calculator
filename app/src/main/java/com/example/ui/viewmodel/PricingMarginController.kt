@@ -222,33 +222,33 @@ class PricingMarginController(
         _marginState.value = MarginMarkupSolver.fromCostAndPrice(cost, price)
     }
 
-    fun applyMarginPercentPreset(marginPct: Double) {
+    fun applyMarginPercentPreset(marginPct: Double, notify: Boolean = true) {
         val cost = marginCostInput.value.toCleanDouble() ?: 0.0
         _marginState.value = try {
             MarginMarkupSolver.fromCostAndMargin(cost, marginPct)
         } catch (_: IllegalArgumentException) {
-            session.emitLocalized("Invalid pricing target", "Недопустимое значение для расчёта цены")
+            if (notify) session.emitLocalized("Invalid pricing target", "Недопустимое значение для расчёта цены")
             return
         }
         val sp = _marginState.value.sellingPrice
         marginPriceInput.value = session.formatCleanNum(sp)
-        session.emitLocalized(
+        if (notify) session.emitLocalized(
             "Target margin ${session.formatCleanNum(marginPct)}% applied (Selling Price: ${session.formatCurrency(sp)})",
             "Установлена целевая маржа ${session.formatCleanNum(marginPct)}% (Цена продажи: ${session.formatCurrency(sp)})"
         )
     }
 
-    fun applyMarkupPercentPreset(markupPct: Double) {
+    fun applyMarkupPercentPreset(markupPct: Double, notify: Boolean = true) {
         val cost = marginCostInput.value.toCleanDouble() ?: 0.0
         _marginState.value = try {
             MarginMarkupSolver.fromCostAndMarkup(cost, markupPct)
         } catch (_: IllegalArgumentException) {
-            session.emitLocalized("Invalid pricing target", "Недопустимое значение для расчёта цены")
+            if (notify) session.emitLocalized("Invalid pricing target", "Недопустимое значение для расчёта цены")
             return
         }
         val sp = _marginState.value.sellingPrice
         marginPriceInput.value = session.formatCleanNum(sp)
-        session.emitLocalized(
+        if (notify) session.emitLocalized(
             "Target markup ${session.formatCleanNum(markupPct)}% applied (Selling Price: ${session.formatCurrency(sp)})",
             "Установлена целевая наценка ${session.formatCleanNum(markupPct)}% (Цена продажи: ${session.formatCurrency(sp)})"
         )

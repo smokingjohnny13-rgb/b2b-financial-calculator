@@ -81,7 +81,9 @@ fun MarginVsMarkupCalculator(
     initialMarginPct: Double = 0.0,
     sampleBaseCost: Double = 0.0,
     currencySymbol: String = "$",
-    onCostChanged: ((cost: Double) -> Unit)? = null,
+    costText: String? = null,
+    onCostChanged: ((String) -> Unit)? = null,
+    onPreview: ((target: Double, isMarkup: Boolean) -> Unit)? = null,
     onStrategySelected: ((target: Double, isMarkup: Boolean) -> Unit)? = null,
     testTag: String = "margin_vs_markup_calculator"
 ) {
@@ -99,7 +101,8 @@ fun MarginVsMarkupCalculator(
 
     var targetInput by remember { mutableStateOf(percentText(initialMarginPct)) }
     var targetIsMarkup by remember { mutableStateOf(false) }
-    var baseCostInput by remember { mutableStateOf(formatClean(sampleBaseCost)) }
+    var localCost by remember(sampleBaseCost) { mutableStateOf(formatClean(sampleBaseCost)) }
+    val baseCostInput = costText ?: localCost
     val baseCost = baseCostInput.replace(',', '.').toDoubleOrNull() ?: 0.0
 
     fun simulate(input: String, isMarkup: Boolean): com.example.data.model.MarginMarkupState? {
@@ -117,7 +120,7 @@ fun MarginVsMarkupCalculator(
         targetInput = input
         targetIsMarkup = isMarkup
         val result = simulate(input, isMarkup) ?: return
-        onStrategySelected?.invoke(if (isMarkup) result.markupPct else result.marginPct, isMarkup)
+        (onPreview ?: onStrategySelected)?.invoke(if (isMarkup) result.markupPct else result.marginPct, isMarkup)
     }
 
     val result = simulate(targetInput, targetIsMarkup)
@@ -130,13 +133,6 @@ fun MarginVsMarkupCalculator(
         if (initialMarginPct != result?.calculationMarginPct && initialMarginPct.isFinite()) {
             targetInput = percentText(initialMarginPct)
             targetIsMarkup = false
-        }
-    }
-
-    LaunchedEffect(sampleBaseCost) {
-        val currentCost = baseCostInput.toDoubleOrNull() ?: 0.0
-        if (Math.abs(currentCost - sampleBaseCost) > 0.01) {
-            baseCostInput = formatClean(sampleBaseCost)
         }
     }
 
@@ -546,10 +542,8 @@ fun MarginVsMarkupCalculator(
                             label = tr("Base Cost of Goods", "Базовая себестоимость"),
                             value = baseCostInput,
                             onValueChange = {
-                                baseCostInput = it
-                                it.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { cost ->
-                                    onCostChanged?.invoke(cost)
-                                }
+                                if (costText == null) localCost = it
+                                onCostChanged?.invoke(it)
                             },
                             prefix = currencySymbol,
                             modifier = Modifier.weight(1f),
