@@ -93,6 +93,7 @@ fun LandedCostScreen(
     onNavigateToDeal: (() -> Unit)? = null,
     singleModuleOnly: Boolean = false
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val currentLang = LocalAppLanguage.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
@@ -401,8 +402,7 @@ fun LandedCostScreen(
                     ) {
                         Button(
                             onClick = {
-                                viewModel.transferLandedCostToMarginSolver()
-                                onNavigateToMargin?.invoke()
+                                if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.LANDED_COST,com.example.ui.screens.AppModule.MARGIN_MARKUP) else { viewModel.transferLandedCostToMarginSolver();          onNavigateToMargin?.invoke() }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             shape = RoundedCornerShape(8.dp),

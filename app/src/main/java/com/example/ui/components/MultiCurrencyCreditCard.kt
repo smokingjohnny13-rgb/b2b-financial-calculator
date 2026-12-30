@@ -74,6 +74,7 @@ fun MultiCurrencyCreditCard(
     viewModel: BigDealViewModel,
     modifier: Modifier = Modifier
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
 
@@ -427,7 +428,7 @@ fun MultiCurrencyCreditCard(
 
             // Action Button: Apply Rate to Financing
             Button(
-                onClick = { viewModel.applyCreditHedgedRateToFinancing() },
+                onClick = { if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.MULTI_CCY_BASKET,com.example.ui.screens.AppModule.LOAN_AMORT) else { viewModel.applyCreditHedgedRateToFinancing() } },
                 enabled = !result.hasMissingFxRates,
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                 shape = RoundedCornerShape(10.dp),

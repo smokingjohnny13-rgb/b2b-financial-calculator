@@ -87,16 +87,18 @@ fun RoiPnlModeler(
     initialMonthlyOpex: Double = 0.0,
     currencySymbol: String = "$",
     onApplyForecastToPnl: ((RoiPnlForecast) -> Unit)? = null,
+    savedInputs: Map<String,String> = emptyMap(),
+    onField: (String,String) -> Unit = { _,_ -> },
     testTag: String = "roi_pnl_modeler"
 ) {
     fun fmtClean(v: Double): String = if (v <= 0.0) "" else if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
-    var cacInput by remember { mutableStateOf(fmtClean(initialCac)) }
-    var ltvInput by remember { mutableStateOf(fmtClean(initialLtv ?: 0.0)) }
-    var churnInput by remember { mutableStateOf(initialChurn) }
-    var arpuInput by remember { mutableStateOf(initialArpu) }
-    var cohortInput by remember { mutableStateOf(if (initialCohortSize > 0) initialCohortSize.toString() else "") }
-    var grossMarginInput by remember { mutableStateOf(fmtClean(initialGrossMarginPct)) }
-    var opexInput by remember { mutableStateOf(fmtClean(initialMonthlyOpex)) }
+    var cacInput by remember { mutableStateOf(savedInputs["cohort.cac"] ?: (fmtClean(initialCac))) }
+    var ltvInput by remember { mutableStateOf(savedInputs["cohort.ltv"] ?: (fmtClean(initialLtv ?: 0.0))) }
+    var churnInput by remember { mutableStateOf(savedInputs["cohort.churn"] ?: (initialChurn)) }
+    var arpuInput by remember { mutableStateOf(savedInputs["cohort.arpu"] ?: (initialArpu)) }
+    var cohortInput by remember { mutableStateOf(savedInputs["cohort.cohort"] ?: (if (initialCohortSize > 0) initialCohortSize.toString() else "")) }
+    var grossMarginInput by remember { mutableStateOf(savedInputs["cohort.grossMargin"] ?: (fmtClean(initialGrossMarginPct))) }
+    var opexInput by remember { mutableStateOf(savedInputs["cohort.opex"] ?: (fmtClean(initialMonthlyOpex))) }
 
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 1 } }
     val moneyFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 0 } }
@@ -349,7 +351,7 @@ fun RoiPnlModeler(
                         FinancialInputField(
                             label = tr("Customer Acquisition Cost (CAC)", "Стоимость привлечения (CAC)"),
                             value = cacInput,
-                            onValueChange = { cacInput = it },
+                            onValueChange = { cacInput = it; onField("cohort.cac", it) },
                             prefix = currencySymbol,
                             modifier = Modifier.weight(1f),
                             testTag = "input_modeler_cac"
@@ -358,7 +360,7 @@ fun RoiPnlModeler(
                             label = if (zeroChurn) tr("Monthly ARPU", "ARPU за месяц")
                                 else tr("Customer Lifetime Value (LTV)", "Ценность клиента (LTV)"),
                             value = if (zeroChurn) arpuInput else ltvInput,
-                            onValueChange = { if (zeroChurn) arpuInput = it else ltvInput = it },
+                            onValueChange = { if (zeroChurn) { arpuInput = it; onField("cohort.arpu", it) } else { ltvInput = it; onField("cohort.ltv", it) } },
                             prefix = currencySymbol,
                             modifier = Modifier.weight(1f),
                             testTag = if (zeroChurn) "input_modeler_arpu" else "input_modeler_ltv"
@@ -374,7 +376,7 @@ fun RoiPnlModeler(
                             value = churnInput,
                             errorMessage = if (invalidShare(churnInput))
                                 tr("Churn must be 0–100%.", "Отток должен быть от 0 до 100%.") else null,
-                            onValueChange = { churnInput = it },
+                            onValueChange = { churnInput = it; onField("cohort.churn", it) },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
                             testTag = "input_modeler_churn"
@@ -382,7 +384,7 @@ fun RoiPnlModeler(
                         FinancialInputField(
                             label = tr("Cohort Size (Accounts)", "Размер когорты (Клиентов)"),
                             value = cohortInput,
-                            onValueChange = { cohortInput = it },
+                            onValueChange = { cohortInput = it; onField("cohort.cohort", it) },
                             suffix = tr("accts", "кл."),
                             modifier = Modifier.weight(1f),
                             testTag = "input_modeler_cohort"
@@ -396,7 +398,7 @@ fun RoiPnlModeler(
                         FinancialInputField(
                             label = tr("Gross Margin (%)", "Валовая маржа (%)"),
                             value = grossMarginInput,
-                            onValueChange = { grossMarginInput = it },
+                            onValueChange = { grossMarginInput = it; onField("cohort.grossMargin", it) },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
                             boundedPercent = true,
@@ -405,7 +407,7 @@ fun RoiPnlModeler(
                         FinancialInputField(
                             label = tr("Monthly OPEX", "Месячный OPEX"),
                             value = opexInput,
-                            onValueChange = { opexInput = it },
+                            onValueChange = { opexInput = it; onField("cohort.opex", it) },
                             prefix = currencySymbol,
                             modifier = Modifier.weight(1f),
                             testTag = "input_modeler_opex"

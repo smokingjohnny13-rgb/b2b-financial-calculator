@@ -74,6 +74,7 @@ fun CommercialAnalystCard(
     onNavigateToTerms: (() -> Unit)? = null,
     onNavigateToMarginSolver: (() -> Unit)? = null
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
 
@@ -335,8 +336,7 @@ fun CommercialAnalystCard(
 
                         Button(
                             onClick = {
-                                viewModel.applyTradeOffToTerms()
-                                onNavigateToTerms?.invoke()
+                                if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.COMMERCIAL_MIX,com.example.ui.screens.AppModule.PAYMENT_TERMS) else { viewModel.applyTradeOffToTerms();          onNavigateToTerms?.invoke() }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan),
                             shape = RoundedCornerShape(8.dp),

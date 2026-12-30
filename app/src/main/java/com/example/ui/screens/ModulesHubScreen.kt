@@ -641,6 +641,7 @@ private fun SingleModuleWorkspace(
     onNavigateToVault: () -> Unit
 ) {
     val activeCurrency by viewModel.activeCurrency.collectAsState()
+    val review = LocalMoveReview.current
     val tornadoResult by viewModel.tornadoResult.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -777,13 +778,26 @@ private fun SingleModuleWorkspace(
                                 HurdleRoicGuardrailCard(viewModel = viewModel)
                             }
                             AppModule.COHORT_ROI -> RoiPnlModeler(
+                                savedInputs = viewModel.session.contextFields.value,
+                                onField = viewModel.session::tag,
                                 initialCac = viewModel.cac.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 initialLtv = viewModel.ltvMetrics.value.ltv,
                                 initialChurn = viewModel.churnRatePct.value,
                                 initialArpu = viewModel.arpu.value,
                                 initialGrossMarginPct = viewModel.grossMarginPct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 currencySymbol = activeCurrency.symbol,
-                                onApplyForecastToPnl = { forecast -> viewModel.applyRoiPnlForecast(forecast) },
+                                onApplyForecastToPnl = { forecast ->
+                                    if (review == null) viewModel.applyRoiPnlForecast(forecast)
+                                    else {
+                                        val inputs=viewModel.session.contextFields.value
+                                        listOf("cac" to viewModel.cac.value,"arpu" to viewModel.arpu.value,
+                                            "churn" to viewModel.churnRatePct.value,"grossMargin" to viewModel.grossMarginPct.value,
+                                            "ltv" to (viewModel.ltvMetrics.value.ltv?.toString()?:"")).forEach { (k,v) ->
+                                            if ("cohort.$k" !in inputs) viewModel.session.tag("cohort.$k",v)
+                                        }
+                                        review(AppModule.COHORT_ROI, AppModule.PNL_BREAKEVEN)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             AppModule.TORNADO -> TornadoSensitivityCard(

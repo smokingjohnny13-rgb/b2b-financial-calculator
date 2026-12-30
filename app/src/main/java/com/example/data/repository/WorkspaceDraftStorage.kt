@@ -112,6 +112,21 @@ class WorkspaceDraftStorage(
         kamVault: KamAndVaultController? = null
     ) {
         if (!session.isRememberDraftEnabled.value || !store.isRememberEnabled()) return
+        val p = fields(session, financing, pricing, workingCapital, kamVault)
+        session.openId.value?.let { id ->
+            p["workspace.id"] = id
+            session.savedForm?.forEach { (k,v) -> p["baseline.$k"] = v }
+        }
+        val writer = StringWriter()
+        p.store(writer, "NotaBigDealWorkspaceDraft")
+        store.writeDraft(writer.toString())
+    }
+
+    internal fun fields(
+        session: DealSessionState, financing: FinancingController,
+        pricing: PricingMarginController, workingCapital: WorkingCapitalController,
+        kamVault: KamAndVaultController?
+    ): Properties {
         val p = Properties()
 
         // Session & FX
@@ -189,9 +204,8 @@ class WorkspaceDraftStorage(
             p["deal.status"] = kamVault.dealApprovalStatus.value.name
         }
 
-        val writer = StringWriter()
-        p.store(writer, "NotaBigDealWorkspaceDraft")
-        store.writeDraft(writer.toString())
+        session.contextFields.value.forEach { (k,v) -> p["workspace.$k"] = v }
+        return p
     }
 
     /**
@@ -218,6 +232,12 @@ class WorkspaceDraftStorage(
         if (p.isEmpty) return false
 
         // Session & FX
+        session.openId.value = p.getProperty("workspace.id")
+        session.savedForm = p.stringPropertyNames().filter { it.startsWith("baseline.") }
+            .associate { it.removePrefix("baseline.") to p.getProperty(it) }.ifEmpty { null }
+        session.contextFields.value = p.stringPropertyNames()
+            .filter { it.startsWith("workspace.") && it != "workspace.id" }
+            .associate { it.removePrefix("workspace.") to p.getProperty(it) }
         session.negotiation.restoreFrom(p)
         p.getProperty("session.tab")?.toIntOrNull()?.let { session.selectedTabIndex.value = it.coerceIn(0, 3) }
         session.nominalBaseUnitPriceBeforeNpv = p.getProperty("deal.nomSp")?.toDoubleOrNull()

@@ -229,12 +229,22 @@ class FinancingController(
             )
         }
 
+        // User-confirmed quotes belong to this basket and this base only.
+        // The global conversion table and the annual borrowing rates stay intact.
+        val market = session.currencyRates.value
+        val base = session.activeCurrency.value.code
+        val unit = market.firstOrNull { it.code == base }?.rateToBaseUsd
+        val quotes = if (unit == null || unit <= 0.0) market else market.map { fx ->
+            val spot = session.contextFields.value["basket.$base.${fx.code}"]?.toDoubleOrNull()
+            if (fx.code == base || spot == null || !spot.isFinite() || spot <= 0.0 ||
+                !(unit / spot).isFinite()) fx else fx.copy(rateToBaseUsd = unit / spot)
+        }
         _multiCreditResult.value = MultiCurrencyCreditEngine.calculate(
             dealAmount = amt,
             baseCurrencyCode = session.activeCurrency.value.code,
             tenureMonths = tenure,
             legsInput = legs,
-            rates = session.currencyRates.value
+            rates = quotes
         )
     }
 }

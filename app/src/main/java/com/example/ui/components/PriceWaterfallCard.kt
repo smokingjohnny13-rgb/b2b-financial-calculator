@@ -72,6 +72,7 @@ fun PriceWaterfallCard(
     onNavigateToPromo: (() -> Unit)? = null,
     onNavigateToMarginSolver: (() -> Unit)? = null
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
 
@@ -205,7 +206,7 @@ fun PriceWaterfallCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
-                    onClick = { viewModel.importCogsFromLandedCost() },
+                    onClick = { if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.LANDED_COST,com.example.ui.screens.AppModule.PRICE_WATERFALL) else { viewModel.importCogsFromLandedCost() } },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f).testTag("btn_import_cogs_landed")
                 ) {
@@ -216,8 +217,7 @@ fun PriceWaterfallCard(
                 OutlinedButton(
                     enabled = validRates,
                     onClick = {
-                        viewModel.applyWaterfallToMarginSolver()
-                        onNavigateToMarginSolver?.invoke()
+                        if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PRICE_WATERFALL,com.example.ui.screens.AppModule.MARGIN_MARKUP) else { viewModel.applyWaterfallToMarginSolver();  onNavigateToMarginSolver?.invoke() }
                     },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f).testTag("btn_apply_waterfall_to_margin")
@@ -459,7 +459,7 @@ fun PriceWaterfallCard(
                 Button(
                     enabled = validRates,
                     onClick = {
-                        viewModel.applyWaterfallToPnl()
+                        if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PRICE_WATERFALL,com.example.ui.screens.AppModule.PNL_BREAKEVEN) else { viewModel.applyWaterfallToPnl() }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(8.dp),
@@ -471,8 +471,7 @@ fun PriceWaterfallCard(
                     Button(
                         enabled = validRates,
                         onClick = {
-                            viewModel.importPromoFromWaterfall()
-                            onNavigateToPromo()
+                            if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PRICE_WATERFALL,com.example.ui.screens.AppModule.PROMO_BREAKEVEN) else { viewModel.importPromoFromWaterfall();      onNavigateToPromo() }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = ExecutiveSurfaceVariant),
                         shape = RoundedCornerShape(8.dp),

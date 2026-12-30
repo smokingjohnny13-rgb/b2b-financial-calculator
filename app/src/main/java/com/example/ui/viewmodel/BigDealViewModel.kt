@@ -340,14 +340,108 @@ class BigDealViewModel(
     val ocrError: MutableStateFlow<String?> get() = aiExport.ocrError
     val isOcrDialogOpen: MutableStateFlow<Boolean> get() = aiExport.isOcrDialogOpen
 
-    private fun moduleInputs() = draftStorage.encodeModules(financing, pricing, workingCapital, kamVault)
+    // Keep v1's Properties envelope. Older readers ignore workspace metadata.
+    internal fun form(): Map<String, String> {
+        val p = draftStorage.fields(session, financing, pricing, workingCapital, kamVault)
+        return p.stringPropertyNames().filter {
+            (!it.startsWith("session.") || it in setOf("session.dealTitle", "session.clientName",
+                "session.selectedCurrency","session.targetCurrency")) && !it.startsWith("workspace.link.")
+        }.associateWith { p.getProperty(it) }
+    }
+    private fun moduleInputs(): String {
+        val base = draftStorage.encodeModules(financing, pricing, workingCapital, kamVault)
+        val more = java.util.Properties()
+        session.contextFields.value.forEach { (k, v) -> more["workspace.$k"] = v }
+        selectedClientId.value?.takeIf { it.isNotBlank() }?.let { more["workspace.profile"] = it }
+        more["workspace.target"] = targetCurrency.value
+        // Explicit zero and blank have different meanings in a form.
+        exactInputs().forEach { (k,v) -> more["input.$k"] = v.value }
+        return base + java.io.StringWriter().also { more.store(it, null) }.toString()
+    }
+
+    private fun exactInputs() = mapOf(
+        "principal" to principalAmount, "down" to downPayment, "rate" to annualInterestRate,
+        "graceRate" to graceInterestRate, "postRate" to postGraceInterestRate,
+        "revenue" to pnlRevenue, "cogs" to pnlCogs, "opex" to pnlOpex,
+        "investment" to pnlInvestment, "duration" to pnlDurationMonths,
+        "fixed" to fixedCosts, "price" to unitPrice, "cost" to unitCost,
+        "ap" to planFactActualPrice, "av" to planFactActualVolume, "ac" to planFactActualCost,
+        "pp" to planFactPlanPrice, "pv" to planFactPlanVolume, "pc" to planFactPlanCost
+    )
+
+    private fun restoreContext(raw: String) {
+        val p = java.util.Properties()
+        if (raw.startsWith("v1\n") && raw.length <= 131072) {
+            runCatching { p.load(raw.substring(3).reader()) }.onFailure { p.clear() }
+        }
+        session.contextFields.value = p.stringPropertyNames()
+            .filter { it.startsWith("workspace.") && it !in setOf("workspace.profile","workspace.target","workspace.id") }
+            .associate { it.removePrefix("workspace.") to p.getProperty(it) }
+        selectedClientId.value = p.getProperty("workspace.profile")
+        targetCurrency.value = p.getProperty("workspace.target") ?: if (selectedCurrency.value=="USD") "EUR" else "USD"
+        exactInputs().forEach { (k,v) -> p.getProperty("input.$k")?.let { v.value = it } }
+    }
+
+    internal val previous = MutableStateFlow<Map<String,String>>(emptyMap())
+    internal val liveForm = MutableStateFlow<Map<String,String>>(emptyMap())
+    internal val writing = MutableStateFlow(false)
+    internal var originalDeal: SavedDeal? = null
+        private set
+    private var generation = 0L
+    internal fun refreshForm() { liveForm.value = form() }
+
+    internal fun newWorkspace() {
+        loadDeal(SavedDeal(title = "", currencyCode = selectedCurrency.value, moduleInputs = emptyModules))
+        session.openId.value = null
+        originalDeal = null
+        refreshForm()
+        previous.value = liveForm.value
+        session.savedForm = previous.value
+        saveDraftNow()
+    }
+
+    internal fun storeWorkspace(copy: Boolean = false, done: () -> Unit = {}) {
+        if (writing.value || !validForSave()) return
+        val title = dealTitle.value.trim()
+        if (title.isBlank() || title.length > 120 || clientName.value.length > 120) {
+            session.emitLocalized("Check the deal name and client (120 characters).", "Проверьте название и клиента (до 120 знаков).")
+            return
+        }
+        val ticket = generation
+        val id = if (copy) null else session.openId.value
+        if (id != null && !dealRepository.usesCloud && savedDeals.value.none { it.id==id }) {
+            session.emitLocalized("Deal missing. Save a copy.", "Сделка удалена. Сохраните копию.")
+            return
+        }
+        val snapshot = kamVault.attachPlanFact(buildActiveSavedDeal())
+        val frozen = snapshot.copy(id = id ?: snapshot.id, title = title)
+        val inputs = form()
+        writing.value = true
+        viewModelScope.launch {
+            try {
+                val result = dealRepository.saveDeal(frozen)
+                if (ticket != generation) return@launch
+                if (result.isSuccess) {
+                    originalDeal = frozen
+                    session.openId.value = frozen.id
+                    session.savedForm = inputs
+                    previous.value = inputs
+                    refreshForm()
+                    saveDraftNow()
+                    session.emitLocalized("Deal saved", "Сделка сохранена")
+                    if (inputs == liveForm.value) done()
+                } else session.emitLocalized("Save failed. Your edits are still open.", "Сбой сохранения. Правки остались на экране.")
+            } finally { writing.value = false }
+        }
+    }
 
     // Capture a clean baseline before the session draft is read. Missing fields in
     // older deals must never fall back to another customer's live inputs.
     private val emptyModules = moduleInputs()
 
     init {
-        draftStorage.restoreInto(
+        val cleanForm = form()
+        val resumed = draftStorage.restoreInto(
             session = session,
             financing = financing,
             pricing = pricing,
@@ -355,6 +449,14 @@ class BigDealViewModel(
             kamVault = kamVault,
             recalculateAll = ::recalculateAll
         )
+        refreshForm()
+        originalDeal = savedDeals.value.firstOrNull { it.id == session.openId.value }
+        previous.value = if (resumed) session.savedForm ?: cleanForm else liveForm.value
+        viewModelScope.launch {
+            observeWorkspaceChanges()
+                .debounce(70L)
+                .collect { refreshForm() }
+        }
         viewModelScope.launch {
             observeWorkspaceChanges()
                 .debounce(400L)
@@ -384,7 +486,7 @@ class BigDealViewModel(
 
     private fun observeWorkspaceChanges() = merge(
         *listOf(
-            session.negotiation.values, selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
+            session.contextFields, session.negotiation.values, selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
             appLanguage, isDarkTheme, isPrivacyModeEnabled, customCurrencies,
             fxCountryRegion, isClientCountryEnabled, fxRateMode, fxSelectedPointId,
             isFxAutoBestEnabled, fxLastUpdatedAt, fxAvailablePoints,
@@ -1202,6 +1304,9 @@ class BigDealViewModel(
     }
 
     fun loadDeal(deal: SavedDeal) {
+        generation++
+        session.openId.value = deal.id
+        originalDeal = deal
         val legacy = deal.moduleInputs.isEmpty()
         session.negotiation.clear()
         aiExport.resetSessionState()
@@ -1425,9 +1530,13 @@ class BigDealViewModel(
             planFactCapitalRate.value = ""
         }
         val restored = draftStorage.loadModules(deal.moduleInputs, financing, pricing, workingCapital, kamVault)
+        restoreContext(deal.moduleInputs)
         val legacySummary = kamVault.loadedLegacyDealSummary.value
         recalculateAll()
         kamVault.loadedLegacyDealSummary.value = legacySummary
+        refreshForm()
+        previous.value = liveForm.value
+        session.savedForm = previous.value
 
         if (!restored && (deal.hasDealTermsSnapshot || deal.hasFinancingSnapshot || deal.hasPnlSnapshot)) {
             session.emitLocalized(
@@ -1580,6 +1689,8 @@ class BigDealViewModel(
                 dealRepository.resetForSignOut()
                 clientRepository.resetToDefaults()
                 clientRepository.refreshFirestoreInstanceAfterReset()
+                generation++
+                originalDeal = null
                 session.resetSessionMetadata()
                 kamVault.resetApprovalSession()
                 aiExport.resetSessionState()

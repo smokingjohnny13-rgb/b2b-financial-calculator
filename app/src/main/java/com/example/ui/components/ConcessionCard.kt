@@ -114,8 +114,10 @@ fun ConcessionCard(viewModel: BigDealViewModel) {
         Panel(tr("Discount on every unit", "Скидка на весь заказ")) {
             Hint(tr("Use the original price before financing. If the promise falls through, the buyer still takes the usual order.",
                 "Введите цену до финансирования. Если клиент не выполнит обещание, он всё равно купит обычный объём со скидкой."))
+            val reviewMove = com.example.ui.screens.LocalMoveReview.current
             TextButton(onClick = {
-                form.put(PRICE to viewModel.promoBasePrice.value, COST to viewModel.promoUnitCost.value,
+                if (reviewMove != null) reviewMove(com.example.ui.screens.AppModule.PROMO_BREAKEVEN, com.example.ui.screens.AppModule.CONCESSION)
+                else form.put(PRICE to viewModel.promoBasePrice.value, COST to viewModel.promoUnitCost.value,
                     BASE to viewModel.promoBaseVolume.value, DISCOUNT to viewModel.promoDiscountPct.value)
             }) { Text(tr("Copy inputs from Promo Lift", "Взять условия из «Промо-лифта»")) }
             form.field(PRICE, tr("Original unit price", "Исходная цена за штуку"), currency)
@@ -280,8 +282,10 @@ fun RebateTimingCard(viewModel: BigDealViewModel) {
         Panel(tr("Discount now or rebate later?", "Скидка сразу или бонус позже?")) {
             Hint(tr("Use the same nominal invoice before discounting for both options. The invoice itself is not discounted here.",
                 "Обе суммы считаем от одной номинальной базы до скидок. Приводим к дате сравнения только бонус."))
+            val reviewMove = com.example.ui.screens.LocalMoveReview.current
             TextButton(onClick = {
-                form.put(AMOUNT to viewModel.termsDealAmount.value, CASH_DISCOUNT to viewModel.termsCashDiscount.value,
+                if (reviewMove != null) reviewMove(com.example.ui.screens.AppModule.PAYMENT_TERMS, com.example.ui.screens.AppModule.REBATE_TIMING)
+                else form.put(AMOUNT to viewModel.termsDealAmount.value, CASH_DISCOUNT to viewModel.termsCashDiscount.value,
                     CAPITAL_RATE to viewModel.termsAnnualRate.value)
             }) { Text(tr("Copy amount, discount and rate from Payment Terms",
                 "Взять сумму, скидку и ставку из «Отсрочки платежа»")) }

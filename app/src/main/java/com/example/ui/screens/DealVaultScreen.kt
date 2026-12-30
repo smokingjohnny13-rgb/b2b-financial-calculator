@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.data.model.SavedDeal
+
 import com.example.service.accountMetrics
 import com.example.service.ExportFormat
 import android.app.Activity
@@ -97,7 +99,9 @@ import java.util.Locale
 @Composable
 fun DealVaultScreen(
     viewModel: BigDealViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpen: (SavedDeal) -> Unit = viewModel::loadDeal,
+    onSave: () -> Unit = viewModel::saveCurrentDeal
 ) {
     val context = LocalContext.current
     val savedDeals by viewModel.savedDeals.collectAsState()
@@ -845,7 +849,7 @@ fun DealVaultScreen(
                     .clip(RoundedCornerShape(12.dp))
                     .background(ExecutiveSurface)
                     .border(1.dp, ExecutiveBorder, RoundedCornerShape(12.dp))
-                    .clickable { viewModel.loadDeal(deal) }
+                    .clickable { onOpen(deal) }
                     .padding(14.dp)
                     .testTag("deal_item_${deal.id}")
             ) {
@@ -949,7 +953,7 @@ fun DealVaultScreen(
                     onClick = {
                         viewModel.dealTitle.value = saveTitleInput
                         viewModel.session.useClient(saveClientInput)
-                        viewModel.saveCurrentDeal()
+                        onSave()
                         showSaveDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
