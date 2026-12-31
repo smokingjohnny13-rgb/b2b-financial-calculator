@@ -3,13 +3,8 @@ package com.example.domain.calculator
 import com.example.data.model.PnlModel
 import java.math.BigDecimal
 import java.math.RoundingMode
-import kotlin.math.max
 
 object PnlRoiEngine {
-
-    private fun r2(value: Double): Double =
-        if (!value.isFinite()) 0.0
-        else BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
 
     /**
      * Compute comprehensive PnL and ROI analytics.
@@ -19,85 +14,70 @@ object PnlRoiEngine {
         cogs: Double,
         opex: Double,
         initialInvestment: Double,
-        fixedCosts: Double = opex * 0.7,
+        fixedCosts: Double = if (opex.isFinite()) (opex.toBigDecimal() * BigDecimal("0.7")).toDouble() else 0.0,
         pricePerUnit: Double = 100.0,
         variableCostPerUnit: Double = 35.0,
         dealDurationMonths: Double = 12.0
     ): PnlModel {
-        val safeRevenue = if (revenue.isFinite()) revenue else 0.0
-        val safeCogs = max(0.0, cogs)
-        val safeOpex = max(0.0, opex)
-        val safeInvestment = max(0.0, initialInvestment)
+        fun decimal(value: Double) = if (value.isFinite()) value.toBigDecimal() else BigDecimal.ZERO
+        fun nonNegative(value: Double) = decimal(value).max(BigDecimal.ZERO)
+        fun rounded(value: BigDecimal) = value.setScale(2, RoundingMode.HALF_UP).toDouble()
+        fun percentage(value: BigDecimal, base: BigDecimal): Double =
+            if (base.signum() <= 0) 0.0 else value.movePointRight(2)
+                .divide(base, 2, RoundingMode.HALF_UP).toDouble().takeIf { it.isFinite() } ?: 0.0
 
+        val safeRevenue = decimal(revenue)
+        val safeCogs = nonNegative(cogs)
+        val safeOpex = nonNegative(opex)
+        val safeInvestment = nonNegative(initialInvestment)
         val grossProfit = safeRevenue - safeCogs
-        val grossMarginPct = if (safeRevenue > 0.0) (grossProfit / safeRevenue) * 100.0 else 0.0
-
         val ebitda = grossProfit - safeOpex
-        val ebitdaMarginPct = if (safeRevenue > 0.0) (ebitda / safeRevenue) * 100.0 else 0.0
-
-        // Assume standard corporate tax estimate for net profit (or 20% effective tax if positive)
-        val tax = if (ebitda > 0.0) ebitda * 0.20 else 0.0
-        val netProfit = ebitda - tax
-        val netMarginPct = if (safeRevenue > 0.0) (netProfit / safeRevenue) * 100.0 else 0.0
-
-        // ROI based on initial investment vs net profit generated
-        val roiPct = if (safeInvestment > 0.0) {
-            ((netProfit) / safeInvestment) * 100.0
-        } else {
-            0.0
-        }
-
-        // Payback period within finite contract horizon
-        val safeDuration = if (dealDurationMonths.isFinite()) max(0.0, dealDurationMonths) else 0.0
-        val isPaybackAchievable = when {
-            safeInvestment <= 0.0 -> false
-            safeDuration <= 0.0 -> false
-            else -> netProfit >= safeInvestment
-        }
-        val paybackMonths = if (safeInvestment > 0.0 && isPaybackAchievable && netProfit > 0.0) {
-            (safeInvestment / netProfit) * safeDuration
-        } else {
-            0.0
-        }
+        // Model assumption: 20% of positive EBITDA. Do not round before comparing
+        // the modeled profit for the entire term to the initial investment.
+        val netProfit = if (ebitda.signum() > 0) ebitda * BigDecimal("0.80") else ebitda
+        val duration = nonNegative(dealDurationMonths)
+        val isPaybackAchievable = safeInvestment.signum() > 0 && duration.signum() > 0 &&
+            netProfit >= safeInvestment
+        val paybackMonths = if (isPaybackAchievable)
+            (safeInvestment * duration).divide(netProfit, 2, RoundingMode.HALF_UP).toDouble() else 0.0
 
         // Break-even analysis using BigDecimal so 2500.10 / 25 stays 100.004 (ceil = 101)
-        val safeFixedCosts = max(0.0, fixedCosts)
-        val safePricePerUnit = max(0.0, pricePerUnit)
-        val safeVarCostPerUnit = max(0.0, variableCostPerUnit)
-        val unitContributionBd = BigDecimal.valueOf(safePricePerUnit).subtract(BigDecimal.valueOf(safeVarCostPerUnit))
-        val unitContribution = unitContributionBd.toDouble()
-        val isBreakEvenAttainable = safeFixedCosts <= 0.0 || unitContribution > 0.0
-        val exactBreakEvenUnits = if (unitContribution > 0.0 && safeFixedCosts > 0.0) {
-            BigDecimal.valueOf(safeFixedCosts)
-                .divide(unitContributionBd, 8, RoundingMode.HALF_UP)
+        val safeFixedCosts = nonNegative(fixedCosts)
+        val safePricePerUnit = nonNegative(pricePerUnit)
+        val safeVarCostPerUnit = nonNegative(variableCostPerUnit)
+        val unitContribution = safePricePerUnit - safeVarCostPerUnit
+        val isBreakEvenAttainable = safeFixedCosts.signum() == 0 || unitContribution.signum() > 0
+        val exactBreakEvenUnits = if (unitContribution.signum() > 0 && safeFixedCosts.signum() > 0) {
+            safeFixedCosts
+                .divide(unitContribution, 8, RoundingMode.HALF_UP)
                 .stripTrailingZeros()
                 .toDouble()
         } else {
             0.0
         }
-        val discreteBreakEvenUnits = if (unitContribution > 0.0 && safeFixedCosts > 0.0) {
-            BigDecimal.valueOf(safeFixedCosts).divide(unitContributionBd, 0, RoundingMode.CEILING)
+        val discreteBreakEvenUnits = if (unitContribution.signum() > 0 && safeFixedCosts.signum() > 0) {
+            safeFixedCosts.divide(unitContribution, 0, RoundingMode.CEILING)
         } else {
             BigDecimal.ZERO
         }
-        val breakEvenRevenue = discreteBreakEvenUnits.multiply(BigDecimal.valueOf(safePricePerUnit))
+        val breakEvenRevenue = discreteBreakEvenUnits.multiply(safePricePerUnit)
 
         return PnlModel(
-            grossRevenue = r2(safeRevenue),
-            cogs = r2(safeCogs),
-            operatingExpenses = r2(safeOpex),
-            grossProfit = r2(grossProfit),
-            grossMarginPct = r2(grossMarginPct),
-            ebitda = r2(ebitda),
-            ebitdaMarginPct = r2(ebitdaMarginPct),
-            netProfit = r2(netProfit),
-            netMarginPct = r2(netMarginPct),
-            initialInvestment = r2(safeInvestment),
-            roiPct = r2(roiPct),
-            paybackMonths = r2(paybackMonths),
-            fixedCosts = r2(safeFixedCosts),
-            variableCostPerUnit = r2(safeVarCostPerUnit),
-            pricePerUnit = r2(safePricePerUnit),
+            grossRevenue = rounded(safeRevenue),
+            cogs = rounded(safeCogs),
+            operatingExpenses = rounded(safeOpex),
+            grossProfit = rounded(grossProfit),
+            grossMarginPct = percentage(grossProfit, safeRevenue),
+            ebitda = rounded(ebitda),
+            ebitdaMarginPct = percentage(ebitda, safeRevenue),
+            netProfit = rounded(netProfit),
+            netMarginPct = percentage(netProfit, safeRevenue),
+            initialInvestment = rounded(safeInvestment),
+            roiPct = percentage(netProfit, safeInvestment),
+            paybackMonths = paybackMonths,
+            fixedCosts = rounded(safeFixedCosts),
+            variableCostPerUnit = rounded(safeVarCostPerUnit),
+            pricePerUnit = rounded(safePricePerUnit),
             breakEvenUnits = exactBreakEvenUnits,
             breakEvenRevenue = breakEvenRevenue.setScale(2, RoundingMode.HALF_UP).toDouble(),
             breakEvenRequiredUnits = discreteBreakEvenUnits,

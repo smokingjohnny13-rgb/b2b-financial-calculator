@@ -8,6 +8,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AmortizationAuditTest {
+    @Test fun roundingIsNotEarlyRepayment() {
+        val tiny = calculate(0.04, 0.0, 1, frequency = PaymentFrequency.WEEKLY)
+        assertEquals(4, tiny.schedule.size)
+        assertFalse(tiny.isAccelerated)
+        assertEquals(0, tiny.periodsSaved)
+        val ordinary = calculate(1000.0, 0.0, 600)
+        val paid = calculate(1000.0, 0.0, 600, customPeriodicPayment = 2000.0)
+        assertEquals(599, ordinary.schedule.size)
+        assertEquals(1, paid.schedule.size)
+        assertEquals(598, paid.periodsSaved)
+        assertTrue(paid.isAccelerated)
+    }
+
+    @Test fun smallInterestSavingsAreVisibleEvenWithoutShorteningTheTerm() {
+        val grace = calculate(1000.0, 12.0, 3, hasGracePeriod = true, graceTenureMonths = 1,
+            graceInterestRatePct = 0.0, postGraceInterestRatePct = 12.0, customGracePeriodicPayment = 1.0)
+        val floating = calculate(1000.0, 12.0, 3, isFloatingRate = true, floatingBenchmarkRatePct = 12.0,
+            floatingSpreadPct = 0.0, customPeriodicPayment = 341.0)
+        assertEquals(0.01, grace.interestSaved, 0.0)
+        assertEquals(0.03, floating.interestSaved, 0.0)
+        for (loan in listOf(grace, floating)) {
+            assertEquals(0, loan.periodsSaved)
+            assertTrue(loan.isAccelerated)
+        }
+    }
+
+    @Test fun savedPaymentsAlwaysUseAnUnmodifiedScheduleAsBaseline() {
+        for (frequency in PaymentFrequency.entries) for (scheme in com.example.data.model.AmortizationScheme.entries) {
+            for (grace in listOf(0, 2, 7)) {
+                fun run(prepayment: Double?) = calculate(1.11, 3.75, 7, frequency = frequency,
+                    scheme = scheme, hasGracePeriod = grace > 0, graceTenureMonths = grace,
+                    graceInterestRatePct = 0.0, postGraceInterestRatePct = 15.75,
+                    customPeriodicPayment = prepayment, customGracePeriodicPayment = prepayment)
+                val base = run(null)
+                for (custom in listOf(0.01, 0.3, 10.0)) {
+                    val changed = run(custom)
+                    assertEquals((base.schedule.size - changed.schedule.size).coerceAtLeast(0), changed.periodsSaved)
+                    assertEquals((base.totalInterest - changed.totalInterest).coerceAtLeast(0.0), changed.interestSaved, 1e-8)
+                }
+            }
+        }
+    }
+
     @Test fun f15TargetBecomesActiveOnlyAfterMinimumFalls() {
         val loan = calculate(12000.0, 12.0, 12, scheme = DIFFERENTIATED, customPeriodicPayment = 1100.0)
         assertEquals(listOf(1120.0, 1110.0) + List(9) { 1100.0 } + 637.78, loan.schedule.map { it.payment })

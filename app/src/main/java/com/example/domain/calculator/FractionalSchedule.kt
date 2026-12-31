@@ -74,8 +74,10 @@ internal fun fractionalSchedule(
     val rows = build(true)
     val totalInterest = rows.sumOf { cents(it.interest) }
     val paidInGrace = rows.filter { it.isGracePeriod }.sumOf { cents(it.payment) }
-    val savings = if (graceCents == 0L && targetCents == 0L) 0L else
-        (build(false).sumOf { cents(it.interest) } - totalInterest).coerceAtLeast(0L)
+    val baseline = if (graceCents == 0L && targetCents == 0L) rows else build(false)
+    val periodsSaved = (baseline.size - rows.size).coerceAtLeast(0)
+    val savings = if (baseline === rows) 0L else
+        (baseline.sumOf { cents(it.interest) } - totalInterest).coerceAtLeast(0L)
     val graceCount = rows.count { it.isGracePeriod }
     val first = rows.first().payment
     val post = rows.getOrNull(graceCount)?.payment
@@ -90,8 +92,8 @@ internal fun fractionalSchedule(
         graceInterestRatePct = graceRate, postGraceInterestRatePct = standardRate,
         totalGracePayments = money(paidInGrace), totalPostGracePayments = money(principal + totalInterest - paidInGrace),
         isFloatingRate = floating, floatingBenchmarkRatePct = benchmark, floatingSpreadPct = spread,
-        effectiveAverageRatePct = apr, customPayment = target, isAccelerated = savings > 0 || rows.size < periods,
-        acceleratedPeriods = rows.size, periodsSaved = periods - rows.size, interestSaved = money(savings),
+        effectiveAverageRatePct = apr, customPayment = target, isAccelerated = savings > 0 || periodsSaved > 0,
+        acceleratedPeriods = rows.size, periodsSaved = periodsSaved, interestSaved = money(savings),
         scheme = scheme, firstPeriodicPayment = first, lastPeriodicPayment = rows.last().payment,
         trueEffectiveAprPct = apr, effectiveAnnualRatePct = ear,
         hasFractionalPeriods = true
