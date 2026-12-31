@@ -263,7 +263,7 @@
         <h2>4. Optional AI Audit, Document OCR &amp; FX Rate Lookups</h2>
         <ul>
           <li><strong>AI Risk Audit &amp; Document OCR:</strong> Cloud AI analysis (<strong>Firebase AI Logic / Gemini API</strong>, protected by <strong>Firebase App Check</strong>) runs <em>only</em> when you explicitly tap the AI Risk Audit or Commercial OCR action while online. Deal numbers or document images you submit are sent over TLS to Google Cloud / Gemini solely to return the audit or extracted text and are not stored on developer servers. The offline rule-based audit runs 100% locally with zero network traffic.</li>
-          <li><strong>Public Currency &amp; Central Bank Rates:</strong> When you refresh exchange rates online, the app makes direct read-only requests to public FX and central-bank feeds (<code>open.er-api.com</code>, <code>cdn.jsdelivr.net</code>, <code>api.frankfurter.app</code>, <code>api.nbrb.by</code>, <code>belarusbank.by</code>, <code>cbr-xml-daily.ru</code>, <code>nationalbank.kz</code>). No personal or deal data is sent in these requests.</li>
+          <li><strong>Public Currency &amp; Central Bank Rates:</strong> When you refresh exchange rates or policy rates online, the app makes direct read-only requests to public FX and central-bank feeds (<code>open.er-api.com</code>, <code>cdn.jsdelivr.net</code>, <code>api.frankfurter.app</code>, <code>api.nbrb.by</code>, <code>belarusbank.by</code>, <code>cbr-xml-daily.ru</code>, <code>nationalbank.kz</code>, <code>static.nbp.pl</code>, <code>nalog.gov.by</code>, <code>cbr.ru</code>, <code>ecb.europa.eu</code>, <code>federalreserve.gov</code>, <code>centralbank.ae</code>, <code>tcmb.gov.tr</code>, <code>latest.currency-api.pages.dev</code>). No personal or deal data is sent in these requests.</li>
         </ul>
       </div>
 
@@ -336,7 +336,7 @@
         <h2>4. Необязательный AI-аудит, OCR-сканер и курсы валют</h2>
         <ul>
           <li><strong>AI-аудит рисков и OCR документов:</strong> Облачный AI-анализ (<strong>Firebase AI Logic / Gemini API</strong> с защитой <strong>Firebase App Check</strong>) запускается <em>только</em> при явном нажатии кнопки AI-аудита или OCR-сканера при наличии сети. Переданные показатели или изображение документа отправляются по шифрованному соединению (TLS) в Google Cloud / Gemini исключительно для формирования ответа и не хранятся на серверах разработчика. Локальный офлайн-аудит работает без интернета.</li>
-          <li><strong>Публичные курсы валют и нацбанков:</strong> При обновлении курсов приложение выполняет прямые запросы на чтение к публичным API (<code>open.er-api.com</code>, <code>cdn.jsdelivr.net</code>, <code>api.frankfurter.app</code>, <code>api.nbrb.by</code>, <code>belarusbank.by</code>, <code>cbr-xml-daily.ru</code>, <code>nationalbank.kz</code>) без передачи каких-либо персональных или коммерческих данных.</li>
+          <li><strong>Публичные курсы валют и нацбанков:</strong> При обновлении курсов и ставок приложение выполняет прямые запросы на чтение к публичным источникам (<code>open.er-api.com</code>, <code>cdn.jsdelivr.net</code>, <code>api.frankfurter.app</code>, <code>api.nbrb.by</code>, <code>belarusbank.by</code>, <code>cbr-xml-daily.ru</code>, <code>nationalbank.kz</code>, <code>static.nbp.pl</code>, <code>nalog.gov.by</code>, <code>cbr.ru</code>, <code>ecb.europa.eu</code>, <code>federalreserve.gov</code>, <code>centralbank.ae</code>, <code>tcmb.gov.tr</code>, <code>latest.currency-api.pages.dev</code>) без передачи каких-либо персональных или коммерческих данных.</li>
         </ul>
       </div>
 
@@ -378,7 +378,7 @@
       <div>&copy; 2026 NotaBigDeal &bull; Roman Snitko</div>
       <div class="footer-links">
         <a href="index.html">Product Page</a>
-        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v2.0.0" target="_blank" rel="noopener">Latest Release</a>
+        <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v2.0.1" target="_blank" rel="noopener">Latest Release</a>
         <a href="https://github.com/smokingjohnny13-rgb/b2b-financial-calculator" target="_blank" rel="noopener">GitHub Repository</a>
       </div>
     </div>

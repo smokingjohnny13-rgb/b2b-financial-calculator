@@ -4,7 +4,7 @@
 
 A buyer wants a 10% discount. With a unit cost of 100, a price cut from 150 to 135 takes profit from 50 to 35 per unit. That is a **30% drop in profit** at the same volume. See the difference before you agree.
 
-**[Download the v2.0.0 APK](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v2.0.0/NotaBigDeal-v2.0.0.apk)** · Android 8.0+ · Free · English and Russian
+**[Download the v2.0.1 APK](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v2.0.1/NotaBigDeal-v2.0.1.apk)** · Android 8.0+ · Free · English and Russian
 
 <p align="center">
   <img src="assets/overview-en.webp" width="31%" alt="Deal overview" />
@@ -33,11 +33,13 @@ Search the deal list by client, copy an offer or compare two deals. **Calculatio
 
 Check the assumptions. P&L uses an illustrative 20% of positive EBITDA. At zero churn the model has no finite LTV estimate. If a live rate is unavailable, check the last update and enter the agreed loan rate manually.
 
+In the loan details, select **Check central bank rate → Check online**. For PLN the app reads the NBP reference rate. For KZT it reads the National Bank of Kazakhstan base rate. The source date and the time of the check may differ. The loan changes only when you select **Apply rate**.
+
 ## Reports and storage
 
 - **Export** in the overview includes current edits. PDF and CSV include populated sections supported by the format. **Export list · CSV** produces a separate register.
 - Signed-out deals stay on the device. For **Strict offline**, open **Deals → Archive & settings**, enable the option and reopen the app. This disables cloud sync, Google sign-in, online rates and document recognition.
-- Update the stable 1.7.1 app in place. **NotaBigDeal Test** is a separate app. Local test deals do not transfer automatically. Keep the test app installed while you need its data.
+- Update the stable 2.0.0 app in place. **NotaBigDeal Test** is a separate app. Local test deals do not transfer automatically. Keep the test app installed while you need its data.
 
 [Build and verification](docs/verification.md) · [Financial checks](docs/financial-audit-F01-F14.md) · [Report a problem](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/issues)
 
