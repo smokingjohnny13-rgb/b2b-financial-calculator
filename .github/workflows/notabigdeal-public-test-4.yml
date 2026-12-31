@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'smokingjohnny13-rgb/b2b-financial-calculator' && github.event.created
+    if: github.repository == 'smokingjohnny13-rgb/b2b-financial-calculator' && github.event.before == '8955ea783efcb086359a74e51a948182a7d600cc'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
