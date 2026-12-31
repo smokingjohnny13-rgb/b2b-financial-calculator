@@ -52,8 +52,7 @@ class PolicyRatesRepositoryTest {
                 ), 2.65, 2.65, "2026-09-16"
             ),
             PolicyRateSeries.PLN to Fixture(
-                "DATAFLOW,REF_AREA,TIME_PERIOD,OBS_VALUE\n\"BIS,WS_CBPOL,1.0\",PL,2026-12-07,3.75",
-                3.75, 3.75, "2026-12-07"
+                nbp, 3.75, 3.75, "2026-03-05"
             ),
             PolicyRateSeries.USD to Fixture(
                 fedTable("December 7", "3.50-3.75") + fedTable("December 8", "-3.75"),
@@ -111,19 +110,109 @@ class PolicyRatesRepositoryTest {
         assertNull(repository.cached(PolicyRateSeries.RUB))
     }
 
+    private val nbp = "\uFEFF" + """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <stopy_procentowe data_publikacji="2026-03-05"><tabela id="stoproc">
+          <pozycja id="lom" oprocentowanie="4,25" obowiazuje_od="2026-03-05" />
+          <pozycja
+              id="ref" nazwa="Stopa referencyjna"
+              oprocentowanie="3,75"
+              obowiazuje_od="2026-03-05" />
+        </tabela></stopy_procentowe>
+    """.trimIndent()
+
+    @Test
+    fun rejectsMissingDuplicateInvalidAndFutureReferenceRates() {
+        for (invalid in listOf(
+            nbp.replace("ref\"", "other\""), nbp.replace("lom", "ref"),
+            nbp.replace("3,75", "NaN"), nbp.replace("3,75", "4.5e1"),
+            nbp.replace("2026-03-05", "2026-02-29"), nbp.replace("2026-03-05", "2026-12-09"),
+            nbp.replace("<stopy_procentowe ", "<!DOCTYPE stopy_procentowe><stopy_procentowe "),
+            "<html>Unavailable</html>"
+        )) assertNull(PolicyRateParser.parse(PolicyRateSeries.PLN, invalid, today))
+    }
+
+    @Test
+    fun nbpReplacesDailyBisButNotAnEarlierNbpDecision() = runTest {
+        val series = PolicyRateSeries.PLN
+        val cache = MemoryRateCache()
+        val legacy = PolicyRateSnapshot(PolicyRateObservation(4.0, 4.0, today), checkedAt, legacyBis = true)
+        cache.write(series, legacy)
+        var xml: String? = null
+        val repository = PolicyRatesRepository(cache, { address, _ ->
+            assertEquals("https://static.nbp.pl/dane/stopy/stopy_procentowe.xml", address)
+            xml
+        }, Clock.fixed(checkedAt, ZoneOffset.UTC))
+        assertNull(repository.refresh(series))
+        assertEquals(legacy, repository.cached(series))
+        xml = nbp
+        val current = PolicyRateSnapshot(PolicyRateObservation(3.75, 3.75, LocalDate.parse("2026-03-05")), checkedAt)
+        assertEquals(current, repository.refresh(series))
+        xml = nbp.replace("2026-03-05", "2026-03-04")
+        assertNull(repository.refresh(series))
+        assertEquals(current, repository.cached(series))
+    }
+
+    private val kz = PolicyRateSeries.KZT
+    private val index = kz.requestUrl
+    private val kzHeader = header("Дата установления базовой ставки", "Размер<br>базовой ставки, %", "Коридор")
+    private val kzTabs = """
+        <a class="tab-nav__link is-active" href="${index.removePrefix("https://nationalbank.kz")}/rubrics/2683">2027</a>
+        <a class="tab-nav__link"
+          href="${index.removePrefix("https://nationalbank.kz")}/rubrics/2365">2026</a>
+    """
+    private val upcoming = kzTabs + table(kzHeader, row("22.01.2027*", "", ""), row("12.03.2027*", "", ""))
+    private val published = table(kzHeader, row("07.12.2026", "15,75", "14,75-16,75"))
+
+    @Test
+    fun nbkFollowsCorrectYearInDecemberAndBeforeFirstJanuaryDecision() = runTest {
+        for (time in listOf("2026-12-08T12:00:00Z", "2026-12-31T21:00:00Z", "2027-01-21T10:00:00Z")) {
+            val requests = mutableListOf<String>()
+            val repo = PolicyRatesRepository(MemoryRateCache(), { url, _ ->
+                requests.add(url)
+                if (url == index) upcoming else published
+            }, Clock.fixed(Instant.parse(time), ZoneOffset.UTC))
+            val rate = repo.refresh(kz)
+            assertEquals(listOf(index, "$index/rubrics/2365"), requests)
+            assertEquals(PolicyRateObservation(15.75, 15.75, LocalDate.parse("2026-12-07")), rate?.observation)
+            assertEquals("2365", rate?.nbkRubric)
+        }
+    }
+
+    @Test
+    fun nbkStopsAtUnconfirmedDecisionAndUsesNewRateWhenItTakesEffect() = runTest {
+        var page = upcoming
+        val repo = PolicyRatesRepository(MemoryRateCache(), { url, _ ->
+            assertEquals(index, url)
+            page
+        }, Clock.fixed(Instant.parse("2027-01-25T10:00:00Z"), ZoneOffset.UTC))
+        assertNull(repo.refresh(kz))
+        page = kzTabs + table(kzHeader, row("25.01.2027", "14,25", "13,25-15,25"))
+        assertEquals(14.25, repo.refresh(kz)?.observation?.lowerPct)
+    }
+
+    @Test
+    fun nbkRejectsForeignLinksStaleRecordsAndBrokenPages() = runTest {
+        for (content in listOf(upcoming.replace("href=\"/", "href=\"https://example.org/"),
+            published.replace("07.12.2026", "08.06.2026"), "<html>Unavailable</html>")) {
+            val repo = PolicyRatesRepository(MemoryRateCache(), { url, _ ->
+                assertEquals(index, url)
+                content
+            }, Clock.fixed(checkedAt, ZoneOffset.UTC))
+            assertNull(repo.refresh(kz))
+        }
+    }
+
     @Test
     fun reportsLiveSourceAvailabilityInCi() {
         assumeTrue(System.getenv("CHECK_POLICY_RATE_SOURCES") == "1")
         runBlocking {
             PolicyRateSeries.entries.map { series ->
                 async {
-                    val response = getPolicyRatePage(series.requestUrl, series.accept)
-                    val rate = response?.let { PolicyRateParser.parse(series, it, LocalDate.now(Clock.systemUTC())) }
-                    val status = when {
-                        response == null -> "unreachable"
-                        rate == null -> "no usable current observation"
-                        else -> "verified"
-                    }
+                    val repo = PolicyRatesRepository(MemoryRateCache(), ::getPolicyRatePage)
+                    val rate = repo.refresh(series)?.observation
+                    val status = rate?.let { "verified ${it.sourceDate} ${it.lowerPct}..${it.upperPct}" }
+                        ?: "no usable current observation"
                     println("Policy source ${series.currency}: $status")
                 }
             }.awaitAll()

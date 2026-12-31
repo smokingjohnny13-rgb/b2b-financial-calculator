@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import java.io.StringReader
 import java.net.URL
 import java.time.Clock
 import java.time.Instant
@@ -13,6 +14,9 @@ import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
+import javax.xml.parsers.DocumentBuilderFactory
 
 enum class PolicyRateSeries(
     val currency: String,
@@ -33,10 +37,11 @@ enum class PolicyRateSeries(
     EUR("EUR", "ECB main refinancing rate", "Ставка основных операций рефинансирования ЕЦБ", "ecb.europa.eu",
         "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html",
         hasEffectiveDate = true),
-    PLN("PLN", "NBP reference rate", "Референсная ставка НБП", "data.bis.org · NBP",
-        "https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.PL",
-        requestUrl = "https://stats.bis.org/api/v1/data/BIS,WS_CBPOL,1.0/D.PL?lastNObservations=14",
-        accept = "application/vnd.sdmx.data+csv;version=1.0.0"),
+    PLN("PLN", "NBP reference rate", "Референсная ставка НБП", "nbp.pl",
+        "https://nbp.pl/polityka-pieniezna/decyzje-rpp/podstawowe-stopy-procentowe-nbp/",
+        hasEffectiveDate = true,
+        requestUrl = "https://static.nbp.pl/dane/stopy/stopy_procentowe.xml",
+        accept = "application/xml, text/xml, */*;q=0.1"),
     USD("USD", "Fed funds target range", "Целевой диапазон ставки ФРС", "federalreserve.gov",
         "https://www.federalreserve.gov/monetarypolicy/openmarket.htm", hasEffectiveDate = true),
     AED("AED", "CBUAE overnight deposit base rate", "Базовая ставка ЦБ ОАЭ (ODF)", "centralbank.ae",
@@ -60,7 +65,12 @@ data class PolicyRateObservation(
     }
 }
 
-data class PolicyRateSnapshot(val observation: PolicyRateObservation, val checkedAt: Instant)
+data class PolicyRateSnapshot(
+    val observation: PolicyRateObservation,
+    val checkedAt: Instant,
+    val legacyBis: Boolean = false,
+    val nbkRubric: String? = null
+)
 
 internal interface PolicyRateCache {
     fun read(series: PolicyRateSeries): PolicyRateSnapshot?
@@ -78,18 +88,48 @@ class PolicyRatesRepository internal constructor(
 
     suspend fun refresh(series: PolicyRateSeries): PolicyRateSnapshot? {
         if (com.example.util.OfflineMode.strict) return null
-        val today = LocalDate.now(clock.withZone(ZoneId.of("UTC")))
+        val zone = when (series) {
+            PolicyRateSeries.PLN -> "Europe/Warsaw"
+            PolicyRateSeries.KZT -> "Asia/Almaty"
+            else -> "UTC"
+        }
+        val today = LocalDate.now(clock.withZone(ZoneId.of(zone)))
         val payload = fetch(series.requestUrl, series.accept) ?: return null
-        val observation = PolicyRateParser.parse(series, payload, today) ?: return null
-        val cachedDate = cached(series)?.observation?.sourceDate
-        if (cachedDate != null && observation.sourceDate < cachedDate) return null
-        val snapshot = PolicyRateSnapshot(observation, clock.instant())
+        val snapshot = withContext(Dispatchers.Default) {
+            if (series == PolicyRateSeries.KZT) kazakhstan(payload, today)
+            else PolicyRateParser.parse(series, payload, today)?.let { PolicyRateSnapshot(it, clock.instant()) }
+        } ?: return null
+        // BIS reported a daily observation. Its date cannot be compared to the date
+        // on which the NBP decision originally took effect.
+        val previous = cached(series)
+        if (previous != null && !previous.legacyBis &&
+            snapshot.observation.sourceDate < previous.observation.sourceDate) return null
         cache.write(series, snapshot)
         return snapshot
     }
+
+    private suspend fun kazakhstan(index: String, today: LocalDate): PolicyRateSnapshot? {
+        // NBK can redirect to next year's empty calendar in December. Follow only
+        // numeric rubric IDs on the same official path, never an arbitrary href.
+        val series = PolicyRateSeries.KZT
+        fun parse(page: String, id: String?) = PolicyRateParser.parse(series, page, today)
+            ?.let { PolicyRateSnapshot(it, clock.instant(), nbkRubric = id) }
+        val tabs = PolicyRateParser.nbkTabs(index)
+        if (tabs.isEmpty()) return parse(index, null)
+        val current = tabs[today.year] ?: return null
+        val page = if (current.second) index else
+            fetch("${series.requestUrl}/rubrics/${current.first}", series.accept) ?: return null
+        parse(page, current.first)?.let { return it }
+        // Before the first decision of a new year, the last published rate still applies.
+        if (today.monthValue != 1 || !PolicyRateParser.pendingCalendar(page, today)) return null
+        val previous = tabs[today.year - 1] ?: return null
+        val priorPage = if (previous.second) index else
+            fetch("${series.requestUrl}/rubrics/${previous.first}", series.accept) ?: return null
+        return parse(priorPage, previous.first)
+    }
 }
 
-private class PreferencesPolicyRateCache(context: Context) : PolicyRateCache {
+internal class PreferencesPolicyRateCache(context: Context) : PolicyRateCache {
     private val preferences = context.applicationContext.getSharedPreferences("policy_rates", Context.MODE_PRIVATE)
 
     override fun read(series: PolicyRateSeries): PolicyRateSnapshot? = runCatching {
@@ -97,13 +137,16 @@ private class PreferencesPolicyRateCache(context: Context) : PolicyRateCache {
         val (lower, upper, sourceDate, checkedAt) = fields
         PolicyRateSnapshot(
             PolicyRateObservation(lower.toDouble(), upper.toDouble(), LocalDate.parse(sourceDate)),
-            Instant.ofEpochMilli(checkedAt.toLong())
+            Instant.ofEpochMilli(checkedAt.toLong()),
+            legacyBis = series == PolicyRateSeries.PLN && fields.size == 4,
+            nbkRubric = fields.getOrNull(4)?.takeIf { it.matches(Regex("[0-9]{1,9}")) }
         )
     }.getOrNull()
 
     override fun write(series: PolicyRateSeries, snapshot: PolicyRateSnapshot) {
         val rate = snapshot.observation
-        val value = listOf(rate.lowerPct, rate.upperPct, rate.sourceDate, snapshot.checkedAt.toEpochMilli())
+        val value = listOf(rate.lowerPct, rate.upperPct, rate.sourceDate, snapshot.checkedAt.toEpochMilli(),
+            snapshot.nbkRubric ?: series.sourceName)
         preferences.edit().putString(series.currency, value.joinToString("|")).apply()
     }
 }
@@ -116,9 +159,9 @@ internal object PolicyRateParser {
     private val markupPattern = Regex("<[^>]+>")
     private val footnotePattern = Regex("<sup\\b[^>]*>.*?</sup\\s*>", htmlOptions)
     private val whitespace = Regex("\\s+")
-    private val dottedDate = DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)
-    private val englishDate = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.US)
-    private val fedDate = DateTimeFormatter.ofPattern("MMMM d uuuu", Locale.US)
+    private val dottedDate = DateTimeFormatter.ofPattern("dd.MM.uuuu", Locale.ROOT).withResolverStyle(java.time.format.ResolverStyle.STRICT)
+    private val englishDate = DateTimeFormatter.ofPattern("d MMM uuuu", Locale.US).withResolverStyle(java.time.format.ResolverStyle.STRICT)
+    private val fedDate = DateTimeFormatter.ofPattern("MMMM d uuuu", Locale.US).withResolverStyle(java.time.format.ResolverStyle.STRICT)
     private val yearHeading = Regex("<h[2-6]\\b[^>]*>(.*?)</h[2-6]\\s*>", htmlOptions)
     private val rangeSeparator = Regex("\\s*[-–—]\\s*|\\s+to\\s+", RegexOption.IGNORE_CASE)
     private val ecbDay = Regex("(\\d{1,2})\\s+([A-Za-z]{3})[A-Za-z]*\\.?")
@@ -133,13 +176,17 @@ internal object PolicyRateParser {
             PolicyRateSeries.RUB -> localTable(body, "ставка", dateColumn = 0, rateColumn = 1, columnCount = 2)
             PolicyRateSeries.KZT -> localTable(body, "размер базовой ставки", dateColumn = 0, rateColumn = 1)
             PolicyRateSeries.EUR -> ecbTable(body)
-            PolicyRateSeries.PLN -> csv(body, "TIME_PERIOD", "OBS_VALUE")
+            PolicyRateSeries.PLN -> listOfNotNull(nbp(body)).asSequence()
             PolicyRateSeries.USD -> fedTables(body)
             PolicyRateSeries.AED -> uaeWidget(body)
             PolicyRateSeries.TRY -> localTable(body, "borrowing lending", dateColumn = 0, rateColumn = 2, columnCount = 3)
         }
         // Daily series may skip weekends and holidays. Reject long gaps as well as future observations.
-        val cutoff = if (series in dailySeries) today.minusDays(14) else null
+        val cutoff = when (series) {
+            PolicyRateSeries.RUB, PolicyRateSeries.AED -> today.minusDays(14)
+            PolicyRateSeries.KZT -> today.minusDays(90)
+            else -> null
+        }
         return candidates.filter { it.sourceDate <= today && (cutoff == null || it.sourceDate >= cutoff) }
             .maxByOrNull { it.sourceDate }
     }
@@ -176,24 +223,42 @@ internal object PolicyRateParser {
         }
     }
 
-    private fun csv(
-        body: String, dateHeader: String, lowerHeader: String, upperHeader: String = lowerHeader
-    ): Sequence<PolicyRateObservation> {
-        val lines = body.lineSequence().filter { it.isNotBlank() }.iterator()
-        if (!lines.hasNext()) return emptySequence()
-        val headers = csvCells(lines.next()).map { it.substringBefore(':').trim() }
-        val dateIndex = headers.indexOf(dateHeader)
-        val lowerIndex = headers.indexOf(lowerHeader)
-        val upperIndex = headers.indexOf(upperHeader)
-        if (minOf(dateIndex, lowerIndex, upperIndex) < 0) return emptySequence()
-        return lines.asSequence().mapNotNull { line ->
-            val cells = csvCells(line)
-            observation(
-                parseDate(cells.getOrNull(dateIndex), DateTimeFormatter.ISO_LOCAL_DATE),
-                cells.getOrNull(lowerIndex),
-                cells.getOrNull(upperIndex)
-            )
+    private val nbkTab = Regex(
+        """<a\b([^>]*?)\bhref\s*=\s*["'](?:https://nationalbank\.kz)?/ru/news/grafik-prinyatiya-resheniy-po-bazovoy-stavke/rubrics/([0-9]{1,9})/?["']([^>]*)>\s*([0-9]{4})\s*</a>""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun nbkTabs(body: String): Map<Int, Pair<String, Boolean>> =
+        nbkTab.findAll(body).associate {
+            val (_, before, id, after, year) = it.groupValues
+            year.toInt() to (id to ("is-active" in before || "is-active" in after))
         }
+
+    fun pendingCalendar(body: String, today: LocalDate): Boolean {
+        val dates = tables(body, "размер базовой ставки").mapNotNull { row ->
+            parseDate(row.firstOrNull()?.removeSuffix("*")?.trim(), dottedDate)
+        }.toList()
+        return dates.isNotEmpty() && dates.all { it.year == today.year && it > today }
+    }
+
+    private fun nbp(body: String): PolicyRateObservation? {
+        // A small UTF-8 table, not a daily series. Never resolve DTDs or entities.
+        if (body.length > 65536 || "<stopy_procentowe" !in body || "<!" in body) return null
+        val root = try {
+            val builder = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            builder.parse(InputSource(StringReader(body.removePrefix("\uFEFF")))).documentElement
+        } catch (_: org.xml.sax.SAXException) {
+            return null
+        } catch (_: java.io.IOException) {
+            return null
+        }
+        if (root.tagName != "stopy_procentowe") return null
+        val rows = root.getElementsByTagName("pozycja")
+        val ref = (0 until rows.length).asSequence().map { rows.item(it) as Element }
+            .singleOrNull { it.getAttribute("id") == "ref" } ?: return null
+        val rate = ref.getAttribute("oprocentowanie")
+        if (!rate.matches(Regex("""[0-9]{1,3}([.,][0-9]+)?"""))) return null
+        return observation(parseDate(ref.getAttribute("obowiazuje_od"), DateTimeFormatter.ISO_LOCAL_DATE), rate)
     }
 
     private fun uaeWidget(body: String): Sequence<PolicyRateObservation> {
@@ -210,12 +275,6 @@ internal object PolicyRateParser {
         tablePattern.findAll(body).filter { plainText(it.value).contains(heading, ignoreCase = true) }
             .flatMap { table -> rowPattern.findAll(table.value) }
             .map { row -> cellPattern.findAll(row.groupValues[1]).map { plainText(it.groupValues[1]) }.toList() }
-
-    // SDMX and FRED use quoted fields. Repeated quotes escape a literal quote.
-    private val csvSeparator = Regex(""",(?=(?:[^"]*"[^"]*")*[^"]*$)""")
-
-    private fun csvCells(line: String): List<String> =
-        line.split(csvSeparator).map { it.trim().trimStart('\uFEFF').removeSurrounding("\"").replace("\"\"", "\"") }
 
     private fun plainText(text: String): String = text.replace(footnotePattern, "")
         .replace(markupPattern, " ").replace("&nbsp;", " ").replace(numericEntity) { entity ->
@@ -238,7 +297,6 @@ internal object PolicyRateParser {
     private fun percent(text: String?): Double? = text?.removeSuffix("%")?.trim()
         ?.replace('−', '-')?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it in -10.0..1000.0 }
 
-    private val dailySeries = setOf(PolicyRateSeries.RUB, PolicyRateSeries.PLN, PolicyRateSeries.AED)
 }
 
 internal suspend fun getPolicyRatePage(address: String, accept: String): String? = withContext(Dispatchers.IO) {

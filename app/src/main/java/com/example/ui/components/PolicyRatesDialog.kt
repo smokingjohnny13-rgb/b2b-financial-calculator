@@ -113,13 +113,14 @@ private fun PolicyRatesDialog(
                         if (rate.lowerPct == rate.upperPct) "$lower%" else "$lower–$upper%",
                         style = MaterialTheme.typography.headlineSmall
                     )
-                    val dateLabel = if (series.hasEffectiveDate) {
+                    val dateLabel = if (series.hasEffectiveDate && !saved.legacyBis) {
                         tr("Effective since", "Действует с")
                     } else {
                         tr("Source date", "Дата данных")
                     }
                     val checkedAt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
                         .withZone(ZoneId.systemDefault()).format(saved.checkedAt)
+                    if (saved.legacyBis) Text(tr("Previous source: BIS", "Прежний источник: BIS"))
                     Text("$dateLabel ${rate.sourceDate}", style = MaterialTheme.typography.bodySmall)
                     val checkedLabel = if (live) tr("Checked", "Проверено") else tr("Cached · checked", "Из кэша · проверено")
                     Text("$checkedLabel $checkedAt", style = MaterialTheme.typography.bodySmall)
@@ -139,7 +140,9 @@ private fun PolicyRatesDialog(
                     )
                 }
 
-                TextButton(enabled = !com.example.util.OfflineMode.strict, onClick = { uriHandler.openUri(series.sourceUrl) }) {
+                val sourceLink = snapshot?.nbkRubric?.takeIf { series == PolicyRateSeries.KZT }
+                    ?.let { "${series.sourceUrl}/rubrics/$it" } ?: series.sourceUrl
+                TextButton(enabled = !com.example.util.OfflineMode.strict, onClick = { uriHandler.openUri(sourceLink) }) {
                     Text("${tr("Source", "Источник")}: ${series.sourceName}")
                 }
 
