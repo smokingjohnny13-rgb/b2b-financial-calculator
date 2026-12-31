@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,18 +44,52 @@ internal fun Pane(title:String, sub:String="", trailing:String="", onClick:()->U
 }
 
 @Composable
-private fun DealTile(d:SavedDeal,click:()->Unit) {
-    val a = d.accountMetrics()
-    val metrics = listOfNotNull(
-        a?.ltv?.let {"LTV "+dec(it)}, a?.cac?.let { "CAC "+dec(it) },
-        if(d.hasFinancingSnapshot) tr("Loan ","Кредит ")+dec(d.financingPrincipal) else null,
+private fun DealTile(d:SavedDeal, compare:(()->Unit)?=null, copy:(()->Unit)?=null, click:()->Unit) {
+    val figures=SavedFigures(d)
+    val account=remember(d) { d.accountMetrics() }
+    val main=if(figures?.get(Metric.PRICE)!=null)
+        listOf(Metric.PRICE,Metric.MARGIN,Metric.PROFIT)
+    else if(d.hasFinancingSnapshot) listOf(Metric.PRINCIPAL,Metric.INTEREST,Metric.COUNT) else emptyList()
+    val extra = listOfNotNull(
+        account?.ltv?.let {"LTV "+dec(it)}, account?.cac?.let { "CAC "+dec(it) },
+        if(d.hasFinancingSnapshot && Metric.PRICE in main) tr("Loan ","Кредит ")+dec(d.financingPrincipal) else null,
         if(d.hasPnlSnapshot) tr("Revenue ","Выручка ")+dec(d.pnlRevenue) else null,
         if(d.hasDealTermsSnapshot) tr("Contract ","Контракт ")+dec(d.dealValue) else null
     )
     val date = DateFormat.getDateInstance(DateFormat.SHORT).format(Date(d.updatedAt))
-    Pane(d.title.ifBlank { tr("Untitled","Без названия") },
-        listOf(d.clientName, date,d.currencyCode).filter(String::isNotBlank).joinToString(" · ")+
-        if(metrics.isNotEmpty()) "\n"+metrics.joinToString(" · ") else "") { click() }
+    OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(17.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(onClick=click).padding(14.dp),
+            verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text(d.title.ifBlank { tr("Untitled","Без названия") },fontWeight=FontWeight.Bold,fontSize=18.sp)
+            Text(listOf(d.clientName,date,d.currencyCode).filter(String::isNotBlank).joinToString(" · "),
+                fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(main.isNotEmpty()){
+                HorizontalDivider()
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    main.forEach { key->
+                        Column(Modifier.weight(1f)) {
+                            Text(tr(key.en,key.ru),fontSize=12.sp,lineHeight=16.sp)
+                            val value=figures?.get(key)
+                            val display=when {
+                                key==Metric.COUNT -> value?.toInt()?.toString() ?: "—"
+                                key==Metric.PRINCIPAL -> dec(d.financingPrincipal)
+                                else -> dec(value)+if(key.pct && value!=null)" %" else ""
+                            }
+                            Text(display,fontWeight=FontWeight.Bold,fontSize=15.sp)
+                        }
+                    }
+                }
+            }
+            if(extra.isNotEmpty())Text(extra.joinToString(" · "),fontSize=13.sp)
+        }
+        if(copy!=null) {
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth()) {
+                if(compare!=null) TextButton(onClick=compare,Modifier.weight(1f)){Text(tr("Compare","Сравнить"))}
+                TextButton(onClick=copy,Modifier.weight(1f)){Text(tr("Copy","Копия"))}
+            }
+        }
+    }
 }
 
 @Composable
@@ -89,6 +124,9 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     var move by remember { mutableStateOf<Move?>(null) }
     var profile by remember { mutableStateOf<ClientNegotiationProfile?>(null) }
+    var preview by rememberSaveable { mutableStateOf<String?>(null) }
+    var payment by rememberSaveable { mutableIntStateOf(-1) }
+    var compareId by remember { mutableStateOf<String?>(null) }
     var category by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var search by rememberSaveable { mutableStateOf("") }
@@ -152,6 +190,8 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
     }
     val close={modal="";pending=null;move=null;Unit}
     BackHandler(enabled=!top||current!=0){back()}
+    Box(Modifier.fillMaxSize()) {
+    Column(if(preview==null)Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
     if(top)tools()
     else if(editor==null) Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically) {
         IconButton(onClick={back()}){Icon(Icons.AutoMirrored.Filled.ArrowBack,tr("Back","Назад"))}
@@ -185,7 +225,10 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                                     placeholder={ Text(tr("Deal or client","Сделка или клиент")) },leadingIcon={Icon(Icons.Default.Search,null)},shape=RoundedCornerShape(16.dp)) }
                                 if(dirty||id!=null||title.isNotBlank()) item { Pane(label,changedStatus,tr("Continue","Продолжить")){push("overview")} }
                                 if(saved.isEmpty())item { Pane(tr("Start a calculation","Начать расчёт"),tr("Name it when saving","Название можно указать при сохранении")){stack=listOf("catalog")} }
-                                items(saved.filter { (it.clientName+" "+it.title).contains(search.trim(),true) },key={it.id}) { deal->DealTile(deal){open(deal)} }
+                                items(saved.filter { (it.clientName+" "+it.title).contains(search.trim(),true) },key={it.id}) { deal->DealTile(deal,
+                                    compare=if(saved.size<2)null else ({compareId=deal.id;modal="compare"}),
+                                    copy={guard { vm.loadDeal(deal);stack=listOf("deals","overview");naming("copy") }}
+                                ){open(deal)} }
                                 if(saved.isNotEmpty())item {TextButton(onClick={vm.requestExport(ExportFormat.REGISTRY)}){Text(tr("Export list · CSV","Экспорт списка · CSV"))}}
                                 item {TextButton(onClick={vault(2)}){Text(tr("Archive & settings","Архив и настройки"))}}
                             }
@@ -195,7 +238,10 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                                 items(clients,key={it.id}){p->Pane(p.name,p.industry){profile=p;modal="profile"}}
                                 val unlinked=saved.filter { it.clientName.isNotBlank() && it.profileId()==null }
                                 if(unlinked.isNotEmpty())item {Text(tr("Deals without a linked profile","Сделки без привязки к профилю"),fontWeight=FontWeight.Bold)}
-                                items(unlinked){deal->DealTile(deal){open(deal)}}
+                                items(unlinked){deal->DealTile(deal,
+                                    compare=if(saved.size<2)null else ({compareId=deal.id;modal="compare"}),
+                                    copy={guard { vm.loadDeal(deal);stack=listOf("deals","overview");naming("copy") }}
+                                ){open(deal)}}
                                 item {OutlinedButton(onClick={vault(1)}){Text(tr("Manage profiles and history","Профили и история переговоров"))}}
                             }
                             "catalog","pick" -> {
@@ -222,15 +268,22 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                                 if(modules.isEmpty())item {Pane(tr("Choose a calculation","Выбрать расчёт"),tr("Enter your first values","Введите исходные данные")){query="";push("pick")}}
                                 items(modules,key={it.name}){m->
                                     Text(tr(m.titleEn,m.titleRu),fontWeight=FontWeight.Bold,modifier=Modifier.padding(bottom=6.dp))
-                                    Summary(vm,m,live){push("edit/"+m.name)}
+                                    Summary(vm,m,live,overview=true,quick={preview=it},schedule={payment=it}){
+                                        if(m==AppModule.MARGIN_MARKUP || m==AppModule.LOAN_AMORT) target(m) else push("edit/"+m.name)
+                                    }
                                     if(m==AppModule.SAAS_LTV_FUNNEL) SaaSInputs(vm)
                                     TextButton(onClick={target(m)}){Text(tr("Details & links","Подробности и связи"))}
+                                }
+                                if(saved.any { it.id!=id }) item {
+                                    Pane(tr("Compare deals","Сравнить сделки")){compareId=null;modal="compare"}
                                 }
                                 item {Pane(tr("Approval & scoring","Согласование и скоринг"),tr("Terms and risks","Условия и риски")){vault(0)}}
                             }
                             else -> if(module!=null){
                                 item {PageTitle(tr(module.titleEn,module.titleRu))}
-                                item {Summary(vm,module,live){push("edit/"+module.name)}}
+                                item {Summary(vm,module,live,quick={preview=it},schedule={payment=it}){push("edit/"+module.name)}}
+                                if(module==AppModule.MARGIN_MARKUP || module==AppModule.LOAN_AMORT)
+                                    item {QuickInputs(vm,module,live){preview=it}}
                                 if(module==AppModule.SAAS_LTV_FUNNEL)item {SaaSInputs(vm)}
                                 item {Connections(vm,module,live,{move=it;modal="transfer"},{target(it)})}
                                 item {Pane(tr("Inputs & details","Исходные данные и детали"),tr(module.subtitleEn,module.subtitleRu)){push("edit/"+module.name)}}
@@ -242,12 +295,15 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
         }
         if(!top && route!="tools") Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             val input=editor!=null||module!=null||route=="pick"
+            val reviewHere=(editor==AppModule.MARGIN_MARKUP || editor==AppModule.LOAN_AMORT ||
+                module==AppModule.MARGIN_MARKUP || module==AppModule.LOAN_AMORT) &&
+                changes.any { it.startsWith("margin.") || it.startsWith("fin.") }
             OutlinedButton(onClick={when {editor!=null||route=="pick"->back();module!=null->push("edit/"+module.name);else->modal="export"}},Modifier.weight(1f)){
                 Text(if(editor!=null||route=="pick")tr("Done","Готово") else if(input)tr("Edit","Изменить") else tr("Export","Экспорт"))
             }
-            Button(onClick={ if(editor!=null||module!=null)push("overview") else if(dirty)modal="diff" else save() },
+            Button(onClick={ if(reviewHere) { vm.refreshForm();modal="review" } else if(editor!=null||module!=null)push("overview") else if(dirty)modal="diff" else save() },
                 modifier=Modifier.weight(1.3f).testTag("workspace_action"),enabled=!writing){
-                Text(if(input)tr("To deal","К сделке") else if(dirty)tr("Changes","Изменения") else tr("Save","Сохранить"))
+                Text(if(reviewHere)tr("Review","Сейчас / Будет") else if(input)tr("To deal","К сделке") else if(dirty)tr("Changes","Изменения") else tr("Save","Сохранить"))
             }
         }
         if(editor==null)NavigationBar(containerColor=MaterialTheme.colorScheme.surface,modifier=Modifier.heightIn(min=60.dp)){
@@ -256,19 +312,35 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
         }
     }
 
+    }
+    preview?.let { field ->
+        BackHandler { preview=null }
+        PreviewField(vm,field){preview=null}
+    }
+    }
+    if(payment>=0) PaymentDetails(vm,payment){payment=-1}
     if(modal.isNotEmpty()) Choices(when(modal){
+        "compare"->tr("Compare deals","Сравнить сделки")
         "new"->tr("New deal","Новая сделка")
         "name"->tr("Name and client","Название и клиент")
         "copy"->tr("Save as","Сохранить как…")
         "guard"->tr("Keep your edits?","Сохранить правки?")
         "export"->tr("Export","Экспорт")
         "profile"->profile?.name.orEmpty()
+        "review"->tr("Review changes","Проверить изменения")
         "diff"->tr("Changes","Что изменилось")
         "transfer"->tr("Review transfer","Перенос данных")
         else->label
     },close){
         when(modal){
+            "compare"->{
+                val current=compareId==null
+                val first=if(current) SavedDeal(id=id.orEmpty(),title=label,currencyCode=selected)
+                    else saved.find { it.id==compareId }
+                if(first!=null)ComparePanel(saved,first,if(current)live else null,first.currencyCode,first.title)
+            }
             "new","name","copy"->{
+                if(modal!="new" && dirty) FinancialChanges(changes,before,live)
                 OutlinedTextField(draftName,{draftName=it.take(120)},label={Text(tr("Deal name","Название сделки"))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("deal_name"))
                 OutlinedTextField(draftClient,{draftClient=it.take(120)},label={Text(tr("Client","Клиент"))},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("deal_client"))
                 Button(enabled=draftName.isNotBlank()&&!writing,onClick={
@@ -282,11 +354,19 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                 },modifier=Modifier.testTag("confirm_name")){Text(if(modal=="new")tr("Create","Создать") else tr("Save","Сохранить"))}
             }
             "guard"->{
+                FinancialChanges(changes,before,live)
                 Button(onClick={save()}){Text(tr("Save","Сохранить"))}
                 TextButton(onClick={val a=pending;close();vm.originalDeal?.let(vm::loadDeal) ?: vm.newWorkspace();a?.invoke()}){Text(tr("Discard changes","Отменить правки"))}
             }
+            "review"->{
+                Text(label)
+                FinancialChanges(changes,before,live)
+                Button(onClick={close();push("overview")}){Text(tr("To deal","К сделке"))}
+                TextButton(onClick={modal="diff"}){Text(tr("All changes and save","Все изменения и сохранение"))}
+            }
             "diff"->{
                 Text(label+" · "+selected)
+                FinancialChanges(changes,before,live)
                 ChangeRows(vm,changes,before,live)
                 Button(onClick={save()},modifier=Modifier.testTag("confirm_save")){Text(tr("Save","Сохранить"))}
                 TextButton(onClick={naming("copy")}){Text(tr("Save as…","Сохранить как…"))}
@@ -294,6 +374,7 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
             }
             "export"->{
                 Text("$label · $selected · $changedStatus")
+                if(dirty) FinancialChanges(changes,before,live)
                 Text(tr("Current model, including edits. Only supported sections with data are exported.",
                     "Текущая модель с правками. В документ попадут заполненные разделы, поддерживаемые экспортом."))
                 for(format in listOf(ExportFormat.PDF,ExportFormat.CSV)){
@@ -314,10 +395,16 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                 Text("$label · $selected")
                 Text(action.label)
                 action.lines.forEach { Text(it) }
+                if(action.to==AppModule.MARGIN_MARKUP && action.enabled) {
+                    action.proposedCost?.let { cost ->
+                        ImpactTable(live.priceFigures(),(live+("margin.cost" to cost)).priceFigures(),
+                            tr("Now","Сейчас"),tr("After","Будет"))
+                    }
+                }
                 Button(onClick={action.apply();vm.refreshForm();close();target(action.to)},enabled=action.enabled){Text(tr("Apply","Применить"))}
             }
             else->{
-                Pane(tr("Save","Сохранить")){save()}
+                Pane(tr("Save","Сохранить")){if(dirty)modal="diff" else save()}
                 Pane(tr("Save as…","Сохранить как…")){naming("copy")}
                 Pane(tr("Name and client","Название и клиент")){naming("name")}
                 Pane(tr("Export","Экспорт")){modal="export"}

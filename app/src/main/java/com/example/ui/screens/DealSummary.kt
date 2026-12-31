@@ -10,6 +10,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.ui.viewmodel.TARGET_MARGIN
+import com.example.ui.viewmodel.TARGET_MARKUP
 import com.example.ui.viewmodel.BigDealViewModel
 import com.example.ui.screens.AppModule.*
 import com.example.ui.i18n.tr
@@ -48,7 +53,7 @@ internal fun populated(m: AppModule, f: Map<String,String>): Boolean {
 }
 
 @Composable
-internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>, onEdit:()->Unit) {
+internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>, overview:Boolean=false, quick:(String)->Unit={}, schedule:(Int)->Unit={}, onEdit:()->Unit) {
     val currency by vm.activeCurrency.collectAsState()
     fun money(x:Double?) = x?.let { vm.formatCurrency(it) } ?: "—"
     fun value(k:String) = form[k]?.takeIf(String::isNotBlank) ?: "—"
@@ -64,7 +69,7 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
     val sales = tr("Revenue","Выручка")
     val rate = tr("Rate","Ставка")
     val detail = tr("Details","Подробности")
-    val loan = vm.amortization.value
+    val loan by vm.amortization.collectAsState()
     val pairs = mutableListOf<Pair<String,String>>()
     fun summary(k:String,v:String,vararg values:Pair<String,String>) {
         pairs.add(k to v)
@@ -79,13 +84,17 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
                     "ARPU" to value("ltv.arpu"),margin+" / "+tr("Churn","Отток") to (value("ltv.gm")+"% / "+value("ltv.churn")+"%"))
             }
             LOAN_AMORT -> with(loan) {
-                val valid = schedule.isNotEmpty() && inputError==null
+                val valid = loan.schedule.isNotEmpty() && inputError==null
                 summary(tr("Total payments","Всего к выплате"),money(totalPayments.takeIf { valid }),
                     tr("Principal","Кредит") to value("fin.principal"), tr("Interest","Переплата") to money(totalInterest.takeIf { valid }))
             }
-            MARGIN_MARKUP -> with(marginState.value) {
-                summary(margin, pct(marginPct.takeIf { sellingPrice>0 }),cost to value("margin.cost"),price to value("margin.price"),
-                    profit to money(grossProfit),tr("Markup","Наценка") to pct(markupPct.takeIf { this.cost>0 }))
+            MARGIN_MARKUP -> {
+                val metrics=form.priceFigures()
+                val unit=tr("Profit / unit","Прибыль на единицу") to money(metrics[Metric.PROFIT])
+                val share=margin to pct(metrics[Metric.MARGIN])
+                val main=if(overview) unit else share
+                summary(main.first,main.second,cost to value("margin.cost"),price to value("margin.price"),
+                    if(overview) share else unit,tr("Markup","Наценка") to pct(metrics[Metric.MARKUP]))
             }
             PRICE_WATERFALL -> with(waterfallResult.value) {
                 summary(tr("Net price","Чистая цена"),money(netNetPrice),price to money(shelfRspWithVat),cost to money(supplierCogs),
@@ -159,17 +168,29 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
             MEMORY -> summary(tr("Client","Клиент"),value("session.clientName"),tr("Deal","Сделка") to value("session.dealTitle"),price to value("deal.sp"))
         }
     }
+    val fields = when(m) {
+        MARGIN_MARKUP -> listOf(if(overview)null else TARGET_MARGIN,"margin.cost","margin.price",
+            if(overview)TARGET_MARGIN else null,TARGET_MARKUP)
+        LOAN_AMORT -> listOf(null,"fin.principal",null)
+        else -> emptyList<String?>()
+    }
+    fun Modifier.editAt(index:Int):Modifier {
+        val key=fields.getOrNull(index) ?: return this
+        return this.testTag("metric_$key").clickable { quick(key) }
+    }
     val dark = Color(0xFF0A3939)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(dark,jade)))
         .clickable(onClickLabel=detail,onClick=onEdit).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
         Row { Text(pairs[0].first,Modifier.weight(1f),color=mint,fontSize=13.sp);Text(currency.code,color=mint,fontSize=12.sp) }
-        Text(pairs[0].second,color=Color.White,fontWeight=FontWeight.Bold,fontSize=28.sp,lineHeight=32.sp)
-        pairs.drop(1).chunked(2).forEach { row ->
+        Text(pairs[0].second+(if(fields.firstOrNull()!=null)"  ›" else ""),Modifier.editAt(0),color=Color.White,fontWeight=FontWeight.Bold,fontSize=28.sp,lineHeight=32.sp)
+        pairs.drop(1).chunked(2).forEachIndexed { index,row ->
             HorizontalDivider(color=Color.White.copy(alpha=.2f))
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                row.forEach { (k,v) -> Column(Modifier.weight(1f)) {
+                row.forEachIndexed { pos,(k,v) ->
+                    val idx=index*2+pos+1
+                    Column(Modifier.weight(1f).editAt(idx)) {
                     Text(k,color=mint,fontSize=12.sp)
-                    Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                    Text(v+(if(fields.getOrNull(idx)!=null)"  ›" else ""),color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)
                 } }
             }
         }
@@ -190,9 +211,22 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
             line(tr("Subtotal","За период"),money(grace.sumOf { it.payment }),money(normal.sumOf { it.payment }))
             Text(tr("Last payment","Последний платёж")+"  "+money(loan.schedule.last().payment),color=Color.White,fontWeight=FontWeight.Bold)
             Text(tr("Payments","Платежи")+"  "+loan.schedule.size+"  ·  "+tr("Contract, mo.","Договор, мес.")+" "+value("fin.tenure"),color=mint,fontSize=12.sp)
+            if(loan.interestSaved>0.0) Text(tr("Savings ","Экономия ")+money(loan.interestSaved)+
+                if(loan.periodsSaved>0) tr(" · Fewer payments "," · Платежей меньше на ")+loan.periodsSaved else "",
+                color=mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
             if(loan.schedule.size<=12) Row(Modifier.fillMaxWidth().height(42.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.Bottom) {
                 val max=loan.schedule.maxOf { it.payment }.coerceAtLeast(.01)
-                loan.schedule.forEach { r -> Box(Modifier.weight(1f).fillMaxHeight((r.payment/max).toFloat().coerceIn(0f,1f)).background(if(r.isGracePeriod) mint else Color.White,RoundedCornerShape(4.dp))) }
+                loan.schedule.forEachIndexed { i,r ->
+                    val desc=tr("Payment ","Платёж ")+r.period+" · "+money(r.payment)
+                    Box(Modifier.weight(1f).fillMaxHeight().semantics { contentDescription=desc }
+                        .clickable { schedule(i) },contentAlignment=Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().fillMaxHeight((r.payment/max).toFloat().coerceIn(0f,1f))
+                            .background(if(r.isGracePeriod) mint else Color.White,RoundedCornerShape(4.dp)))
+                    }
+                }
+            }
+            TextButton(onClick={schedule(0)},modifier=Modifier.testTag("loan_schedule")) {
+                Text(tr("Payment schedule","График выплат")+"  ›",color=Color.White)
             }
         }
     }

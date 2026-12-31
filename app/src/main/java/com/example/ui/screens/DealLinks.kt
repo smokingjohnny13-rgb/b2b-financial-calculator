@@ -14,7 +14,7 @@ import com.example.ui.screens.AppModule.*
 import com.example.ui.viewmodel.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
-internal data class Move(val to:AppModule,val label:String,val lines:List<String>,val enabled:Boolean,val stamp:String,val apply:()->Unit)
+internal data class Move(val to:AppModule,val label:String,val lines:List<String>,val enabled:Boolean,val stamp:String,val proposedCost:String?=null,val apply:()->Unit)
 private fun num(raw:String?) = raw?.replace(',','.')?.toDoubleOrNull()?.takeIf(Double::isFinite)
 
 internal fun BigDealViewModel.cohort():RoiPnlForecast? {
@@ -31,6 +31,7 @@ internal fun BigDealViewModel.cohort():RoiPnlForecast? {
 }
 
 private val titles=mapOf(
+    "fin.frequency" to "Частота платежей|Payment frequency","fin.scheme" to "Схема погашения|Repayment scheme",
     "session.dealTitle" to "Название|Title","session.clientName" to "Клиент|Client","session.selectedCurrency" to "Валюта|Currency",
     "ltv.gm" to "Валовая маржа, %|Gross margin, %","ltv.churn" to "Отток за месяц, %|Monthly churn, %",
     "ltv.arpu" to "ARPU|ARPU","ltv.cac" to "CAC|CAC","margin.cost" to "Себестоимость|Cost","margin.price" to "Цена продажи|Price",
@@ -112,7 +113,8 @@ internal fun BigDealViewModel.moves(m:AppModule):List<Move> = buildList {
         val lines=fields.map { it.label+"\n"+it.old.ifBlank{"—"}+"   →   "+it.next.ifBlank{"—"} }+
             listOfNotNull(hint.takeIf{it.isNotBlank()},if(!ok)lang("Проверьте исходные данные","Check source inputs") else null)
         val stamp=fields.joinToString("|"){it.next}
-        add(Move(destination,name,lines,ok,stamp){
+        val cost=if(destination==MARGIN_MARKUP && m==LANDED_COST) fields.firstOrNull()?.next else null
+        add(Move(destination,name,lines,ok,stamp,cost){
             fields.forEach { it.set() }
             vm.recalculateAll()
             session.tag("link."+destination.name,m.name+"|"+stamp)
@@ -150,9 +152,8 @@ internal fun BigDealViewModel.moves(m:AppModule):List<Move> = buildList {
     when(m){
         LANDED_COST->{
             val x=landedCostResult.value.inventoryCost
-            val sale=num(marginPriceInput.value)
-            val delta=if(sale!=null&&sale>0)lang("Маржа","Margin")+"  "+dec(marginState.value.marginPct)+"% → "+dec(100*(sale-x)/sale)+"%" else ""
-            offer(MARGIN_MARKUP,pair("margin.cost",marginCostInput,n(x)),ok=x>0,hint=delta)
+            offer(MARGIN_MARKUP,pair("margin.cost",marginCostInput,n(x)),ok=x>0,
+                hint=lang("Цена продажи сохранится","Sale price stays unchanged"))
             offer(PRICE_WATERFALL,pair("wf.cogs",waterfallCogs,n(x)),ok=x>0)
             offer(KAM_CORRIDOR,pair(c,kamBaseCogs,n(x)),ok=x>0)
         }

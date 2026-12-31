@@ -58,6 +58,32 @@ class WorkspaceKeyboardTest {
         ui.onNodeWithText("Изменить").performClick()
     }
 
+    @Test fun previewKeepsInputAndButtonsAboveKeyboard() {
+        launch()
+        ui.runOnIdle {
+            vm.dealTitle.value="Тест"
+            vm.onMarginCostOrPriceChanged("100","150")
+            vm.storeWorkspace()
+            vm.newWorkspace()
+        }
+        ui.onNodeWithText("Тест").performClick()
+        ui.onNodeWithTag("metric_margin.price",useUnmergedTree=true).performClick()
+        val field=ui.onNodeWithTag("preview_input")
+        val apply=ui.onNodeWithTag("preview_apply")
+        val cancel=ui.onNodeWithTag("preview_cancel")
+        val normalBottom=apply.fetchSemanticsNode().boundsInRoot.bottom
+        keyboard(330)
+        field.assertIsFocused().assertIsDisplayed().performTextReplacement("180")
+        apply.assertIsDisplayed()
+        cancel.assertIsDisplayed()
+        val bounds=apply.fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.bottom<=normalBottom-329f)
+        assertTrue(field.fetchSemanticsNode().boundsInRoot.bottom<bounds.top)
+        cancel.performClick()
+        keyboard(0)
+        ui.runOnIdle { assertEquals("150",vm.marginPriceInput.value) }
+    }
+
     @Test fun allEditorsReserveOnlyOneKeyboardHeight() {
         launch()
         for (module in AppModule.entries) {

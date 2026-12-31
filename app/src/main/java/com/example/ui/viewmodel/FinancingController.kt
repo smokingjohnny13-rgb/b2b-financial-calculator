@@ -71,48 +71,9 @@ class FinancingController(
     val multiCreditResult: StateFlow<MultiCurrencyCreditResult> = _multiCreditResult.asStateFlow()
 
     fun updateFinancing() {
-        val error = with(FinancialLimits) {
-            when {
-                listOf(principalAmount, downPayment, customMonthlyPayment, customGraceMonthlyPayment)
-                    .any { !validNumber(it.value, MONEY) } -> "amount"
-                listOf(annualInterestRate, graceInterestRate, postGraceInterestRate)
-                    .any { !validNumber(it.value, RATE) } -> "rate"
-                listOf(tenureMonths, graceTenureMonths).any {
-                    !validNumber(it.value, MONTHS.toDouble(), true)
-                } || (tenureMonths.value.isNotBlank() && tenureMonths.value.toCleanInt() == 0) -> "term"
-                else -> null
-            }
-        }
-        if (error != null) {
-            _amortization.value = AmortizationSummary(0.0, 0.0, 0.0, emptyList(),
-                paymentFrequency.value, inputError = error)
-            return
-        }
-        val p = principalAmount.value.toCleanDouble() ?: 0.0
-        val down = downPayment.value.toCleanDouble() ?: 0.0
-        val r = annualInterestRate.value.toCleanDouble() ?: 0.0
-        val tenure = tenureMonths.value.toCleanInt() ?: 0
-        val hasGrace = isGracePeriodEnabled.value
-        val graceTenure = graceTenureMonths.value.toCleanInt() ?: 0
-        val graceRate = graceInterestRate.value.toCleanDouble() ?: 0.0
-        val postGraceRate = postGraceInterestRate.value.toCleanDouble() ?: r
-        val customPayment = customMonthlyPayment.value.toCleanDouble()
-
-        _amortization.value = AmortizationEngine.calculate(
-            principal = p,
-            annualInterestRatePct = r,
-            tenureMonths = tenure,
-            downPayment = down,
-            frequency = paymentFrequency.value,
-            hasGracePeriod = hasGrace,
-            graceTenureMonths = graceTenure,
-            graceInterestRatePct = graceRate,
-            postGraceInterestRatePct = postGraceRate,
-            scheme = amortizationScheme.value,
-            customPeriodicPayment = customPayment,
-            customGracePeriodicPayment = customGraceMonthlyPayment.value.toCleanDouble()
-        )
-        session.updateCurrencyConversion(p)
+        val result = loanSummary(loanInputs())
+        _amortization.value = result
+        if (result.inputError == null) session.updateCurrencyConversion(principalAmount.value.toCleanDouble() ?: 0.0)
     }
 
     fun applyPolicyRate(field: LoanRateField, rate: Double) {
