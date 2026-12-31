@@ -1,0 +1,39 @@
+name: Publish signed NotaBigDeal 2.0.0
+on:
+  push:
+    branches: ['release/notabigdeal-2.0.0-publish']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'smokingjohnny13-rgb/b2b-financial-calculator' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify the tested artifact and publish it once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK: NotaBigDeal-v2.0.0.apk
+          DIGEST: fd4dc4c624f022922078fddbb265ae30743597400d79a2110e07fd69df1e4ce4
+          SOURCE: f60a7d803432dbdb7b45f270f28b0b3ba0ebc2dc
+          TAG: v2.0.0
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "97e5703079c047a5487462514fbacd6da8315275"
+          test "$(gh api "repos/$GH_REPO/commits/release/notabigdeal-2.0.0" --jq .sha)" = "$SOURCE"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = 'v1.7.1'
+          for job in 164033520297 164033520747 164033520752 164038250624; do
+            test "$(gh api "repos/$GH_REPO/actions/jobs/$job" --jq .conclusion)" = success
+          done
+          gh run download 52979078432 -R "$GH_REPO" -n signed-2.0.0
+          echo "$DIGEST  $APK" | sha256sum --check
+          gh api "repos/$GH_REPO/contents/CHANGELOG.md?ref=$SOURCE" --jq .content | base64 --decode > changes.md
+          sed -e "s|](README|](https://github.com/$GH_REPO/blob/$TAG/README|g" -e "s|](docs/|](https://github.com/$GH_REPO/blob/$TAG/docs/|g" changes.md > notes.md
+          grep -F "$DIGEST" notes.md
+          gh release create "$TAG" "$APK" --target "$SOURCE" --title "NotaBigDeal 2.0.0" --notes-file notes.md --latest
+          gh release view "$TAG" --json isPrerelease,isDraft,url,tagName | jq -e 'select((.isPrerelease|not) and (.isDraft|not))'
+          gh release download "$TAG" --pattern "$APK" --dir verify
+          echo "$DIGEST  verify/$APK" | sha256sum --check
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$SOURCE"
