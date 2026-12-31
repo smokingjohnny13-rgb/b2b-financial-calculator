@@ -1,39 +1,44 @@
-# NotaBigDeal · What does “yes” cost you?
+# NotaBigDeal 2.0 · What does a discount cost?
 
-**English** · [Русский](README_RU.md)
+**English** · [Русский](README_RU.md) · [Website and live examples](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/) · [Release notes](CHANGELOG.md)
 
-“Can we have ten more days to pay? We’ve been working together for years.”
+A buyer wants a 10% discount. With a unit cost of 100, a price cut from 150 to 135 takes profit from 50 to 35 per unit. That is a **30% drop in profit** at the same volume. See the difference before you agree.
 
-It sounds like a small favor. What if you said yes 27 times last year?
-
-**NotaBigDeal** puts a price on a concession before you shake hands. It also shows which terms you keep agreeing to. Built for people who sell, buy and negotiate.
-
-**[Download the v1.7.1 APK](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v1.7.1/NotaBigDeal-v1.7.1.apk)** · Android 8.0+ · [Website](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/) · [Latest release](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/tag/v1.7.1)
-
-## Which concessions keep eating into your profit?
-
-Open **Pricing → Negotiation Memory → Negotiation analytics**. Compare discounts, payment extensions, delivery, rebates and extra services. See which customers come back for one more concession in the final round, how often you agree and what you actually get in return. Spot the round where profit dipped on the chart. Open the deal to see how much of the cost you recovered.
-
-**What would you do differently next time?** Try fewer extra days to pay, a discount cap or a minimum order for free delivery. See how those rules would have affected past deals at the same volume. Your original records stay intact.
+**[Download the v2.0.0 APK](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/releases/download/v2.0.0/NotaBigDeal-v2.0.0.apk)** · Android 8.0+ · Free · English and Russian
 
 <p align="center">
-  <img src="app/src/main/assets/screenshots/price_waterfall.jpg" width="30%" alt="Price waterfall showing what the supplier keeps" />
-  <img src="app/src/main/assets/screenshots/deal_approval.jpg" width="30%" alt="Deal margin and risk score" />
-  <img src="app/src/main/assets/screenshots/executive_one_pager.jpg" width="30%" alt="Negotiation brief with walk-away limits" />
+  <img src="assets/overview-en.webp" width="31%" alt="Deal overview" />
+  <img src="assets/price-en.webp" width="31%" alt="Price and profit comparison" />
+  <img src="assets/churn-en.webp" width="31%" alt="Churn and LTV" />
 </p>
 
-## When the buyer is waiting for an answer
+## Try a deal
 
-- **“Drop the price and we’ll buy more.”** Find the volume you need to protect profit and how likely that larger order must be for the discount to pay off.
-- **“We already agreed on a rebate.”** Revisit the round, check your remaining margin, compare promises with delivery and price a rebate due in six months.
-- **“What do we actually keep?”** Factor in import costs, taxes, freight, financing and cash gaps. Compare the plan with actual results and share a PDF or CSV.
+1. Open **Deals → + New**. Enter a name, optionally add a client and select **Create**.
+2. Choose **+ Add → Margin & Markup**. Enter 100 for cost and 150 for price. Return to the deal and save it.
+3. Tap the price on the overview and enter 135. Compare **Now** and **After**. Margin falls from 33.33% to 25.93%.
+4. **Cancel** leaves the price alone. **Apply** updates the draft. Open **Changes** and choose **Save** or **Save as…** to keep both versions.
 
-Save customer terms to pick up where you left off. When connected, scan a price list and check exchange rates and central bank rates.
+Search the deal list by client, copy an offer or compare two deals. **Calculations** opens the catalog. **Clients** links customer profiles to their deals.
 
-**Calculations and analytics work offline.** Negotiation Memory stays on your phone. For sensitive meetings, turn on Strict offline in the Vault and reopen the app. Sync, cloud AI, document scanning and live rates stay off until you switch back.
+## Review the impact before saving
 
-Free · English and Russian · Android 8.0+
+| Decision | Check |
+| --- | --- |
+| Pricing and promotions | Margin, markup, unit profit and sales required to maintain profit |
+| Borrowing | Grace and regular payments, total payments, interest and early repayment |
+| Import | Landed cost, recoverable VAT, inventory cost and reverse FOB |
+| P&L | Profit or loss, payback and break-even volume |
+| SaaS and sales | LTV, CAC, LTV/CAC, conversion between stages and won sales |
 
----
+Check the assumptions. P&L uses an illustrative 20% of positive EBITDA. At zero churn the model has no finite LTV estimate. If a live rate is unavailable, check the last update and enter the agreed loan rate manually.
+
+## Reports and storage
+
+- **Export** in the overview includes current edits. PDF and CSV include populated sections supported by the format. **Export list · CSV** produces a separate register.
+- Signed-out deals stay on the device. For **Strict offline**, open **Deals → Archive & settings**, enable the option and reopen the app. This disables cloud sync, Google sign-in, online rates and document recognition.
+- Update the stable 1.7.1 app in place. **NotaBigDeal Test** is a separate app. Local test deals do not transfer automatically. Keep the test app installed while you need its data.
+
+[Build and verification](docs/verification.md) · [Financial checks](docs/financial-audit-F01-F14.md) · [Report a problem](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/issues)
 
 [Privacy](https://smokingjohnny13-rgb.github.io/b2b-financial-calculator/privacy.html) · [AGPL-3.0-or-later](LICENSE) · [Licensing terms](NOTICE) · [Contact the author about commercial licensing](https://www.linkedin.com/in/snitkor)

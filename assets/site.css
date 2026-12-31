@@ -52,19 +52,15 @@ h1{font-size:clamp(50px,5.75vw,80px);line-height:1.075;margin:23px 0 35px;letter
 .meta i{width:4px;height:4px;background:#95aba4;border-radius:50%}
 .art{width:100%;position:relative;aspect-ratio:1/1.18;container-type:inline-size}
 .phone{background:linear-gradient(90deg,#81868a,#15191a 6%,#303332 94%,#c9cecb);border:1px solid #555d60;padding:1.25%;border-radius:15% / 7.3%;box-shadow:inset 0 0 0 2px #a4aaa9,inset 0 0 0 5px #121414,0 28px 42px -10px #0e3c343b,0 6px 10px #0a39331f;position:relative}
-.phone:after{content:'';position:absolute;left:50%;top:3.75%;transform:translate(-50%,-50%);background:#060809;border-radius:100%;width:4%;aspect-ratio:1;box-shadow:inset 0 0 0 1px #30363c}
 .phone img{width:100%;height:auto;display:block;border-radius:13.3% / 6.3%;outline:2px solid #060809}
-.art .phone{width:49%;position:absolute;top:50%;left:51%;transform:translate(-50%,-50%) rotate(9deg);padding:1.6%}
+.art .phone{width:49%;position:absolute;top:50%;left:51%;transform:translate(-50%,-50%) rotate(3deg);padding:1.6%}
 .halo,.orbit,.float{position:absolute}
 .halo{border-radius:50%;inset:15% 8%;background:linear-gradient(143deg,#cbf9dc,#83e7cb 78%);opacity:.85}
 .orbit{width:103%;left:-1.5%;top:6.5%}
 .float{background:white;border-radius:3.6cqw;box-shadow:0 16px 38px #123c3321,0 2px 6px #0b34330a;border:1px solid #fff}
 .metric{width:34%;top:21%;right:-3%;padding:3% 3.5% 1.5%;font-size:2.55cqw;font-weight:700;color:var(--muted)}
 .metric strong{display:block;color:var(--ink);font-size:6.2cqw;line-height:1.3;letter-spacing:-.04em}
-.metric svg{width:100%;overflow:visible}
 .verdict{left:0;bottom:23%;gap:2.1cqw;font-size:3.15cqw;letter-spacing:-.03em;font-weight:800;padding:2.7% 3.6%}
-.verdict b{display:grid;place-items:center;width:6.4cqw;aspect-ratio:1;border-radius:50%;background:#c9f8e5;color:#007a57}
-.verdict .icon{width:4cqw;height:4cqw;stroke-width:3}
 .benefits{display:grid;grid-template-columns:repeat(4,1fr);padding:54px 0 76px;gap:0}
 .benefits article{padding:0 11%;border-left:1px solid var(--line)}
 .benefits article:first-child{padding-left:0;border:none}
@@ -97,7 +93,7 @@ input{display:block;width:100%;height:26px;margin:6px 0;accent-color:var(--green
 #delta.gain{background:var(--mint);color:var(--green)}
 .tour,.faq{padding:100px 0}
 .screens{display:grid;place-items:center;position:relative}
-.screens:before{content:'';position:absolute;width:88%;aspect-ratio:1;background:#e9edff;border-radius:50%}
+.screens:before{content:'';position:absolute;width:88%;aspect-ratio:1;background:#ddf7ee;border-radius:50%}
 .screens .phone{width:min(53%,265px);padding:8px}
 .tour h2{margin-bottom:36px}
 details{border-bottom:1px solid var(--line)}
@@ -236,3 +232,16 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;background:var(--gree
 .term-result{background:var(--mint);border-radius:14px;padding:12px 16px;margin:18px 0 10px;color:var(--green);font-weight:700}
 .term-result output{color:inherit;font-size:clamp(20px,1.9vw,26px);letter-spacing:-.035em}
 .patterns .calculator p,.patterns small{display:block;font-size:14px;line-height:1.55;color:var(--muted)}
+
+/* The bars compare profit per unit at the two prices above. */
+.art .float{font-variant-numeric:tabular-nums}
+.art .metric{top:12%;width:35%;padding:3%}
+.profit-bars{display:grid;gap:1cqw;margin:1.6cqw 0 .4cqw}
+.profit-bars i{display:block;height:1.4cqw;background:#006d5b;border-radius:1cqw}
+.profit-bars i+i{width:70%;background:#eda449}
+.art .verdict{left:0;bottom:15%;display:grid;gap:.45cqw;font-size:2.65cqw;color:#c5eee0;background:#073e38;border:0}
+.verdict strong{color:#fff;font-size:3.3cqw}
+.phone img{border-radius:10% / 5%}
+.art .phone{left:50%}
+.screens .phone{width:min(66%,308px)}
+@media(max-width:760px){.screens .phone{width:min(76%,284px)}}

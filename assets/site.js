@@ -97,6 +97,11 @@ cutDays.addEventListener('input',showTerms);
 function switchLanguage(lang) {
   ru = lang === 'ru';
   document.documentElement.lang = lang;
+  document.querySelectorAll('[data-screen]').forEach(img => {
+    img.src = 'assets/' + img.dataset.screen + '-' + lang + '.webp';
+    img.alt = ru ? img.dataset.altRu : img.dataset.altEn;
+  });
+  byId('guide').href = 'https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/blob/main/' + (ru ? 'README_RU.md' : 'README.md');
   document.title = ru ? 'NotaBigDeal — калькулятор B2B-сделок для Android' : 'NotaBigDeal — B2B Deal & Margin Calculator for Android';
   phrases.forEach(([node,en]) => { node.textContent = ru ? node.dataset.ru : en; });
   languages.forEach(btn => btn.setAttribute('aria-pressed',String(btn.lang === lang)));
