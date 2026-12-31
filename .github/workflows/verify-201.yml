@@ -31,7 +31,7 @@ jobs:
           suites=[ET.parse(x).getroot() for x in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
           totals={k:sum(int(s.attrib[k]) for s in suites) for k in ('tests','failures','skipped','errors')}
           print('Android suites',len(suites),totals)
-          assert totals['tests']>=261 and not any(totals[k] for k in ('failures','skipped','errors'))
+          assert totals['tests']>=266 and not any(totals[k] for k in ('failures','skipped','errors'))
           PY
           report=app/build/test-results/testDebugUnitTest/TEST-com.example.PolicyRatesRepositoryTest.xml
           grep 'Policy source ' "$report"

@@ -8,6 +8,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FinancialBoundaryTest {
+    @Test fun exactProfitAtEndOfTermRecoversInvestment() {
+        val result = PnlRoiEngine.calculate(1000.06, 1000.01, 0.0, 0.04, dealDurationMonths = 12.0)
+        assertTrue(result.isPaybackAchievable)
+        assertEquals(12.0, result.paybackMonths, 0.0)
+        assertEquals(100.0, result.roiPct, 0.0)
+        assertFalse(PnlRoiEngine.calculate(1000.059, 1000.01, 0.0, 0.04).isPaybackAchievable)
+        assertTrue(PnlRoiEngine.calculate(1000.061, 1000.01, 0.0, 0.04).isPaybackAchievable)
+    }
+
+    @Test fun defaultFixedCostsDoNotAddAUnitFromBinaryRounding() {
+        val pnl = PnlRoiEngine.calculate(100.0, 0.0, 8.3, 0.0,
+            pricePerUnit = 6.81, variableCostPerUnit = 1.0)
+        assertEquals("1", pnl.breakEvenRequiredUnits.toPlainString())
+    }
+
     @Test fun creditRatesHaveSeparateDomains() {
         val overflow = PaymentTermsEngine.analyzeTermsProlongation(1000.0, 0, 1, 12.0, 99.0, 0)
         assertTrue(overflow.isTradeCreditAprDefined)

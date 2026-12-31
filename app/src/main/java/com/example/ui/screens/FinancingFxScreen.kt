@@ -674,10 +674,10 @@ fun FinancingFxScreen(
                                                     fontSize = 10.sp
                                                 )
                                                 Text(
-                                                    text = tr(
-                                                        "Paid off in ${amortization.acceleratedPeriods} periods (-${amortization.periodsSaved} periods)",
-                                                        "Срок: ${amortization.acceleratedPeriods} выплат (быстрее на ${amortization.periodsSaved})"
-                                                    ),
+                                                    text = if (amortization.periodsSaved > 0) tr(
+                                                        "Fewer payments: ${amortization.periodsSaved}",
+                                                        "Платежей меньше на ${amortization.periodsSaved}"
+                                                    ) else tr("Same term", "Срок не изменился"),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     fontSize = 11.sp,

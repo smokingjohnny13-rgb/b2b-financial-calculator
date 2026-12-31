@@ -222,7 +222,7 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
             line(tr("Subtotal","За период"),money(grace.sumOf { it.payment }),money(normal.sumOf { it.payment }))
             Text(tr("Last payment","Последний платёж")+"  "+money(loan.schedule.last().payment),color=Color.White,fontWeight=FontWeight.Bold)
             Text(tr("Payments","Платежи")+"  "+loan.schedule.size+"  ·  "+tr("Contract, mo.","Договор, мес.")+" "+value("fin.tenure"),color=mint,fontSize=12.sp)
-            if(loan.interestSaved>0.0) Text(tr("Savings ","Экономия ")+money(loan.interestSaved)+
+            if(loan.isAccelerated) Text(tr("Savings ","Экономия ")+money(loan.interestSaved)+
                 if(loan.periodsSaved>0) tr(" · Fewer payments "," · Платежей меньше на ")+loan.periodsSaved else "",
                 color=mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
             if(loan.schedule.size<=12) Row(Modifier.fillMaxWidth().height(42.dp),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.Bottom) {
