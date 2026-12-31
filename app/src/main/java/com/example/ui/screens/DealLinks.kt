@@ -14,7 +14,7 @@ import com.example.ui.screens.AppModule.*
 import com.example.ui.viewmodel.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
-internal data class Move(val to:AppModule,val label:String,val lines:List<String>,val enabled:Boolean,val stamp:String,val proposedCost:String?=null,val apply:()->Unit)
+internal data class Move(val to:AppModule,val label:String,val lines:List<String>,val enabled:Boolean,val stamp:String,val proposed:Inputs=emptyMap(),val apply:()->Unit)
 private fun num(raw:String?) = raw?.replace(',','.')?.toDoubleOrNull()?.takeIf(Double::isFinite)
 
 internal fun BigDealViewModel.cohort():RoiPnlForecast? {
@@ -31,6 +31,23 @@ internal fun BigDealViewModel.cohort():RoiPnlForecast? {
 }
 
 private val titles=mapOf(
+    "land.target" to "Целевая стоимость ввоза|Target landed cost",
+    "land.coeff" to "Экспресс-коэффициент|Express coefficient",
+    "land.logPct" to "Доставка, %|Freight, %", "land.dutyPct" to "Пошлина, %|Duty, %",
+    "land.vatPct" to "Ввозной НДС, %|Import VAT, %", "land.brokerPct" to "Брокер и сборы, %|Broker fees, %",
+    "land.recoverablePct" to "Доля НДС к вычету, %|Recoverable VAT share, %",
+    "land.countryCode" to "Страна ввоза|Import country","land.category" to "Категория груза|Cargo category",
+    "land.reverse" to "Обратный расчёт|Reverse mode",
+    "pnl.inv" to "Инвестиции|Investment","pnl.fixed" to "Постоянные затраты|Fixed costs",
+    "pnl.unitPrice" to "Цена за единицу|Unit price","pnl.unitCost" to "Переменные затраты на единицу|Variable unit cost",
+    "pnl.tornadoDelta" to "Шаг анализа, %|Sensitivity step, %",
+    "promo.basePrice" to "Обычная цена|Regular price","promo.baseVol" to "Базовый объём, шт.|Base units",
+    "promo.unitCost" to "Себестоимость единицы|Unit cost","promo.discPct" to "Скидка, %|Discount, %",
+    "promo.simLift" to "Изменение объёма, %|Volume change, %",
+    "fn.leads" to "Лиды|Leads","fn.mqls" to "Маркетинговые лиды (MQL)|Marketing qualified leads",
+    "fn.sqls" to "Лиды отдела продаж (SQL)|Sales qualified leads",
+    "fn.opps" to "Коммерческие предложения|Opportunities","fn.won" to "Выигранные сделки|Won deals",
+    "fn.avgDeal" to "Средний чек|Average deal value",
     "fin.frequency" to "Частота платежей|Payment frequency","fin.scheme" to "Схема погашения|Repayment scheme",
     "session.dealTitle" to "Название|Title","session.clientName" to "Клиент|Client","session.selectedCurrency" to "Валюта|Currency",
     "ltv.gm" to "Валовая маржа, %|Gross margin, %","ltv.churn" to "Отток за месяц, %|Monthly churn, %",
@@ -57,19 +74,6 @@ internal fun BigDealViewModel.fieldTitle(k:String):String {
 
 @Composable
 internal fun ChangeRows(vm:BigDealViewModel,keys:List<String>,old:Map<String,String>,now:Map<String,String>) {
-    fun ltv(f:Map<String,String>):Double? {
-        val a=num(f["ltv.arpu"])?:return null
-        val g=num(f["ltv.gm"])?.takeIf{it in 0.0..100.0}?:return null
-        val c=num(f["ltv.churn"])?.takeIf{it>0&&it<=100}?:return null
-        return a*g/c
-    }
-    if(keys.any{it.startsWith("ltv.")}){
-        val a=ltv(old)
-        val b=vm.ltvMetrics.value.ltv
-        val ratioA=num(old["ltv.cac"])?.takeIf{it>0}?.let {a?.div(it)}
-        Text("LTV   "+dec(a)+" → "+dec(b),fontWeight=FontWeight.Bold)
-        Text("LTV/CAC   "+dec(ratioA)+" → "+dec(vm.ltvMetrics.value.ltvCacRatio))
-    }
     keys.forEach { k->
         Text(vm.fieldTitle(k),fontWeight=FontWeight.Bold)
         Text((old[k].orEmpty().ifBlank{"—"}).take(100)+" → "+now[k].orEmpty().ifBlank{"—"}.take(100))
@@ -77,44 +81,31 @@ internal fun ChangeRows(vm:BigDealViewModel,keys:List<String>,old:Map<String,Str
 }
 
 @Composable
-internal fun SaaSInputs(vm:BigDealViewModel) {
-    var key by remember { mutableStateOf("") }
-    var raw by remember { mutableStateOf("") }
-    val opts=listOf("ltv.arpu" to vm.arpu,"ltv.gm" to vm.grossMarginPct,"ltv.churn" to vm.churnRatePct,"ltv.cac" to vm.cac)
+internal fun SaaSInputs(vm:BigDealViewModel, edit:(String)->Unit) {
     Column(verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.padding(top=10.dp)){
-        opts.forEach { (k,field) ->
+        vm.moduleFields().filterKeys { it.startsWith("ltv.") }.forEach { (k,field) ->
             val x by field.collectAsState()
-            Pane(vm.fieldTitle(k),trailing=x.ifBlank{"—"}) { key=k;raw=x }
+            Pane(vm.fieldTitle(k),trailing=x.ifBlank{"—"}) { edit(k) }
         }
         Text(tr("LTV = ARPU × margin ÷ churn","LTV = ARPU × маржа ÷ отток"))
     }
-    if(key.isEmpty())return
-    val max=if(key=="ltv.gm"||key=="ltv.churn")100.0 else 1e12
-    val valid=raw.isBlank()||num(raw)?.let{it in 0.0..max}==true
-    AlertDialog(onDismissRequest={key=""},title={Text(vm.fieldTitle(key))},text={
-        Column{
-            OutlinedTextField(raw,{raw=it.take(20)},singleLine=true,isError=!valid,
-                keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Decimal))
-            if(!valid)Text(if(max==100.0)tr("Enter 0–100%","Введите от 0 до 100 %") else tr("Check the amount","Проверьте сумму"),color=MaterialTheme.colorScheme.error)
-        }
-    },confirmButton={TextButton(enabled=valid,onClick={opts.first{it.first==key}.second.value=raw.trim();vm.updateLtvCalculations();vm.refreshForm();key=""}){Text(tr("Apply","Применить"))}},
-    dismissButton={TextButton(onClick={key=""}){Text(tr("Cancel","Отмена"))}})
 }
 
-private class Replacement(val label:String,val old:String,val next:String,val set:()->Unit)
+private class Replacement(val label:String,val old:String,val next:String,val key:String?=null,val set:()->Unit)
 internal fun BigDealViewModel.moves(m:AppModule):List<Move> = buildList {
     val vm=this@moves
     fun n(x:Double)=session.formatCleanNum(x)
+    val bindings=moduleFields()+mapOf("margin.price" to marginPriceInput,"margin.cost" to marginCostInput)
     fun pair(k:String,field:MutableStateFlow<String>,value:String) =
-        Replacement(fieldTitle(k),field.value,value){field.value=value}
+        Replacement(fieldTitle(k),field.value,value,bindings.entries.firstOrNull { it.value===field }?.key){field.value=value}
     fun context(k:String,name:String,v:String)=Replacement(name,session.contextFields.value["cohort.$k"].orEmpty(),v){session.tag("cohort.$k",v)}
     fun offer(destination:AppModule, vararg fields:Replacement, ok:Boolean=true, hint:String=""){
         val name=lang(m.titleRu,m.titleEn)+" → "+lang(destination.titleRu,destination.titleEn)
         val lines=fields.map { it.label+"\n"+it.old.ifBlank{"—"}+"   →   "+it.next.ifBlank{"—"} }+
             listOfNotNull(hint.takeIf{it.isNotBlank()},if(!ok)lang("Проверьте исходные данные","Check source inputs") else null)
         val stamp=fields.joinToString("|"){it.next}
-        val cost=if(destination==MARGIN_MARKUP && m==LANDED_COST) fields.firstOrNull()?.next else null
-        add(Move(destination,name,lines,ok,stamp,cost){
+        val proposal=fields.mapNotNull { r->r.key?.let { it to r.next } }.toMap()
+        add(Move(destination,name,lines,ok,stamp,proposal){
             fields.forEach { it.set() }
             vm.recalculateAll()
             session.tag("link."+destination.name,m.name+"|"+stamp)

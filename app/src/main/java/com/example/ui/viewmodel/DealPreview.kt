@@ -61,6 +61,18 @@ internal fun SavedDeal.previewInputs(): Inputs {
     }
     val result = mutableMapOf<String,String>()
     for (key in listOf("margin.cost","margin.price")) p.getProperty(key)?.let { result[key]=it }
+    for (key in p.stringPropertyNames()) {
+        if (key.substringBefore('.') in extraGroups) result[key]=p.getProperty(key)
+    }
+    if(hasPnlSnapshot) {
+        fun input(k:String,n:Double) = p.getProperty("input.$k") ?: n.toString()
+        result += mapOf(
+            "pnl.rev" to input("revenue",pnlRevenue),"pnl.cogs" to input("cogs",pnlCogs),
+            "pnl.opex" to input("opex",pnlOpex),"pnl.inv" to input("investment",pnlInvestment),
+            "pnl.dur" to input("duration",pnlDurationMonths),"pnl.fixed" to input("fixed",pnlFixedCosts),
+            "pnl.unitPrice" to input("price",pnlUnitPrice),"pnl.unitCost" to input("cost",pnlUnitCost)
+        )
+    }
     if (hasFinancingSnapshot) {
         fun exact(key:String, n:Double) = p.getProperty("input.$key") ?: n.toString()
         result += mapOf(
@@ -86,11 +98,12 @@ internal fun Inputs.pricingResult(): MarginMarkupState? {
 
 internal const val TARGET_MARGIN = "target.margin"
 internal const val TARGET_MARKUP = "target.markup"
-internal data class Proposal(val fields: Inputs, val error:String? = null, val loan: AmortizationSummary? = null)
+internal data class Proposal(val fields: Inputs, val error:String? = null, val loan: AmortizationSummary? = null, val field:String? = null)
 
 internal fun propose(base:Inputs, key:String, raw:String): Proposal {
     if(raw.length>64)return Proposal(base,"number")
     val text = raw.trim().replace(',','.')
+    if(key.substringBefore('.') in extraGroups) return proposeModule(base,key,text)
     val number = text.toCleanDouble()
     val optional = key.startsWith("fin.") && key !in listOf("fin.principal","fin.tenure")
     if (!(optional && text.isEmpty()) &&
@@ -129,6 +142,7 @@ internal fun propose(base:Inputs, key:String, raw:String): Proposal {
 // Refuse a stale preview if another edit landed while the dialog was open.
 internal fun BigDealViewModel.applyProposal(base:Inputs, change:Proposal):Boolean {
     if (change.error!=null || writing.value || form()!=base) return false
+    if(change.field!=null)return applyModule(change)
     val fields = change.fields
     if (change.loan!=null) {
         financing.loanFields().forEach { (k,flow) -> flow.value=fields[k].orEmpty() }

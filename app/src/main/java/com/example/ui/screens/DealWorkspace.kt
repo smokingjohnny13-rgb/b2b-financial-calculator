@@ -269,9 +269,9 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                                 items(modules,key={it.name}){m->
                                     Text(tr(m.titleEn,m.titleRu),fontWeight=FontWeight.Bold,modifier=Modifier.padding(bottom=6.dp))
                                     Summary(vm,m,live,overview=true,quick={preview=it},schedule={payment=it}){
-                                        if(m==AppModule.MARGIN_MARKUP || m==AppModule.LOAN_AMORT) target(m) else push("edit/"+m.name)
+                                        if(m in previewGroups) target(m) else push("edit/"+m.name)
                                     }
-                                    if(m==AppModule.SAAS_LTV_FUNNEL) SaaSInputs(vm)
+                                    if(m==AppModule.SAAS_LTV_FUNNEL) SaaSInputs(vm){preview=it}
                                     TextButton(onClick={target(m)}){Text(tr("Details & links","Подробности и связи"))}
                                 }
                                 if(saved.any { it.id!=id }) item {
@@ -282,9 +282,8 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                             else -> if(module!=null){
                                 item {PageTitle(tr(module.titleEn,module.titleRu))}
                                 item {Summary(vm,module,live,quick={preview=it},schedule={payment=it}){push("edit/"+module.name)}}
-                                if(module==AppModule.MARGIN_MARKUP || module==AppModule.LOAN_AMORT)
+                                if(module in previewGroups)
                                     item {QuickInputs(vm,module,live){preview=it}}
-                                if(module==AppModule.SAAS_LTV_FUNNEL)item {SaaSInputs(vm)}
                                 item {Connections(vm,module,live,{move=it;modal="transfer"},{target(it)})}
                                 item {Pane(tr("Inputs & details","Исходные данные и детали"),tr(module.subtitleEn,module.subtitleRu)){push("edit/"+module.name)}}
                             }
@@ -295,9 +294,8 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
         }
         if(!top && route!="tools") Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             val input=editor!=null||module!=null||route=="pick"
-            val reviewHere=(editor==AppModule.MARGIN_MARKUP || editor==AppModule.LOAN_AMORT ||
-                module==AppModule.MARGIN_MARKUP || module==AppModule.LOAN_AMORT) &&
-                changes.any { it.startsWith("margin.") || it.startsWith("fin.") }
+            val groups=previewGroups[editor ?: module].orEmpty()
+            val reviewHere=changes.any { it.substringBefore('.') in groups }
             OutlinedButton(onClick={when {editor!=null||route=="pick"->back();module!=null->push("edit/"+module.name);else->modal="export"}},Modifier.weight(1f)){
                 Text(if(editor!=null||route=="pick")tr("Done","Готово") else if(input)tr("Edit","Изменить") else tr("Export","Экспорт"))
             }
@@ -395,10 +393,12 @@ internal fun DealWorkspace(vm:BigDealViewModel, tools:@Composable ()->Unit) {
                 Text("$label · $selected")
                 Text(action.label)
                 action.lines.forEach { Text(it) }
-                if(action.to==AppModule.MARGIN_MARKUP && action.enabled) {
-                    action.proposedCost?.let { cost ->
-                        ImpactTable(live.priceFigures(),(live+("margin.cost" to cost)).priceFigures(),
-                            tr("Now","Сейчас"),tr("After","Будет"))
+                if(action.enabled && action.proposed.isNotEmpty()){
+                    val after=live+action.proposed
+                    previewGroups[action.to].orEmpty().forEach { group ->
+                        val result=after.figures(group)
+                        ImpactTable(live.figures(group),result,tr("Now","Сейчас"),tr("After","Будет"))
+                        ScenarioNote(group,after,result)
                     }
                 }
                 Button(onClick={action.apply();vm.refreshForm();close();target(action.to)},enabled=action.enabled){Text(tr("Apply","Применить"))}

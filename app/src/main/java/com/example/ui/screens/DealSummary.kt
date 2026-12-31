@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.example.ui.viewmodel.importSource
 import com.example.ui.viewmodel.TARGET_MARGIN
 import com.example.ui.viewmodel.TARGET_MARKUP
 import com.example.ui.viewmodel.BigDealViewModel
@@ -78,7 +79,7 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
     with(vm) {
         when(m) {
             SAAS_LTV_FUNNEL -> with(ltvMetrics.value) {
-                val valid = listOf("ltv.churn","ltv.gm").all { form[it]?.replace(',','.')?.toDoubleOrNull()?.let { n->n in 0.0..100.0 }==true }
+                val valid = !form["ltv.arpu"].isNullOrBlank() && listOf("ltv.churn","ltv.gm").all { form[it]?.replace(',','.')?.toDoubleOrNull()?.let { n->n in 0.0..100.0 }==true }
                 summary("LTV",money(ltv.takeIf { valid }),"CAC" to value("ltv.cac"),
                     "LTV/CAC" to (ltvCacRatio?.takeIf { valid }?.let { dec(it)+"×" }?:"—"),
                     "ARPU" to value("ltv.arpu"),margin+" / "+tr("Churn","Отток") to (value("ltv.gm")+"% / "+value("ltv.churn")+"%"))
@@ -110,7 +111,13 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
                     "ROI" to pct(roiPct.takeIf { initialInvestment>0 }),tr("Payback, mo.","Окупаемость, мес.") to dec(paybackMonths.takeIf { isPaybackAchievable && initialInvestment>0 }))
             }
             PROMO_BREAKEVEN -> with(promoResult.value) {
-                summary(tr("Required lift","Порог роста продаж"),pct(breakEvenVolumeLiftPct),price to money(regularPrice),
+                val lift=when {
+                    baseVolume<=0 || regularPrice<=0 || form["promo.unitCost"].isNullOrBlank() -> "—"
+                    volumeOutOfRange -> tr("Out of range","Вне диапазона")
+                    !isFeasible -> tr("Unattainable","Недостижим")
+                    else -> pct(breakEvenVolumeLiftPct)
+                }
+                summary(tr("Required lift","Порог роста продаж"),lift,price to money(regularPrice),
                     cost to money(unitCost),volume to baseVolume.toString(),discount+" %" to value("promo.discPct"))
             }
             KAM_CORRIDOR -> with(kamCorridorResult.value.activeScenario) {
@@ -172,6 +179,10 @@ internal fun Summary(vm: BigDealViewModel, m: AppModule, form:Map<String,String>
         MARGIN_MARKUP -> listOf(if(overview)null else TARGET_MARGIN,"margin.cost","margin.price",
             if(overview)TARGET_MARGIN else null,TARGET_MARKUP)
         LOAN_AMORT -> listOf(null,"fin.principal",null)
+        PNL_BREAKEVEN -> listOf(null,"pnl.rev","pnl.cogs",null,null)
+        PROMO_BREAKEVEN -> listOf(null,"promo.basePrice","promo.unitCost","promo.baseVol","promo.discPct")
+        LANDED_COST -> listOf(null,if(form.importSource()=="land.fob") "land.fob" else null,"land.logPct","land.dutyPct","land.vatPct")
+        SAAS_LTV_FUNNEL -> listOf(null,"ltv.cac",null,"ltv.arpu",null)
         else -> emptyList<String?>()
     }
     fun Modifier.editAt(index:Int):Modifier {

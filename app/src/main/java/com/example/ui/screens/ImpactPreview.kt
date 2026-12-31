@@ -29,6 +29,20 @@ import com.example.util.toCleanDouble
 import kotlinx.coroutines.*
 
 internal enum class Metric(val en:String,val ru:String,val pct:Boolean=false) {
+    INVENTORY("Inventory cost","На складе"), LANDED("Landed cost","Ввоз с НДС"), FOB("FOB","FOB"),
+    IMPORT_VAT("Import VAT","Ввозной НДС"), DEDUCTION("Recoverable VAT","НДС к вычету"),
+    FREIGHT("Freight","Доставка"), DUTY("Duty","Пошлина"), BROKER("Fees","Сборы"), COEFFICIENT("Coefficient","Коэффициент"),
+    NET("Net profit","Чистая прибыль"), GROSS("Gross profit","Валовая прибыль"), EBITDA_VALUE("EBITDA","EBITDA"),
+    ROI("ROI","ROI",true), PAYBACK("Payback, mo.","Окупаемость, мес."),
+    BE_UNITS("Break-even, units","Безубыток, шт."), BE_REVENUE("Break-even sales","Порог выручки"),
+    PROMO_PRICE("Promo price","Промоцена"), PROMO_UNIT("Profit per unit","Прибыль по акции / ед."),
+    PROMO_PROFIT("Promo profit","Прибыль по акции"), PROMO_DELTA("Profit vs base","Разница с базой"),
+    LIFT("Required lift","Порог роста",true), REQUIRED("Required units","Нужно продать, шт."),
+    LTV("LTV","LTV"), ACQUISITION("CAC","CAC"), RATIO("LTV/CAC","LTV/CAC"),
+    LIFETIME("Lifetime, mo.","Срок жизни, мес."), RECOVERY("CAC payback, mo.","Возврат CAC, мес."),
+    PIPELINE("Won sales","Сумма продаж"), CONVERSION("Win rate","Конверсия",true),
+    MQL("Leads → MQL","Лиды → MQL",true), SQL("MQL → SQL","MQL → SQL",true),
+    OPP("SQL → Offers","SQL → КП",true), WON("Offers → Wins","КП → Сделки",true),
     COST("Cost","Себестоимость"), PRICE("Price","Цена"), MARGIN("Margin","Маржа",true),
     PROFIT("Profit / unit","Прибыль / ед."), MARKUP("Markup","Наценка",true),
     PRINCIPAL("Loan","Кредит"), TOTAL("Total payments","Всего к выплате"),
@@ -88,7 +102,9 @@ internal fun ImpactTable(a:Figures,b:Figures,left:String,right:String,onlyChange
             val x=a[key]; val y=b[key]
             fun show(v:Double?)=when {
                 v==null -> "—"
-                key==Metric.COUNT -> v.toInt().toString()
+                key==Metric.COUNT || key==Metric.REQUIRED || key==Metric.BE_UNITS -> v.toLong().toString()
+                key==Metric.RATIO -> dec(v)+"×"
+                key==Metric.COEFFICIENT -> v.toBigDecimal().stripTrailingZeros().toPlainString()
                 else -> dec(v)+if(key.pct)" %" else ""
             }
             val diff=if(x!=null && y!=null) y.toBigDecimal().subtract(x.toBigDecimal()).toDouble() else null
@@ -103,7 +119,8 @@ internal fun ImpactTable(a:Figures,b:Figures,left:String,right:String,onlyChange
 @Composable
 internal fun PreviewField(vm:BigDealViewModel,key:String,close:()->Unit) {
     val base=remember(key) { vm.form() }
-    val loan=key.startsWith("fin.")
+    val group=if(key.startsWith("target."))"margin" else key.substringBefore('.')
+    val loan=group=="fin"
     val target=key==TARGET_MARGIN || key==TARGET_MARKUP
     val custom=key.startsWith("fin.custom")
     val whole=key=="fin.tenure" || key=="fin.graceTenure"
@@ -112,7 +129,7 @@ internal fun PreviewField(vm:BigDealViewModel,key:String,close:()->Unit) {
     }
     var raw by rememberSaveable(key) { mutableStateOf(initial) }
     var stale by remember { mutableStateOf(false) }
-    val old=remember(base) { if(loan) base.loanFigures(vm.amortization.value) else base.priceFigures() }
+    val old=remember(base) { if(loan) base.loanFigures(vm.amortization.value) else base.figures(group) }
     val pending=remember(raw,key) { mutableStateOf<Proposal?>(null) }
     LaunchedEffect(raw,key) {
         if(loan) delay(100)
@@ -127,6 +144,13 @@ internal fun PreviewField(vm:BigDealViewModel,key:String,close:()->Unit) {
     val error=when {
         stale -> tr("Deal changed. Reopen this field.","Сделка изменилась. Откройте поле заново.")
         change?.error==null -> null
+        change.error=="share" -> tr("Enter 0–100%.","Введите значение от 0 до 100 %.")
+        change.error=="count" -> tr("Enter a whole number up to 2,147,483,647.","Введите целое число до 2 147 483 647.")
+        change.error=="lift" -> tr("Sales cannot fall by more than 100%.","Продажи не могут снизиться больше чем на 100 %.")
+        change.error=="duration" -> tr("Enter up to 600 months.","Максимальный срок 600 месяцев.")
+        change.error=="coefficient" -> tr("The coefficient must be at least 1.","Коэффициент должен быть не меньше 1.")
+        change.error=="volume" -> tr("Volume must be positive.","Объём должен быть больше нуля.")
+        change.error=="source" -> tr("Check the import mode.","Проверьте режим расчёта импорта.")
         change.error=="margin" -> tr("Margin must be below 100%.","Маржа должна быть меньше 100 %.")
         change.error=="cost" -> tr("Set a positive cost first.","Сначала задайте положительную себестоимость.")
         change.error=="rate" -> tr("Rate must be between 0 and 1,000%.","Допустимая ставка от 0 до 1 000 %.")
@@ -150,18 +174,18 @@ internal fun PreviewField(vm:BigDealViewModel,key:String,close:()->Unit) {
             }
             OutlinedTextField(raw,{raw=it},modifier=Modifier.fillMaxWidth().focusRequester(focus).testTag("preview_input"),
                 singleLine=true,isError=error!=null && raw!=initial,keyboardOptions=KeyboardOptions(
-                    keyboardType=if(whole)KeyboardType.Number else KeyboardType.Decimal),
-                suffix={Text(when {whole->tr("mo.","мес.");target||key.endsWith("Rate")||key=="fin.rate"->"%"
+                    keyboardType=if(whole || key in countFields)KeyboardType.Number else KeyboardType.Decimal),
+                suffix={Text(when {
+                    whole || key=="pnl.dur" -> tr("mo.","мес.")
+                    key in countFields -> tr("units","шт.")
+                    key=="land.coeff" -> "×"
+                    target || key in shareFields || key in costComponents || key=="promo.simLift" ||
+                        key.endsWith("Rate") || key=="fin.rate" -> "%"
                     else -> vm.selectedCurrency.value })})
             Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
-                if(hint) {
-                    val ru=if(loan) "Сравните выплаты по графику. Для досрочного погашения укажите весь платёж за период. Очистите его, чтобы вернуться к графику."
-                        else "Прибыль на единицу равна цене минус себестоимость. Маржа считается от цены продажи, наценка от себестоимости. Разница долей указана в процентных пунктах."
-                    if(LocalAppLanguage.current!=AppLanguage.RU)
-                        Text(if(loan) "Enter the full periodic payment. Clear it to use the schedule."
-                            else "Unit profit is price less cost. Margin uses price as the denominator, markup uses cost. Rate changes are in percentage points.",fontSize=13.sp)
-                    Text(ru,fontSize=13.sp)
-                }
+                if(hint) GroupHelp(group)
+                if(key in costComponents && base.landedPreview().hasManualCoeffOverride)
+                    Text(tr("This rate replaces the manual coefficient.","При изменении ставки ручной коэффициент будет пересчитан."),fontSize=12.sp)
                 if(custom) TextButton(onClick={raw=""}){ Text(tr("Use scheduled payment","Вернуть платёж по графику")) }
                 if(key=="fin.graceTenure") Text(tr("0 disables grace","0 отключает грейс"),fontSize=12.sp)
                 if(key=="margin.cost" && vm.session.contextFields.value["link.MARGIN_MARKUP"].orEmpty().isNotBlank())
@@ -170,10 +194,11 @@ internal fun PreviewField(vm:BigDealViewModel,key:String,close:()->Unit) {
                     error!=null && (raw!=initial || !target) -> Text(error,color=MaterialTheme.colorScheme.error)
                     change==null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     else -> {
-                        val next = if(loan) change.fields.loanFigures(change.loan) else change.fields.priceFigures()
+                        val next = if(loan) change.fields.loanFigures(change.loan) else change.fields.figures(group)
                         ImpactTable(old,next,tr("Now","Сейчас"),tr("After","Будет"))
                         if(loan && next[Metric.TOTAL]==null) Text(tr("Enter loan amount and term.","Укажите сумму и срок кредита."))
-                        if(!loan && next[Metric.PROFIT]==null) Text(tr("Enter cost and sale price.","Укажите себестоимость и цену продажи."))
+                        if(group in extraGroups)ScenarioNote(group,change.fields,next)
+                        if(group=="margin" && next[Metric.PROFIT]==null) Text(tr("Enter cost and sale price.","Укажите себестоимость и цену продажи."))
                     }
                 }
             }
@@ -195,12 +220,19 @@ internal fun PreviewField(vm:BigDealViewModel,key:String,close:()->Unit) {
 internal fun QuickInputs(vm:BigDealViewModel, module:AppModule, form:Inputs, edit:(String)->Unit) {
     val margin=module==AppModule.MARGIN_MARKUP
     val grace=form["fin.graceEnabled"]=="true"
-    val keys=if(margin) listOf("margin.cost","margin.price",TARGET_MARGIN,TARGET_MARKUP) else
+    val groups=previewGroups[module].orEmpty()
+    val keys=if(groups.any { it in extraGroups }) vm.moduleFields().keys.filter { k->
+        k.substringBefore('.') in groups && (k !in listOf("land.fob","land.target") || k==form.importSource())
+    } else if(margin) listOf("margin.cost","margin.price",TARGET_MARGIN,TARGET_MARKUP) else
         listOf("fin.principal","fin.tenure","fin.downPayment","fin.graceTenure")+
         (if(grace)listOf("fin.graceRate","fin.customGraceMonthly","fin.postGraceRate") else listOf("fin.rate"))+"fin.customMonthly"
     Column {
         Text(tr("Preview changes","Проверить изменения"),fontWeight=FontWeight.Bold)
         keys.forEach { k ->
+            if(k=="fn.leads")Text(tr("Sales funnel","Воронка продаж"),fontWeight=FontWeight.Bold,
+                modifier=Modifier.padding(top=10.dp))
+            if(k=="pnl.fixed")Text(tr("Break-even","Безубыточность"),fontWeight=FontWeight.Bold,
+                modifier=Modifier.padding(top=10.dp))
             val title=when(k) {
                 TARGET_MARGIN -> tr("Target margin, %","Желаемая маржа, %")
                 TARGET_MARKUP -> tr("Target markup, %","Желаемая наценка, %")
@@ -229,7 +261,7 @@ internal fun SavedFigures(deal:SavedDeal):Figures? {
     LaunchedEffect(deal) {
         result.value=withContext(Dispatchers.Default) {
             val f=deal.previewInputs()
-            f.priceFigures() + if(deal.hasFinancingSnapshot) f.loanFigures() else emptyMap()
+            f.priceFigures() + f.extraFigures(extraGroups) + if(deal.hasFinancingSnapshot) f.loanFigures() else emptyMap()
         }
     }
     return result.value
@@ -267,18 +299,18 @@ internal fun ComparePanel(saved:List<SavedDeal>, first:SavedDeal, current:Inputs
         val x=name+" · "+currency
         val y=second.title+" · "+second.currencyCode
         if(reverse)ImpactTable(b,a,y,x,only && same,same) else ImpactTable(a,b,x,y,only && same,same)
-        Text(tr("Shows margin and loan metrics. A dash means unavailable.","Показаны маржа и кредит. Прочерк означает отсутствие данных."),fontSize=12.sp)
+        Text(tr("A dash means unavailable.","Прочерк означает отсутствие данных."),fontSize=12.sp)
         if(current!=null)Text(tr("Includes current edits.","Учтены текущие правки."),fontSize=12.sp)
     }
 }
 
 @Composable
-private fun ReviewedFigures(form:Inputs,margin:Boolean,loan:Boolean):Figures? {
-    val state=remember(form,margin,loan){ mutableStateOf<Figures?>(null) }
-    LaunchedEffect(form,margin,loan) {
+private fun ReviewedFigures(form:Inputs,margin:Boolean,loan:Boolean,groups:Set<String> = extraGroups):Figures? {
+    val state=remember(form,margin,loan,groups){ mutableStateOf<Figures?>(null) }
+    LaunchedEffect(form,margin,loan,groups) {
         state.value=withContext(Dispatchers.Default) {
             val price=if(margin)form.priceFigures() else emptyMap()
-            price + if(loan)form.loanFigures() else emptyMap()
+            price + form.extraFigures(groups) + if(loan)form.loanFigures() else emptyMap()
         }
     }
     return state.value
@@ -288,13 +320,16 @@ private fun ReviewedFigures(form:Inputs,margin:Boolean,loan:Boolean):Figures? {
 internal fun FinancialChanges(keys:List<String>,old:Inputs,now:Inputs) {
     val margin=keys.any { it.startsWith("margin.") }
     val loan=keys.any { it.startsWith("fin.") }
-    if(!margin && !loan)return
-    val a=ReviewedFigures(old,margin,loan)
-    val b=ReviewedFigures(now,margin,loan)
+    val groups=keys.map { it.substringBefore('.') }.intersect(extraGroups)
+    if(!margin && !loan && groups.isEmpty())return
+    val a=ReviewedFigures(old,margin,loan,groups)
+    val b=ReviewedFigures(now,margin,loan,groups)
     val x=old["session.selectedCurrency"].orEmpty()
     val y=now["session.selectedCurrency"].orEmpty()
-    if(a!=null && b!=null)ImpactTable(a,b,tr("Saved","Сохранено")+" "+x,tr("After","Будет")+" "+y,x==y,x==y)
-    else LinearProgressIndicator()
+    if(a!=null && b!=null){
+        ImpactTable(a,b,tr("Saved","Сохранено")+" "+x,tr("After","Будет")+" "+y,x==y,x==y)
+        groups.forEach { ScenarioNote(it,now,b) }
+    } else LinearProgressIndicator()
 }
 
 @Composable
