@@ -1,0 +1,180 @@
+name: Verify NotaBigDeal 2.0.0
+on:
+  push:
+    branches: ['release/notabigdeal-2.0.0-checks']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run Android and Compose suites, including live rate diagnostics
+        env:
+          CHECK_POLICY_RATE_SOURCES: '1'
+        run: |
+          mkdir -p app/src/debug/res/values
+          echo '<resources><string name="default_web_client_id">local-test.apps.googleusercontent.com</string></resources>' > app/src/debug/res/values/ci_sign_in.xml
+          bash gradlew --no-daemon --no-configuration-cache :app:testDebugUnitTest
+      - name: Summarize tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as ET
+          suites=[ET.parse(x).getroot() for x in glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')]
+          totals={k:sum(int(s.attrib[k]) for s in suites) for k in ('tests','failures','skipped','errors')}
+          print('Android suites',len(suites),totals)
+          assert totals['tests']>=255 and not any(totals[k] for k in ('failures','skipped','errors'))
+          PY
+          grep 'Policy source ' app/build/test-results/testDebugUnitTest/TEST-com.example.PolicyRatesRepositoryTest.xml
+  firestore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Exercise rules for two isolated accounts in a demo project
+        run: |
+          npm install --no-save --no-audit --no-fund @firebase/rules-unit-testing@5 firebase@12 firebase-tools@15
+          echo '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8085},"ui":{"enabled":false}}}' > ci-firebase.json
+          ./node_modules/.bin/firebase emulators:exec --config ci-firebase.json --only firestore --project demo-no-project "node --test firestore.test.js"
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Decode google-services.json and release keystore
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          echo "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.jks
+
+      - name: Build signed release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_VERSION_NAME: "2.0.0"
+        run: bash gradlew :app:assembleRelease --no-configuration-cache --no-daemon --stacktrace
+
+      - name: Align, sign (v1+v2+v3), and verify release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          OUT_APK="NotaBigDeal-v2.0.0.apk"
+
+          "$BUILD_TOOLS/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release.apk aligned-release.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.jks \
+            --ks-pass "env:RELEASE_STORE_PASSWORD" \
+            --ks-key-alias "${RELEASE_KEY_ALIAS:-notabigdeal}" \
+            --key-pass "env:RELEASE_KEY_PASSWORD" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$OUT_APK" \
+            aligned-release.apk
+
+          "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 "$OUT_APK" >/dev/null
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --min-sdk-version 21 --verbose --print-certs "$OUT_APK")
+          echo "$VERIFY_OUT"
+          echo "$VERIFY_OUT" | grep -qE "v1 scheme.*: true"
+          echo "$VERIFY_OUT" | grep -qE "v2 scheme.*: true"
+          echo "$VERIFY_OUT" | grep -qE "v3 scheme.*: true"
+
+      - name: Compare signer, application ID and version against the public 1.7.1 APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v1.7.1 --pattern 'NotaBigDeal-v1.7.1.apk'
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          for v in 1.7.1 2.0.0; do
+            f="NotaBigDeal-v$v.apk"
+            "$TOOLS/apksigner" verify --print-certs "$f" | grep 'certificate SHA-256 digest' > "$v.cert"
+            "$TOOLS/aapt" dump badging "$f" > "$v.txt"
+            head -1 "$v.txt"
+            grep -q "package: name='com.aistudio.bigdeal.xvrkqp' " "$v.txt"
+            sha256sum "$f"
+          done
+          diff 1.7.1.cert 2.0.0.cert
+          grep -q "versionName='2.0.0'" 2.0.0.txt
+          grep -q "sdkVersion:'26'" 2.0.0.txt
+          ! grep -q "application-debuggable" 2.0.0.txt || exit 1
+          test "$(awk -F"'" 'NR==1 {print $4}' 2.0.0.txt)" -gt "$(awk -F"'" 'NR==1 {print $4}' 1.7.1.txt)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-2.0.0
+          path: NotaBigDeal-v2.0.0.apk
+          retention-days: 7
+          if-no-files-found: error
+  upgrade:
+    runs-on: ubuntu-latest
+    needs: package
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-2.0.0
+      - name: Launch 1.7.1, update in place, reopen 2.0.0 and verify Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download v1.7.1 --pattern 'NotaBigDeal-v1.7.1.apk'
+          sudo chown "$(id -un)" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64' > sdk.log
+          echo no | avdmanager create avd -n test35 -k 'system-images;android-35;google_apis;x86_64' --force
+          emulator -avd test35 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 > avd.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          for i in {1..120}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent 82
+          pkg=com.aistudio.bigdeal.xvrkqp
+          for v in 1.7.1 2.0.0; do
+            adb install -r "NotaBigDeal-v$v.apk"
+            adb shell dumpsys package "$pkg" > "$v.package"
+            grep -F "versionName=$v" "$v.package"
+            adb logcat -c
+            adb shell am start -W -n "$pkg/com.example.MainActivity"
+            sleep 8
+            adb shell pidof "$pkg"
+            adb logcat -b crash -d > "$v.crash"
+            if grep -F "$pkg" "$v.crash"; then cat "$v.crash"; exit 1; fi
+            adb shell am force-stop "$pkg"
+          done
+          diff <(grep -m1 'firstInstallTime=' 1.7.1.package) <(grep -m1 'firstInstallTime=' 2.0.0.package)
+          echo "In-place upgrade verified"
