@@ -1,62 +1,63 @@
 package com.example.domain.calculator
 
 import com.example.data.model.MarginMarkupState
-import kotlin.math.max
-import kotlin.math.round
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 
 object MarginMarkupSolver {
 
-    private fun r2(value: Double): Double = round(value * 100.0) / 100.0
-
-    /**
-     * Compute from Cost and Selling Price
-     */
+    /** Round once, from decimal inputs, using HALF_EVEN for both displayed percentages. */
     fun fromCostAndPrice(cost: Double, price: Double): MarginMarkupState {
-        val profit = price - cost
-        val marginPct = if (price > 0.0) (profit / price) * 100.0 else 0.0
-        val markupPct = if (cost > 0.0) (profit / cost) * 100.0 else 0.0
-
+        val amount = cost.toBigDecimal()
+        val sale = price.toBigDecimal()
+        val profit = sale - amount
+        val numerator = profit.movePointRight(2)
         return MarginMarkupState(
-            cost = r2(cost),
-            sellingPrice = r2(price),
-            grossProfit = r2(profit),
-            marginPct = r2(marginPct),
-            markupPct = r2(markupPct)
+            cost = amount.rounded(),
+            sellingPrice = sale.rounded(),
+            grossProfit = profit.rounded(),
+            marginPct = if (price > 0) numerator.rounded(sale) else 0.0,
+            markupPct = if (cost > 0) numerator.rounded(amount) else 0.0,
+            calculationMarginPct = if (price > 0) numerator.divide(sale, MathContext.DECIMAL128).toDouble() else 0.0
         )
     }
 
-    /**
-     * Compute from Cost and desired Margin %
-     */
+    private val hundred = BigDecimal(100)
+
+    private fun BigDecimal.rounded(divisor: BigDecimal = BigDecimal.ONE): Double {
+        val result = divide(divisor, 2, RoundingMode.HALF_EVEN).toDouble()
+        require(result.isFinite()) { "Result outside numeric range" }
+        return result
+    }
+
+    /** Selling price = 100 × cost / (100 − margin). Never round the target first. */
     fun fromCostAndMargin(cost: Double, marginPct: Double): MarginMarkupState {
-        val safeMargin = marginPct.coerceIn(-500.0, 99.9)
-        val price = if (safeMargin < 100.0) cost / (1.0 - (safeMargin / 100.0)) else cost * 2.0
-        val profit = price - cost
-        val markupPct = if (cost > 0.0) (profit / cost) * 100.0 else 0.0
-
+        val markup = marginToMarkup(marginPct)
+        val amount = cost.toBigDecimal()
+        val margin = marginPct.toBigDecimal()
+        val divisor = hundred - margin
         return MarginMarkupState(
-            cost = r2(cost),
-            sellingPrice = r2(price),
-            grossProfit = r2(profit),
-            marginPct = r2(safeMargin),
-            markupPct = r2(markupPct)
+            cost = amount.rounded(),
+            sellingPrice = amount.movePointRight(2).rounded(divisor),
+            grossProfit = (amount * margin).rounded(divisor),
+            marginPct = marginPct,
+            markupPct = markup
         )
     }
 
-    /**
-     * Compute from Cost and desired Markup %
-     */
     fun fromCostAndMarkup(cost: Double, markupPct: Double): MarginMarkupState {
-        val price = cost * (1.0 + (markupPct / 100.0))
-        val profit = price - cost
-        val marginPct = if (price > 0.0) (profit / price) * 100.0 else 0.0
-
+        val margin = markupToMargin(markupPct)
+        val amount = cost.toBigDecimal()
+        val profit = (amount * markupPct.toBigDecimal()).movePointLeft(2)
         return MarginMarkupState(
-            cost = r2(cost),
-            sellingPrice = r2(price),
-            grossProfit = r2(profit),
-            marginPct = r2(marginPct),
-            markupPct = r2(markupPct)
+            cost = amount.rounded(),
+            sellingPrice = (amount + profit).rounded(),
+            grossProfit = profit.rounded(),
+            marginPct = margin,
+            markupPct = markupPct,
+            calculationMarginPct = markupPct.toBigDecimal().movePointRight(2)
+                .divide(hundred + markupPct.toBigDecimal(), MathContext.DECIMAL128).toDouble()
         )
     }
 
@@ -64,36 +65,33 @@ object MarginMarkupSolver {
      * Compute from Selling Price and Margin %
      */
     fun fromPriceAndMargin(price: Double, marginPct: Double): MarginMarkupState {
-        val profit = price * (marginPct / 100.0)
-        val cost = price - profit
-        val markupPct = if (cost > 0.0) (profit / cost) * 100.0 else 0.0
-
+        val sale = price.toBigDecimal()
+        val profit = (sale * marginPct.toBigDecimal()).movePointLeft(2)
+        val amount = sale - profit
         return MarginMarkupState(
-            cost = r2(cost),
-            sellingPrice = r2(price),
-            grossProfit = r2(profit),
-            marginPct = r2(marginPct),
-            markupPct = r2(markupPct)
+            cost = amount.rounded(),
+            sellingPrice = sale.rounded(),
+            grossProfit = profit.rounded(),
+            marginPct = marginPct.toBigDecimal().rounded(),
+            markupPct = if (amount.signum() > 0) profit.movePointRight(2).rounded(amount) else 0.0,
+            calculationMarginPct = marginPct
         )
     }
 
-    /**
-     * Direct conversion from Margin % to Markup %
-     * Markup = Margin / (100 - Margin) * 100
-     */
     fun marginToMarkup(marginPct: Double): Double {
-        val diff = 100.0 - marginPct
-        if (diff <= 0.0) return 9999.0
-        return r2((marginPct / diff) * 100.0)
+        require(marginPct.isFinite() && marginPct < 100.0) { "Margin must be below 100%" }
+        val margin = marginPct.toBigDecimal()
+        return margin.movePointRight(2).rounded(hundred - margin)
     }
 
-    /**
-     * Direct conversion from Markup % to Margin %
-     * Margin = Markup / (100 + Markup) * 100
-     */
     fun markupToMargin(markupPct: Double): Double {
-        val denom = 100.0 + markupPct
-        if (denom <= 0.0) return -100.0
-        return r2((markupPct / denom) * 100.0)
+        require(markupPct.isFinite() && markupPct > -100.0) { "Markup must exceed -100%" }
+        val markup = markupPct.toBigDecimal()
+        val result = markup.movePointRight(2).rounded(hundred + markup)
+        if (result < 100.0) return result
+        // Do not display a valid large markup as an impossible target of 100%.
+        val exact = markup.movePointRight(2).divide(hundred + markup, MathContext.DECIMAL128).toDouble()
+        require(exact < 100.0) { "Markup outside numeric range" }
+        return exact
     }
 }

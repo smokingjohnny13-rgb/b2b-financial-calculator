@@ -30,10 +30,10 @@ class BigDealCalculatorsTest {
             churnRatePct = 2.5,
             cac = 4000.0
         )
-        assertEquals(64000.0, metrics.ltv, 0.01)
-        assertEquals(16.0, metrics.ltvCacRatio, 0.01)
+        assertEquals(64000.0, requireNotNull(metrics.ltv), 0.01)
+        assertEquals(16.0, requireNotNull(metrics.ltvCacRatio), 0.01)
         assertEquals(2.5, metrics.monthsToRecoverCac, 0.01)
-        assertEquals(40.0, metrics.avgCustomerLifetimeMonths, 0.01)
+        assertEquals(40.0, requireNotNull(metrics.avgCustomerLifetimeMonths), 0.01)
     }
 
     @Test
@@ -136,7 +136,7 @@ class BigDealCalculatorsTest {
         assertEquals(100000.0, forecast.totalCacInvestment, 0.01)
         assertEquals(12, forecast.monthlyPoints.size)
         assertTrue(forecast.total12MonthRevenue > 0.0)
-        assertTrue(forecast.paybackMonth > 0.0)
+        assertTrue(requireNotNull(forecast.paybackMonth) > 0.0)
         assertTrue(forecast.customerRetention12MoPct > 70.0)
     }
 
@@ -559,7 +559,7 @@ class BigDealCalculatorsTest {
         assertEquals(1479.45, terms.additionalFinancingCost, 0.1)
 
         // Trade Credit APR for 2/10 net 60 = (2 / 98) * (365 / 50) = 14.90%
-        assertEquals(14.90, terms.tradeCreditApr, 0.1)
+        assertEquals(14.90, requireNotNull(terms.tradeCreditApr), 0.1)
     }
 
     @Test
@@ -765,8 +765,10 @@ class BigDealCalculatorsTest {
         assertEquals(2794.52, result.factoringInterestCost, 0.1)
         // Total Cost = 1,500 + 2,794.52 = 4,294.52
         assertEquals(4294.52, result.factoringTotalCost, 0.1)
-        // Price Uplift = 4.29%
-        assertEquals(4.29, result.factoringRequiredPriceUpliftPct, 0.05)
+        // Direct cost share and the gross-up on the new invoice have different bases.
+        assertEquals("4.29", result.factoringCostSharePct.toString())
+        assertEquals("4.49", result.factoringRequiredPriceUpliftPct.toString())
+        assertEquals("104487.23", result.factoringMinimumInvoice.toString())
     }
 
     @Test

@@ -2,6 +2,11 @@
 // Copyright (C) 2026 NotaBigDeal (www.linkedin.com/in/snitkor) — Dual-Licensed: AGPLv3 or Commercial
 package com.example.ui.viewmodel
 
+import com.example.service.DealReport
+import com.example.service.ReportFile
+import com.example.service.ExportFormat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
@@ -103,7 +108,9 @@ class BigDealViewModel(
         hurdleRateProvider = { workingCapital.hurdleCorporateRate.value.toCleanDouble() ?: 0.0 },
         pnlProvider = { workingCapital.pnlModel.value },
         financingSnapshotProvider = ::currentFinancingSnapshot,
-        pnlSnapshotProvider = ::currentPnlSnapshot
+        pnlSnapshotProvider = ::currentPnlSnapshot,
+        modulesProvider = ::moduleInputs,
+        ltvProvider = { workingCapital.ltvMetrics.value }
     )
     val aiExport = AiAndExportDelegate(
         scope = viewModelScope,
@@ -180,6 +187,7 @@ class BigDealViewModel(
     val customLogisticsPct get() = pricing.customLogisticsPct
     val customDutyPct get() = pricing.customDutyPct
     val customVatPct get() = pricing.customVatPct
+    val recoverableVatPct get() = pricing.recoverableVatPct
     val customBrokerPct get() = pricing.customBrokerPct
     val landedCostResult: StateFlow<LandedCostResult> get() = pricing.landedCostResult
 
@@ -332,8 +340,108 @@ class BigDealViewModel(
     val ocrError: MutableStateFlow<String?> get() = aiExport.ocrError
     val isOcrDialogOpen: MutableStateFlow<Boolean> get() = aiExport.isOcrDialogOpen
 
+    // Keep v1's Properties envelope. Older readers ignore workspace metadata.
+    internal fun form(): Map<String, String> {
+        val p = draftStorage.fields(session, financing, pricing, workingCapital, kamVault)
+        return p.stringPropertyNames().filter {
+            (!it.startsWith("session.") || it in setOf("session.dealTitle", "session.clientName",
+                "session.selectedCurrency","session.targetCurrency")) && !it.startsWith("workspace.link.")
+        }.associateWith { p.getProperty(it) }
+    }
+    private fun moduleInputs(): String {
+        val base = draftStorage.encodeModules(financing, pricing, workingCapital, kamVault)
+        val more = java.util.Properties()
+        session.contextFields.value.forEach { (k, v) -> more["workspace.$k"] = v }
+        selectedClientId.value?.takeIf { it.isNotBlank() }?.let { more["workspace.profile"] = it }
+        more["workspace.target"] = targetCurrency.value
+        // Explicit zero and blank have different meanings in a form.
+        exactInputs().forEach { (k,v) -> more["input.$k"] = v.value }
+        return base + java.io.StringWriter().also { more.store(it, null) }.toString()
+    }
+
+    private fun exactInputs() = mapOf(
+        "principal" to principalAmount, "down" to downPayment, "rate" to annualInterestRate,
+        "graceRate" to graceInterestRate, "postRate" to postGraceInterestRate,
+        "revenue" to pnlRevenue, "cogs" to pnlCogs, "opex" to pnlOpex,
+        "investment" to pnlInvestment, "duration" to pnlDurationMonths,
+        "fixed" to fixedCosts, "price" to unitPrice, "cost" to unitCost,
+        "ap" to planFactActualPrice, "av" to planFactActualVolume, "ac" to planFactActualCost,
+        "pp" to planFactPlanPrice, "pv" to planFactPlanVolume, "pc" to planFactPlanCost
+    )
+
+    private fun restoreContext(raw: String) {
+        val p = java.util.Properties()
+        if (raw.startsWith("v1\n") && raw.length <= 131072) {
+            runCatching { p.load(raw.substring(3).reader()) }.onFailure { p.clear() }
+        }
+        session.contextFields.value = p.stringPropertyNames()
+            .filter { it.startsWith("workspace.") && it !in setOf("workspace.profile","workspace.target","workspace.id") }
+            .associate { it.removePrefix("workspace.") to p.getProperty(it) }
+        selectedClientId.value = p.getProperty("workspace.profile")
+        targetCurrency.value = p.getProperty("workspace.target") ?: if (selectedCurrency.value=="USD") "EUR" else "USD"
+        exactInputs().forEach { (k,v) -> p.getProperty("input.$k")?.let { v.value = it } }
+    }
+
+    internal val previous = MutableStateFlow<Map<String,String>>(emptyMap())
+    internal val liveForm = MutableStateFlow<Map<String,String>>(emptyMap())
+    internal val writing = MutableStateFlow(false)
+    internal var originalDeal: SavedDeal? = null
+        private set
+    private var generation = 0L
+    internal fun refreshForm() { liveForm.value = form() }
+
+    internal fun newWorkspace() {
+        loadDeal(SavedDeal(title = "", currencyCode = selectedCurrency.value, moduleInputs = emptyModules))
+        session.openId.value = null
+        originalDeal = null
+        refreshForm()
+        previous.value = liveForm.value
+        session.savedForm = previous.value
+        saveDraftNow()
+    }
+
+    internal fun storeWorkspace(copy: Boolean = false, done: () -> Unit = {}) {
+        if (writing.value || !validForSave()) return
+        val title = dealTitle.value.trim()
+        if (title.isBlank() || title.length > 120 || clientName.value.length > 120) {
+            session.emitLocalized("Check the deal name and client (120 characters).", "Проверьте название и клиента (до 120 знаков).")
+            return
+        }
+        val ticket = generation
+        val id = if (copy) null else session.openId.value
+        if (id != null && !dealRepository.usesCloud && savedDeals.value.none { it.id==id }) {
+            session.emitLocalized("Deal missing. Save a copy.", "Сделка удалена. Сохраните копию.")
+            return
+        }
+        val snapshot = kamVault.attachPlanFact(buildActiveSavedDeal())
+        val frozen = snapshot.copy(id = id ?: snapshot.id, title = title)
+        val inputs = form()
+        writing.value = true
+        viewModelScope.launch {
+            try {
+                val result = dealRepository.saveDeal(frozen)
+                if (ticket != generation) return@launch
+                if (result.isSuccess) {
+                    originalDeal = frozen
+                    session.openId.value = frozen.id
+                    session.savedForm = inputs
+                    previous.value = inputs
+                    refreshForm()
+                    saveDraftNow()
+                    session.emitLocalized("Deal saved", "Сделка сохранена")
+                    if (inputs == liveForm.value) done()
+                } else session.emitLocalized("Save failed. Your edits are still open.", "Сбой сохранения. Правки остались на экране.")
+            } finally { writing.value = false }
+        }
+    }
+
+    // Capture a clean baseline before the session draft is read. Missing fields in
+    // older deals must never fall back to another customer's live inputs.
+    private val emptyModules = moduleInputs()
+
     init {
-        draftStorage.restoreInto(
+        val cleanForm = form()
+        val resumed = draftStorage.restoreInto(
             session = session,
             financing = financing,
             pricing = pricing,
@@ -341,6 +449,14 @@ class BigDealViewModel(
             kamVault = kamVault,
             recalculateAll = ::recalculateAll
         )
+        refreshForm()
+        originalDeal = savedDeals.value.firstOrNull { it.id == session.openId.value }
+        previous.value = if (resumed) session.savedForm ?: cleanForm else liveForm.value
+        viewModelScope.launch {
+            observeWorkspaceChanges()
+                .debounce(70L)
+                .collect { refreshForm() }
+        }
         viewModelScope.launch {
             observeWorkspaceChanges()
                 .debounce(400L)
@@ -370,7 +486,7 @@ class BigDealViewModel(
 
     private fun observeWorkspaceChanges() = merge(
         *listOf(
-            session.negotiation.values, selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
+            session.contextFields, session.negotiation.values, selectedTabIndex, dealTitle, clientName, selectedCurrency, targetCurrency,
             appLanguage, isDarkTheme, isPrivacyModeEnabled, customCurrencies,
             fxCountryRegion, isClientCountryEnabled, fxRateMode, fxSelectedPointId,
             isFxAutoBestEnabled, fxLastUpdatedAt, fxAvailablePoints,
@@ -381,7 +497,7 @@ class BigDealViewModel(
             creditHedgeCostPct, creditExpectedFxShiftPct, creditCurrencyRates, creditAllocations,
             selectedCategory, selectedCountry, fobPriceInput, targetLandedCostInput,
             expressCoeffInput, isLandedReverseMode, customLogisticsPct, customDutyPct,
-            customVatPct, customBrokerPct, marginCostInput, marginPriceInput,
+            recoverableVatPct, customVatPct, customBrokerPct, marginCostInput, marginPriceInput,
             waterfallRsp, waterfallVat, waterfallRetailerMargin, waterfallFrontDiscount,
             waterfallBackBonus, waterfallLogistics, waterfallCogs,
             promoBasePrice, promoUnitCost, promoDiscountPct, promoBaseVolume, promoSimulatedLift,
@@ -683,7 +799,7 @@ class BigDealViewModel(
     fun applyFobLandedCostToMargin(landedCost: Double) = pricing.applyFobLandedCostToMargin(landedCost)
 
     fun transferLandedCostToDeal() {
-        val landed = landedCostResult.value.landedCost
+        val landed = landedCostResult.value.inventoryCost
         val costStr = if (landed > 0.0) session.formatCleanNum(landed) else ""
         dealApprovalCostPrice.value = costStr
 
@@ -720,6 +836,13 @@ class BigDealViewModel(
 
     fun onMarginCostOrPriceChanged(newCost: String? = null, newPrice: String? = null) =
         pricing.onMarginCostOrPriceChanged(newCost, newPrice)
+    internal fun previewPricingTarget(target: Double, isMarkup: Boolean) {
+        // Typing a target without a cost must not write a fictitious zero selling price.
+        if (marginCostInput.value.toCleanDouble() == null) return
+        if (isMarkup) pricing.applyMarkupPercentPreset(target, notify = false)
+        else pricing.applyMarginPercentPreset(target, notify = false)
+    }
+
     fun applyMarginPercentPreset(marginPct: Double) = pricing.applyMarginPercentPreset(marginPct)
     fun applyMarkupPercentPreset(markupPct: Double) = pricing.applyMarkupPercentPreset(markupPct)
 
@@ -731,7 +854,7 @@ class BigDealViewModel(
         val net = wf.netNetPrice
         val cogs = wf.supplierCogs
         val costStr = if (cogs > 0.0) session.formatCleanNum(cogs) else ""
-        val netStr = if (net > 0.0) session.formatCleanNum(net) else ""
+        val netStr = session.formatCleanNum(net)
         onMarginCostOrPriceChanged(newCost = costStr, newPrice = netStr)
         dealApprovalCostPrice.value = costStr
         dealApprovalSellingPrice.value = if (wf.retailerPurchasePrice > 0.0) {
@@ -755,8 +878,10 @@ class BigDealViewModel(
     }
 
     fun applyWaterfallToPnl() {
-        val net = waterfallResult.value.netNetPrice
-        val cogs = waterfallResult.value.supplierCogs
+        // Keep sales and delivery expense separate even when freight exceeds sales.
+        val waterfall = waterfallResult.value
+        val net = waterfall.invoicePrice.toBigDecimal().subtract(waterfall.backBonusAmount.toBigDecimal()).toDouble()
+        val cogs = (waterfall.supplierCogs.toBigDecimal() + waterfall.logisticsCostPerUnit.toBigDecimal()).toDouble()
         unitPrice.value = if (net > 0.0) session.formatCleanNum(net) else ""
         unitCost.value = if (cogs > 0.0) session.formatCleanNum(cogs) else ""
         val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
@@ -816,20 +941,21 @@ class BigDealViewModel(
         val npv = paymentTermsResult.value.netPresentValue
         val vol = dealApprovalVolumeUnits.value.toCleanInt() ?: 0
         if (vol > 0 && npv > 0.0) {
-            val effectiveUnitNetNet = npv / vol
             val d = (dealApprovalDiscountPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
             val b = (dealApprovalBonusPct.value.toCleanDouble() ?: 0.0).coerceIn(0.0, 100.0) / 100.0
-            val logistics = (dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0).coerceAtLeast(0.0)
-            val effFactor = (1.0 - d) * (1.0 - b)
-            val adjustedListPrice = if (effFactor > 0.0) {
-                (effectiveUnitNetNet + logistics) / effFactor
-            } else {
-                effectiveUnitNetNet
+            val logistics = dealApprovalLogisticsCost.value.toCleanDouble() ?: 0.0
+            val factor = (1 - d) * (1 - b)
+            if (factor <= 0.0) {
+                session.emitLocalized("NPV requires positive invoice proceeds", "Для NPV нужен положительный счёт")
+                return
             }
-            session.nominalBaseUnitPriceBeforeNpv = nominalSp
-            val formattedEffectiveSp = session.formatCleanNum(adjustedListPrice)
-            dealApprovalSellingPrice.value = formattedEffectiveSp
-            session.lastAppliedNpvUnitPrice = formattedEffectiveSp.toCleanDouble()
+            val amount = termsDealAmount.value.toCleanDouble() ?: return
+            val imported = session.formatCleanNum((nominalSp * factor - logistics) * vol)
+            val nominal = if (imported.toCleanDouble() == amount) nominalSp else (amount / vol + logistics) / factor
+            dealApprovalFinancingRate.value = termsAnnualRate.value
+            dealApprovalPaymentDays.value = termsDays.value
+            session.nominalBaseUnitPriceBeforeNpv = nominal
+            session.lastAppliedNpvUnitPrice = dealApprovalSellingPrice.value.toCleanDouble() ?: 0.0
             session.lastNpvVolumeUnits = vol
             session.isDealPriceNpvAdjusted = true
             recalculateDealScoring()
@@ -856,8 +982,8 @@ class BigDealViewModel(
         }
         val realCogs = if (scoring.costPrice > 0.0 && scoring.volumeUnits > 0) {
             scoring.costPrice * scoring.volumeUnits
-        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
-            rev * (1.0 - (marginState.value.marginPct / 100.0))
+        } else if (rev > 0.0 && marginState.value.calculationMarginPct > 0.0) {
+            rev * (1.0 - (marginState.value.calculationMarginPct / 100.0))
         } else {
             0.0
         }
@@ -886,15 +1012,15 @@ class BigDealViewModel(
         }
         val tiedUp = if (scoring.costPrice > 0.0 && scoring.volumeUnits > 0) {
             scoring.costPrice * scoring.volumeUnits
-        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
-            rev * (1.0 - (marginState.value.marginPct / 100.0))
+        } else if (rev > 0.0 && marginState.value.calculationMarginPct > 0.0) {
+            rev * (1.0 - (marginState.value.calculationMarginPct / 100.0))
         } else {
             0.0
         }
         val netProfit = if (scoring.totalRevenue > 0.0) {
             scoring.profitAfterCostOfCapital
-        } else if (rev > 0.0 && marginState.value.marginPct > 0.0) {
-            rev * (marginState.value.marginPct / 100.0)
+        } else if (rev > 0.0 && marginState.value.calculationMarginPct > 0.0) {
+            rev * (marginState.value.calculationMarginPct / 100.0)
         } else {
             0.0
         }
@@ -1053,9 +1179,55 @@ class BigDealViewModel(
         )
     }
 
-    fun recalculateDealScoring() = kamVault.recalculateDealScoring()
-    fun submitDealForApproval() = kamVault.submitDealForApproval()
-    fun approveDeal() = kamVault.approveDeal()
+    fun recalculateDealScoring() {
+        val prior = dealScoringResult.value
+        kamVault.recalculateDealScoring()
+        val updated = dealScoringResult.value
+        // Refresh only transferred values that the user has left untouched.
+        if (prior.isNpvAdjusted && updated.isNpvAdjusted && prior.totalRevenue != updated.totalRevenue) {
+            val next = session.formatCleanNum(updated.totalRevenue)
+            if (principalAmount.value.toCleanDouble() == prior.totalRevenue) {
+                principalAmount.value = next
+                updateFinancing()
+            }
+            if (pnlRevenue.value.toCleanDouble() == prior.totalRevenue) {
+                pnlRevenue.value = next
+                updatePnlCalculations()
+            }
+        }
+    }
+    private fun validForSave(): Boolean {
+        val shares = listOf(churnRatePct, grossMarginPct, waterfallVat, waterfallRetailerMargin, waterfallFrontDiscount,
+            waterfallBackBonus, cashGapPrepaidPct, cashGapFactoringAdvancePct, fxHedgedPct, promoDiscountPct,
+            termsCashDiscount, tradeOffAnnualRate, rebateBaseMarginPct, dealApprovalDiscountPct, dealApprovalBonusPct)
+        if (tradeOffDiscountPct.value.isNotBlank() && tradeOffDiscountPct.value.toCleanDouble()?.let { it in 0.0..50.0 } != true) {
+            session.emitLocalized("Trade-off discount must be 0–50%.", "Скидка при сравнении с отсрочкой должна быть от 0 до 50%.")
+            return false
+        }
+        if (shares.any { it.value.isNotBlank() && it.value.toCleanDouble()?.let { n -> n in 0.0..100.0 } != true }) {
+            session.emitLocalized("Check percentages. Shares must be 0–100%.",
+                "Проверьте процентные поля. Доли должны быть от 0 до 100%.")
+            return false
+        }
+        updateFinancing()
+        recalculateDealScoring()
+        val validPnl = with(com.example.domain.calculator.FinancialLimits) {
+            validNumber(pnlDurationMonths.value, MONTHS.toDouble()) &&
+                listOf(pnlCogs, pnlOpex, pnlInvestment, fixedCosts, unitCost).all { validNumber(it.value, MONEY) } &&
+                listOf(pnlRevenue, unitPrice).all { validNumber(it.value.removePrefix("-"), MONEY) }
+        }
+        if (amortization.value.inputError != null || !kamVault.termsValid() || !kamVault.planFactValid() ||
+            !validPnl || (currentFinancingSnapshot().hasData && tenureMonths.value.isBlank()) ||
+            (isGracePeriodEnabled.value && (graceTenureMonths.value.toCleanInt() ?: 0) == 0)) {
+            session.emitLocalized("Check the loan and deal fields before saving.",
+                "Проверьте поля кредита и сделки перед сохранением.")
+            return false
+        }
+        return true
+    }
+
+    fun submitDealForApproval() { if (validForSave()) kamVault.submitDealForApproval() }
+    fun approveDeal() { if (validForSave()) kamVault.approveDeal() }
     fun rejectDeal(reason: String = "") = kamVault.rejectDeal(reason)
     fun selectClient(clientId: String) = kamVault.selectClient(clientId)
     fun saveClientProfile(profile: ClientNegotiationProfile, isNew: Boolean) =
@@ -1077,6 +1249,9 @@ class BigDealViewModel(
         val finPrincipal = principalAmount.value.toCleanDouble() ?: 0.0
         val finRate = annualInterestRate.value.toCleanDouble() ?: 0.0
         val finTenure = tenureMonths.value.toCleanInt() ?: 0
+        // A price transfer alone is not a bank loan and must not invent a one-month term.
+        if (finTenure == 0 && annualInterestRate.value.isBlank() && !isGracePeriodEnabled.value &&
+            downPayment.value.isBlank() && customMonthlyPayment.value.isBlank()) return FinancingSnapshot()
         return FinancingSnapshot(
             principal = finPrincipal,
             annualRatePct = finRate,
@@ -1107,6 +1282,7 @@ class BigDealViewModel(
     )
 
     fun saveCurrentDeal() {
+        if (!validForSave()) return
         val currentScoring = dealScoringResult.value
         val fin = currentFinancingSnapshot()
         val pnlSnap = currentPnlSnapshot()
@@ -1121,8 +1297,8 @@ class BigDealViewModel(
             tenureMonths = fin.tenureMonths,
             frequency = fin.frequency,
             periodicPayment = fin.periodicPayment,
-            ltv = ltvMetrics.value.ltv,
-            ltvCacRatio = ltvMetrics.value.ltvCacRatio,
+            ltv = ltvMetrics.value.ltv ?: 0.0,
+            ltvCacRatio = ltvMetrics.value.ltvCacRatio ?: 0.0,
             marginPct = if (currentScoring.totalRevenue > 0.0) currentScoring.netNetMarginPct else marginState.value.marginPct,
             markupPct = marginState.value.markupPct,
             roiPct = pnlModel.value.roiPct,
@@ -1135,7 +1311,14 @@ class BigDealViewModel(
     }
 
     fun loadDeal(deal: SavedDeal) {
+        generation++
+        session.openId.value = deal.id
+        originalDeal = deal
+        val legacy = deal.moduleInputs.isEmpty()
         session.negotiation.clear()
+        aiExport.resetSessionState()
+        selectedClientId.value = null
+        draftStorage.loadModules(emptyModules, financing, pricing, workingCapital, kamVault)
         dealTitle.value = deal.title
         clientName.value = deal.clientName
         selectedCurrency.value = deal.currencyCode
@@ -1166,7 +1349,7 @@ class BigDealViewModel(
             } else ""
             val gracePayment = deal.financingCustomGracePayment ?: deal.financingCustomPayment
             customGraceMonthlyPayment.value = if (gracePayment > 0.0) session.formatCleanNum(gracePayment) else ""
-        } else if (!deal.hasDealTermsSnapshot && !deal.hasPnlSnapshot && (deal.dealValue > 0.0 || deal.interestRatePct > 0.0 || deal.tenureMonths > 0)) {
+        } else if (legacy && !deal.hasDealTermsSnapshot && !deal.hasPnlSnapshot && (deal.dealValue > 0.0 || deal.interestRatePct > 0.0 || deal.tenureMonths > 0)) {
             principalAmount.value = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
             annualInterestRate.value = if (deal.interestRatePct > 0.0) session.formatCleanNum(deal.interestRatePct) else ""
             tenureMonths.value = if (deal.tenureMonths > 0) deal.tenureMonths.toString() else ""
@@ -1212,14 +1395,14 @@ class BigDealViewModel(
 
             if (deal.dealIsNpvAdjusted && deal.dealSellingPrice > 0.0) {
                 session.nominalBaseUnitPriceBeforeNpv = deal.dealNominalSellingPriceBeforeNpv.takeIf { it > 0.0 } ?: deal.dealSellingPrice
-                session.lastAppliedNpvUnitPrice = deal.dealSellingPrice
+                session.lastAppliedNpvUnitPrice = dealApprovalSellingPrice.value.toCleanDouble()
                 session.lastNpvVolumeUnits = deal.dealVolumeUnits
                 session.isDealPriceNpvAdjusted = true
             } else {
                 clearNominalNpvTracking()
             }
 
-            recalculateDealScoring()
+            kamVault.recalculateDealScoring()
             kamVault.dealApprovalStatus.value = restoredStatus
             kamVault.loadedLegacyDealSummary.value = null
 
@@ -1235,7 +1418,7 @@ class BigDealViewModel(
                 newPrice = if (restoredNetUnit != 0.0) session.formatCleanNum(restoredNetUnit) else ""
             )
 
-            if (!deal.hasPnlSnapshot) {
+            if (legacy && !deal.hasPnlSnapshot) {
                 pnlOpex.value = ""
                 pnlInvestment.value = ""
                 pnlDurationMonths.value = ""
@@ -1268,7 +1451,7 @@ class BigDealViewModel(
                 newCost = if (deal.dealValue > 0.0) session.formatCleanNum(impliedCost) else "",
                 newPrice = if (deal.dealValue > 0.0) session.formatCleanNum(deal.dealValue) else ""
             )
-            if (!deal.hasPnlSnapshot) {
+            if (legacy && !deal.hasPnlSnapshot) {
                 pnlOpex.value = ""
                 pnlInvestment.value = ""
                 pnlDurationMonths.value = ""
@@ -1290,12 +1473,14 @@ class BigDealViewModel(
             dealApprovalPaymentDays.value = ""
             dealApprovalFinancingRate.value = ""
             clearNominalNpvTracking()
-            recalculateDealScoring()
+            kamVault.recalculateDealScoring()
             kamVault.dealApprovalStatus.value = restoredStatus
-            kamVault.loadedLegacyDealSummary.value = if (deal.hasFinancingSnapshot || deal.hasPnlSnapshot) null else deal
+            kamVault.loadedLegacyDealSummary.value = if (!legacy || deal.hasFinancingSnapshot || deal.hasPnlSnapshot) null else deal
         }
 
-        if (deal.hasPnlSnapshot) {
+        // An empty P&L in a versioned record is intentional. Only old totals
+        // need the previous revenue and cost estimates.
+        if (deal.hasPnlSnapshot || !legacy) {
             pnlRevenue.value = if (deal.pnlRevenue != 0.0) session.formatCleanNum(deal.pnlRevenue) else ""
             pnlCogs.value = if (deal.pnlCogs > 0.0) session.formatCleanNum(deal.pnlCogs) else ""
             pnlOpex.value = if (deal.pnlOpex > 0.0) session.formatCleanNum(deal.pnlOpex) else ""
@@ -1316,7 +1501,7 @@ class BigDealViewModel(
             planFactPlanDays.value = if (deal.planFactPlanDays > 0) deal.planFactPlanDays.toString() else ""
             kamVault.restorePlanFactActuals(deal)
             planFactCapitalRate.value = if (deal.planFactCapitalRate > 0.0) session.formatCleanNum(deal.planFactCapitalRate) else ""
-        } else if (deal.hasDealTermsSnapshot) {
+        } else if (deal.hasDealTermsSnapshot && legacy) {
             val scoring = dealScoringResult.value
             planFactPlanIsNpvAdjusted.value = scoring.isNpvAdjusted
             val planUnit = if (scoring.volumeUnits > 0 && scoring.sellingPrice > 0.0) {
@@ -1351,9 +1536,21 @@ class BigDealViewModel(
             planFactActualPenalties.value = ""
             planFactCapitalRate.value = ""
         }
-        updatePlanFactCalculations()
+        val restored = draftStorage.loadModules(deal.moduleInputs, financing, pricing, workingCapital, kamVault)
+        restoreContext(deal.moduleInputs)
+        val legacySummary = kamVault.loadedLegacyDealSummary.value
+        recalculateAll()
+        kamVault.loadedLegacyDealSummary.value = legacySummary
+        refreshForm()
+        previous.value = liveForm.value
+        session.savedForm = previous.value
 
-        if (deal.hasDealTermsSnapshot || deal.hasFinancingSnapshot || deal.hasPnlSnapshot) {
+        if (!restored && (deal.hasDealTermsSnapshot || deal.hasFinancingSnapshot || deal.hasPnlSnapshot)) {
+            session.emitLocalized(
+                "Loaded ${deal.title}. Additional module inputs are unavailable.",
+                "Загружена сделка «${deal.title}». Данные дополнительных модулей недоступны."
+            )
+        } else if (restored || deal.hasDealTermsSnapshot || deal.hasFinancingSnapshot || deal.hasPnlSnapshot) {
             session.emitLocalized(
                 "Loaded scenario: ${deal.title}",
                 "Загружен сценарий: ${deal.title}"
@@ -1388,8 +1585,8 @@ class BigDealViewModel(
                         clientName = clientName.value,
                         currencyCode = activeCurrency.value.code,
                         dealValue = if (currentDealValue > 0.0) currentDealValue else fin.principal,
-                        ltv = ltvMetrics.value.ltv,
-                        ltvCacRatio = ltvMetrics.value.ltvCacRatio,
+                        ltv = ltvMetrics.value.ltv ?: 0.0,
+                        ltvCacRatio = ltvMetrics.value.ltvCacRatio ?: 0.0,
                         marginPct = if (scoringRevenue > 0.0) scoring.netNetMarginPct else marginState.value.marginPct,
                         markupPct = marginState.value.markupPct,
                         roiPct = pnlModel.value.roiPct,
@@ -1403,41 +1600,80 @@ class BigDealViewModel(
         )
     }
 
-    fun exportPdf(context: Context) {
-        aiExport.exportPdf(
-            context = context,
-            deal = buildActiveSavedDeal(),
-            amortization = amortization.value,
-            pnl = pnlModel.value,
-            ltv = ltvMetrics.value,
-            margin = marginState.value,
-            landedCost = landedCostResult.value,
-            dealScoring = dealScoringResult.value,
-            dealStatus = dealApprovalStatus.value,
-            giveGet = giveGetResult.value,
-            tornado = tornadoResult.value,
-            waterfall = waterfallResult.value,
-            cashGap = cashGapResult.value,
-            planFact = planFactResult.value
+    internal val exportChoice = MutableStateFlow<ReportFile?>(null)
+    internal var pendingSave: ReportFile? = null
+
+    internal fun captureReport(): DealReport {
+        val deal = buildActiveSavedDeal()
+        fun entered(vararg fields: StateFlow<String>) = fields.any { it.value.isNotBlank() }
+        val hasPnl = entered(pnlRevenue, pnlCogs, pnlOpex, pnlInvestment, fixedCosts, unitPrice, unitCost)
+        val hasLoan = deal.hasFinancingSnapshot && entered(principalAmount)
+        return DealReport(
+            deal = deal,
+            scoring = dealScoringResult.value.takeIf { entered(dealApprovalSellingPrice, dealApprovalCostPrice, dealApprovalVolumeUnits) },
+            cashGap = cashGapResult.value.takeIf { entered(cashGapRevenue, cashGapCogs) },
+            pnl = pnlModel.value.takeIf { hasPnl },
+            amortization = if (hasLoan) amortization.value.schedule.toList() else emptyList(),
+            planFact = planFactResult.value.takeIf {
+                entered(planFactPlanPrice, planFactPlanVolume, planFactPlanCost, planFactActualPrice,
+                    planFactActualVolume, planFactActualCost, planFactActualPenalties)
+            },
+            pricing = marginState.value.takeIf { entered(marginCostInput, marginPriceInput) },
+            waterfall = waterfallResult.value.takeIf { entered(waterfallRsp, waterfallCogs, waterfallLogistics) },
+            landed = landedCostResult.value.takeIf { entered(fobPriceInput, targetLandedCostInput) },
+            giveGet = giveGetResult.value.takeIf { entered(giveConcessionValue) },
+            tornado = tornadoResult.value.takeIf { hasPnl },
+            loan = amortization.value.takeIf { hasLoan },
+            status = dealApprovalStatus.value
         )
+    }
+
+    internal fun requestExport(format: ExportFormat) {
+        if (format == ExportFormat.REGISTRY) {
+            val saved = savedDeals.value
+            if (saved.isEmpty()) session.emitLocalized("No saved deals to export.", "Нет сохранённых сделок для экспорта.")
+            else exportChoice.value = ReportFile.registry(saved)
+            return
+        }
+        if (!validForSave()) return
+        val report = captureReport()
+        if (report.isEmpty) {
+            session.emitLocalized("Enter deal data before exporting.", "Сначала заполните данные сделки.")
+            return
+        }
+        exportChoice.value = ReportFile.model(format, report)
+    }
+
+    internal fun saveDocument(context: Context, file: ReportFile, uri: android.net.Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { file.save(context, uri) }
+                session.emitLocalized("Document saved", "Документ сохранён")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = e.localizedMessage ?: e.javaClass.simpleName
+                session.emitLocalized("Could not save the document: $reason", "Не удалось сохранить документ. $reason")
+            }
+        }
+    }
+
+    internal fun shareDocument(context: Context, file: ReportFile) {
+        val app = context.applicationContext
+        viewModelScope.launch {
+            try {
+                val chooser = withContext(Dispatchers.IO) { file.chooser(app, file.prepareShare(app)) }
+                context.startActivity(chooser)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = e.localizedMessage ?: e.javaClass.simpleName
+                session.emitLocalized("Could not share the document: $reason", "Не удалось передать документ. $reason")
+            }
+        }
     }
 
     fun exportProductFlyerPdf(context: Context) = aiExport.exportProductFlyerPdf(context)
-
-    fun exportDealCsv(context: Context) {
-        aiExport.exportDealCsv(
-            context = context,
-            deal = buildActiveSavedDeal(),
-            scoring = dealScoringResult.value,
-            cashGap = cashGapResult.value,
-            pnl = pnlModel.value,
-            amortization = amortization.value,
-            planFact = planFactResult.value
-        )
-    }
-
-    fun exportVaultRegistryCsv(context: Context) =
-        aiExport.exportVaultRegistryCsv(context, savedDeals.value)
 
     fun signInWithGoogle(activityContext: Context) {
         if (com.example.util.OfflineMode.strict) return
@@ -1460,6 +1696,8 @@ class BigDealViewModel(
                 dealRepository.resetForSignOut()
                 clientRepository.resetToDefaults()
                 clientRepository.refreshFirestoreInstanceAfterReset()
+                generation++
+                originalDeal = null
                 session.resetSessionMetadata()
                 kamVault.resetApprovalSession()
                 aiExport.resetSessionState()

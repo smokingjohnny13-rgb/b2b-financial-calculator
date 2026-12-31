@@ -189,8 +189,12 @@ class CsvExportServiceTest {
         // Header check
         assertTrue(csv.contains("NotaBigDeal - Deal Vault Portfolio Registry"))
         assertTrue(csv.contains("Total Contracts,2"))
-        assertTrue(csv.contains("Total Portfolio Value,250000.00"))
-        assertTrue(csv.contains("Weighted Average Margin %,37.0%"))
+        assertFalse(csv.contains("Total Portfolio Value,250000.00"))
+        assertFalse(csv.contains("Weighted Average Margin %,37.0%"))
+        assertTrue(csv.contains("Total Portfolio Value,100000.00,USD"))
+        assertTrue(csv.contains("Total Portfolio Value,150000.00,EUR"))
+        assertTrue(csv.contains("Weighted Average Margin %,25.0%,USD"))
+        assertTrue(csv.contains("Weighted Average Margin %,45.0%,EUR"))
 
         // Column line check
         assertTrue(csv.contains("Contract ID,Deal Title,Client Account,Currency,Deal Value,Interest Rate %,Tenure (Mo)"))
@@ -330,5 +334,19 @@ class CsvExportServiceTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun signedWorkingCapitalAndFactoringQuotesSurviveExport() {
+        fun csv(fee: Double, advance: Double = 80.0): String {
+            val result = CashGapEngine.calculate(1000.0, 600.0, 0.0, 90, 10, 5,
+                factoringAdvancePct = advance, factoringFeePct = fee)
+            return CsvExportService.buildActiveDealCsv(SavedDeal(), null, result, null, emptyList())
+        }
+        val example = csv(5.0)
+        assertTrue(example.contains("Net Working Capital (NWC),-112.33,USD,"))
+        assertTrue(example.contains("Required Price Uplift %,5.27,%,"))
+        assertTrue(example.contains("Minimum Invoice,1052.64,USD,"))
+        assertTrue(csv(100.0).contains("Minimum Invoice,Not achievable,"))
+        assertTrue(csv(5.0, 0.0).contains("Minimum Invoice,Not applicable,"))
     }
 }

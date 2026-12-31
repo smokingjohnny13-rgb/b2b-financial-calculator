@@ -41,10 +41,16 @@ object FinancialFormulaGlossary {
             titleRu = "Валовая маржа (%)",
             formulaLatexEn = "Margin % = ((Price - COGS) / Price) × 100%",
             formulaLatexRu = "Маржа % = ((Цена - Себестоимость) / Цена) × 100%",
-            definitionEn = "The percentage of revenue retained as profit after deducting the direct cost of goods or services sold (COGS).",
-            definitionRu = "Доля выручки, остающаяся у компании в виде прибыли после вычета прямой себестоимости проданного товара или услуги.",
-            kamTipEn = "Never confuse Margin with Markup! A 50% discount requires 100% volume increase just to break even. Defend your margin floor vigorously.",
-            kamTipRu = "Никогда не путайте маржу с наценкой! Маржа никогда не может превышать 100%. Скидка 10% при марже 25% требует роста продаж на +67% для компенсации прибыли.",
+            definitionEn = "The percentage of revenue retained as profit after deducting the direct cost of goods or services sold (COGS). The price and cost calculator rounds percentages to two decimals, with exact ties rounded to the nearest even digit.",
+            definitionRu = "Доля выручки, остающаяся у компании в виде прибыли после вычета прямой себестоимости проданного товара или услуги. При расчёте по цене и себестоимости проценты округляются до сотых. Если значение ровно посередине, выбирается чётная сотая.",
+            kamTipEn = "How many units must you sell after a discount to maintain profit? Use this formula and round up to whole units.\n" +
+                "Q × (P − C) / (P × (1 − d) − C)\n" +
+                "Q is the original volume, P the original price, C the variable cost per unit and d the discount as a fraction. Fixed costs stay the same.\n" +
+                "At a price of 100 and a cost of 70, a 10% discount means selling 15 units instead of 10. At 50% off, each unit loses 20. If the new price is at or below cost, selling more units cannot restore the original profit.",
+            kamTipRu = "Сколько нужно продать после скидки, чтобы сохранить прибыль? Рассчитайте объём по формуле и округлите вверх до целых единиц.\n" +
+                "Q × (P − C) / (P × (1 − d) − C)\n" +
+                "Q — исходный объём, P — цена до скидки, C — переменные затраты на единицу, d — скидка в долях единицы. Постоянные расходы не меняются.\n" +
+                "При цене 100 и затратах 70 скидка 10% требует продать 15 единиц вместо 10. При скидке 50% убыток составит 20 на каждой единице. Если новая цена не выше переменных затрат, рост продаж не вернёт прежнюю прибыль.",
             warningEn = "Margin < 15% leaves zero safety buffer for unexpected logistics or warranty costs.",
             warningRu = "Маржа ниже 15% в B2B не оставляет финансового буфера на логистические сбои и валютные колебания."
         ),
@@ -175,14 +181,14 @@ object FinancialFormulaGlossary {
             category = FormulaCategory.PRICING_MARGIN,
             titleEn = "Tornado Profit Leverage (McKinsey)",
             titleRu = "Рычаг чувствительности прибыли (Tornado)",
-            formulaLatexEn = "Price Leverage = Revenue / EBITDA\nVolume Leverage = Gross Profit / EBITDA\nCOGS Leverage = COGS / EBITDA",
-            formulaLatexRu = "Рычаг цены = Выручка / EBITDA\nРычаг объема = Валовая прибыль / EBITDA\nРычаг себестоимости = Себестоимость / EBITDA",
+            formulaLatexEn = "Price leverage = Revenue / |EBITDA|\nVolume leverage = (Revenue − Variable costs) / |EBITDA|\nCOGS leverage = COGS / |EBITDA|",
+            formulaLatexRu = "Рычаг цены = Выручка / |EBITDA|\nРычаг объёма = (Выручка − Переменные затраты) / |EBITDA|\nРычаг себестоимости = Себестоимость / |EBITDA|",
             definitionEn = "DuPont & McKinsey profit sensitivity framework measuring the percentage shift in EBITDA resulting from a 1% independent variation in price, volume, direct costs, or operating expenses.",
             definitionRu = "Модель чувствительности прибыли McKinsey/DuPont, определяющая процентное изменение EBITDA при изменении цены, объема, себестоимости или накладных расходов на 1%.",
-            kamTipEn = "Price is typically 2x to 4x more sensitive than Volume. Never trade a price discount for an equal percentage in volume: a 5% price drop usually requires a 15-25% volume surge to maintain EBITDA.",
-            kamTipRu = "Рычаг цены почти всегда в 2-4 раза сильнее рычага объема. Никогда не соглашайтесь на скидку 5% ради роста объема на те же 5%: для сохранения EBITDA объем должен вырасти на 15-25%!",
-            warningEn = "Discounts hit 100% of the top line, while extra volume only brings unit gross contribution margin.",
-            warningRu = "Скидка срезает 100% чистой маржи с каждого рубля, тогда как дополнительный объем приносит лишь валовую маржу за вычетом себестоимости."
+            kamTipEn = "Check the contribution per unit after a discount before relying on higher volume.",
+            kamTipRu = "Прежде чем давать скидку за объём, проверьте, сколько останется с единицы после переменных затрат.",
+            warningEn = "When variable costs exceed revenue, higher sales increase the loss at the same price.",
+            warningRu = "Если переменные затраты превышают выручку, при той же цене рост объёма увеличит убыток."
         ),
         FormulaItem(
             id = "ccc_factoring_arbitrage",
@@ -193,8 +199,8 @@ object FinancialFormulaGlossary {
             formulaLatexRu = "CCC = DSO + DIO - DPO\nNWC = ДЗ + Запасы - КЗ\nСтоимость факторинга = (Инвойс × Комиссия%) + (Аванс × Ставка% × DSO/365)",
             definitionEn = "Cash Conversion Cycle measures the days cash is tied up in working capital. Factoring unlocks 80-90% immediate cash flow from receivables at an explicit financing fee vs general bank overdraft.",
             definitionRu = "Финансовый цикл CCC показывает дни заморозки денег в оборотном капитале. Факторинг позволяет получить 80-90% денег сразу под комиссию и ставку, заменяя банковский овердрафт.",
-            kamTipEn = "If a retail chain forces 90-day payment terms, factor the invoice immediately and add a +2.5% Price Uplift to protect your net margin from working capital erosion.",
-            kamTipRu = "Если сеть продавливает отсрочку 90 дней, отдайте инвойс на факторинг и заложите к базовой цене компенсационную наценку (Price Uplift) в размере затрат на факторинг.",
+            kamTipEn = "For a proportional cost share f below 1, divide the target by (1 − f). Round the invoice up to cents. Overdraft costs are separate.",
+            kamTipRu = "Если доля расходов на факторинг f меньше 1, разделите целевую сумму на (1 − f). Округлите счёт вверх до копейки. Овердрафт учитывается отдельно.",
             warningEn = "Ensure the factor's recourse rules and fee structure don't exceed your gross margin threshold.",
             warningRu = "Проверяйте условия регресса фактора и годовую ставку APR: при отсрочке 90+ дней факторинг может съесть до трети чистой маржи контракта."
         ),

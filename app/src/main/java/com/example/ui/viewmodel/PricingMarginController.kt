@@ -35,6 +35,7 @@ class PricingMarginController(
     val customLogisticsPct = MutableStateFlow("")
     val customDutyPct = MutableStateFlow("")
     val customVatPct = MutableStateFlow("")
+    val recoverableVatPct = MutableStateFlow("0")
     val customBrokerPct = MutableStateFlow("")
 
     private val _landedCostResult = MutableStateFlow(
@@ -114,7 +115,8 @@ class PricingMarginController(
                 logisticsPct = logPct,
                 dutyPct = dutyPct,
                 vatPct = vatPct,
-                brokerFeesPct = brokerPct
+                brokerFeesPct = brokerPct,
+                recoverableVatPct = recoverableVatPct.value.toCleanDouble()?.takeIf { it in 0.0..100.0 } ?: 0.0
             )
             _landedCostResult.value = result
             fobPriceInput.value = if (result.fobPrice <= 0.0 && targetLandedCostInput.value.isBlank()) {
@@ -129,7 +131,8 @@ class PricingMarginController(
                 logisticsPct = logPct,
                 dutyPct = dutyPct,
                 vatPct = vatPct,
-                brokerFeesPct = brokerPct
+                brokerFeesPct = brokerPct,
+                recoverableVatPct = recoverableVatPct.value.toCleanDouble()?.takeIf { it in 0.0..100.0 } ?: 0.0
             )
             _landedCostResult.value = result
             targetLandedCostInput.value = if (result.landedCost <= 0.0 && fobPriceInput.value.isBlank()) {
@@ -157,6 +160,7 @@ class PricingMarginController(
 
     fun applyCountryTradeProfile(country: CountryTradeProfile) {
         selectedCountry.value = country
+        recoverableVatPct.value = "0"
         customVatPct.value = country.defaultVatPct.toString()
         customDutyPct.value = country.defaultDutyPct.toString()
         customLogisticsPct.value = country.defaultLogisticsPct.toString()
@@ -193,7 +197,7 @@ class PricingMarginController(
     }
 
     fun transferLandedCostToMarginSolver() {
-        applyFobLandedCostToMargin(_landedCostResult.value.landedCost)
+        applyFobLandedCostToMargin(_landedCostResult.value.inventoryCost)
     }
 
     fun applyFobLandedCostToMargin(landedCost: Double) {
@@ -218,25 +222,35 @@ class PricingMarginController(
         _marginState.value = MarginMarkupSolver.fromCostAndPrice(cost, price)
     }
 
-    fun applyMarginPercentPreset(marginPct: Double) {
+    fun applyMarginPercentPreset(marginPct: Double, notify: Boolean = true) {
         val cost = marginCostInput.value.toCleanDouble() ?: 0.0
-        _marginState.value = MarginMarkupSolver.fromCostAndMargin(cost, marginPct)
+        _marginState.value = try {
+            MarginMarkupSolver.fromCostAndMargin(cost, marginPct)
+        } catch (_: IllegalArgumentException) {
+            if (notify) session.emitLocalized("Invalid pricing target", "Недопустимое значение для расчёта цены")
+            return
+        }
         val sp = _marginState.value.sellingPrice
         marginPriceInput.value = session.formatCleanNum(sp)
-        session.emitLocalized(
-            "Target margin ${marginPct.toInt()}% applied (Selling Price: ${session.formatCurrency(sp)})",
-            "Установлена целевая маржа ${marginPct.toInt()}% (Цена продажи: ${session.formatCurrency(sp)})"
+        if (notify) session.emitLocalized(
+            "Target margin ${session.formatCleanNum(marginPct)}% applied (Selling Price: ${session.formatCurrency(sp)})",
+            "Установлена целевая маржа ${session.formatCleanNum(marginPct)}% (Цена продажи: ${session.formatCurrency(sp)})"
         )
     }
 
-    fun applyMarkupPercentPreset(markupPct: Double) {
+    fun applyMarkupPercentPreset(markupPct: Double, notify: Boolean = true) {
         val cost = marginCostInput.value.toCleanDouble() ?: 0.0
-        _marginState.value = MarginMarkupSolver.fromCostAndMarkup(cost, markupPct)
+        _marginState.value = try {
+            MarginMarkupSolver.fromCostAndMarkup(cost, markupPct)
+        } catch (_: IllegalArgumentException) {
+            if (notify) session.emitLocalized("Invalid pricing target", "Недопустимое значение для расчёта цены")
+            return
+        }
         val sp = _marginState.value.sellingPrice
         marginPriceInput.value = session.formatCleanNum(sp)
-        session.emitLocalized(
-            "Target markup ${markupPct.toInt()}% applied (Selling Price: ${session.formatCurrency(sp)})",
-            "Установлена целевая наценка ${markupPct.toInt()}% (Цена продажи: ${session.formatCurrency(sp)})"
+        if (notify) session.emitLocalized(
+            "Target markup ${session.formatCleanNum(markupPct)}% applied (Selling Price: ${session.formatCurrency(sp)})",
+            "Установлена целевая наценка ${session.formatCleanNum(markupPct)}% (Цена продажи: ${session.formatCurrency(sp)})"
         )
     }
 
@@ -261,7 +275,7 @@ class PricingMarginController(
     }
 
     fun importCogsFromLandedCost() {
-        val landed = _landedCostResult.value.landedCost
+        val landed = _landedCostResult.value.inventoryCost
         waterfallCogs.value = if (landed > 0.0) session.formatCleanNum(landed) else ""
         updateWaterfallCalculations()
         session.emitLocalized(

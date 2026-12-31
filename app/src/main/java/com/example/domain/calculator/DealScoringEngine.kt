@@ -36,7 +36,8 @@ object DealScoringEngine {
         financingAnnualRatePct: Double = 0.0,
         languageRu: Boolean = true,
         logisticsCostPerUnit: Double = 0.0,
-        isPriceAlreadyNpvAdjusted: Boolean = false
+        isPriceAlreadyNpvAdjusted: Boolean = false,
+        nominalPriceForNpv: Double? = null
     ): DealScoringResult {
         if (sellingPrice <= 0.0 || volumeUnits <= 0) {
             val emptySummaryRu = "Введите цену продажи, себестоимость и объём для расчёта сделки"
@@ -101,7 +102,15 @@ object DealScoringEngine {
         // 1. Exact Net-Net unit price (preserve negative values if logistics exceed realized invoice price)
         val invoicePriceBd = priceBd.multiply(BigDecimal.ONE.subtract(discFracBd)).max(BigDecimal.ZERO)
         val netInvoicePriceBd = invoicePriceBd.multiply(BigDecimal.ONE.subtract(bonusFracBd))
-        val netNetPriceBd = netInvoicePriceBd.subtract(logisticsBd)
+        // Discount the original cash flow once. Keep the display price out of the computation.
+        val netNetPriceBd = if (isPriceAlreadyNpvAdjusted && nominalPriceForNpv != null) {
+            val nominalNet = bd(nominalPriceForNpv) * (BigDecimal.ONE - discFracBd) *
+                (BigDecimal.ONE - bonusFracBd) - logisticsBd
+            if (nominalNet.signum() > 0) (nominalNet * BigDecimal(365)).divide(
+                BigDecimal(365) + bd(safeRatePct).movePointLeft(2) * safeDays.toBigDecimal(),
+                java.math.MathContext.DECIMAL128
+            ) else nominalNet
+        } else netInvoicePriceBd.subtract(logisticsBd)
         val netNetPrice = netNetPriceBd.toDouble()
         val netInvoicePrice = netInvoicePriceBd.toDouble()
 

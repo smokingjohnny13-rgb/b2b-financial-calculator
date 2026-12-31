@@ -1,7 +1,11 @@
 package com.example.domain.calculator
 
 import kotlin.math.max
-import kotlin.math.pow
+import java.math.MathContext
+import java.math.RoundingMode
+import kotlin.math.expm1
+import kotlin.math.ln
+import kotlin.math.ln1p
 import kotlin.math.round
 
 data class PaymentTermsResult(
@@ -88,22 +92,7 @@ object PaymentTermsEngine {
         val additionalFinancingCost = max(0.0, prolonged.costOfCredit - orig.costOfCredit)
         val effectiveDiscountDelta = prolonged.effectiveDiscountPct - orig.effectiveDiscountPct
 
-        // Annualized Cost of Trade Credit (APR of forgoing early payment discount)
-        // Formula: [Discount% / (100 - Discount%)] * [365 / (ProlongedDays - DiscountDays)]
-        // Undefined when prolongedDays <= cashDiscountTermsDays (no net credit period beyond cash discount window).
-        val netDays = prolongedDays - cashDiscountTermsDays
-        val isTradeCreditAprDefined = netDays > 0 && cashDiscountPct >= 0.0 && cashDiscountPct < 100.0
-        val discFactor = if (cashDiscountPct < 100.0 && cashDiscountPct >= 0.0) cashDiscountPct / (100.0 - cashDiscountPct) else 0.0
-        val tradeCreditApr = if (isTradeCreditAprDefined) {
-            discFactor * (365.0 / netDays.toDouble()) * 100.0
-        } else {
-            0.0
-        }
-        val tradeCreditCompoundEar = if (isTradeCreditAprDefined) {
-            ((1.0 + discFactor).pow(365.0 / netDays.toDouble()) - 1.0) * 100.0
-        } else {
-            0.0
-        }
+        val rates = tradeCreditRates(cashDiscountPct, prolongedDays, cashDiscountTermsDays)
 
         return PaymentTermsProlongation(
             dealAmount = r2(dealAmount),
@@ -115,11 +104,35 @@ object PaymentTermsEngine {
             prolongedCostOfCredit = prolonged.costOfCredit,
             additionalFinancingCost = r2(additionalFinancingCost),
             effectiveDiscountIncreasePts = r2(effectiveDiscountDelta),
-            tradeCreditApr = r2(tradeCreditApr),
-            tradeCreditCompoundEarPct = r2(tradeCreditCompoundEar),
-            isTradeCreditAprDefined = isTradeCreditAprDefined
+            tradeCreditApr = rates.aprPct,
+            tradeCreditCompoundEarPct = rates.earPct
         )
     }
+
+    /** Annual cost of forgoing a discount. The credit period starts at the discount deadline. */
+    fun tradeCreditRates(discountPct: Double, dueDay: Int, discountDay: Int): TradeCreditRates {
+        if (discountDay < 0 || dueDay <= discountDay || discountPct !in 0.0..<100.0) {
+            return TradeCreditRates(null, null)
+        }
+        val days = dueDay - discountDay
+        val discount = discountPct.toBigDecimal()
+        val netPrice = 100.toBigDecimal() - discount
+        val apr = (discount * 36500.toBigDecimal())
+            .divide(netPrice * days.toBigDecimal(), 2, RoundingMode.HALF_EVEN).toDouble()
+        val periodic = discount.divide(netPrice, MathContext.DECIMAL128).toDouble()
+        // Check the range in log space, including the final conversion to percent.
+        val exponent = ln1p(periodic) * 365.0 / days
+        val ear = if (exponent > ln(Double.MAX_VALUE / 100.0)) null else {
+            (expm1(exponent) * 100.0).takeIf { it.isFinite() }?.let {
+                it.toBigDecimal().setScale(2, RoundingMode.HALF_EVEN).toDouble()
+            }?.takeIf { it.isFinite() }
+        }
+        return TradeCreditRates(apr.takeIf { it.isFinite() }, ear)
+    }
+}
+
+data class TradeCreditRates(val aprPct: Double?, val earPct: Double?) {
+    val earOutOfRange: Boolean get() = aprPct != null && earPct == null
 }
 
 data class PaymentTermsProlongation(
@@ -132,7 +145,9 @@ data class PaymentTermsProlongation(
     val prolongedCostOfCredit: Double,
     val additionalFinancingCost: Double,
     val effectiveDiscountIncreasePts: Double,
-    val tradeCreditApr: Double,
-    val tradeCreditCompoundEarPct: Double = tradeCreditApr,
-    val isTradeCreditAprDefined: Boolean = true
-)
+    val tradeCreditApr: Double?,
+    val tradeCreditCompoundEarPct: Double?
+) {
+    val isTradeCreditAprDefined: Boolean get() = tradeCreditApr != null
+    val isTradeCreditEarOutOfRange: Boolean get() = isTradeCreditAprDefined && tradeCreditCompoundEarPct == null
+}

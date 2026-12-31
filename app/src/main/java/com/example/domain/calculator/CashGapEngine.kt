@@ -1,5 +1,7 @@
 package com.example.domain.calculator
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.max
 import kotlin.math.round
 
@@ -34,7 +36,10 @@ data class CashGapResult(
     val factoringTotalCost: Double = 0.0,
     val factoringAprPct: Double = 0.0,
     val factoringNetImmediateCash: Double = 0.0,
-    val factoringRequiredPriceUpliftPct: Double = 0.0,
+    // null when factoring is inapplicable or the target cannot be reached.
+    val factoringRequiredPriceUpliftPct: BigDecimal? = null,
+    val factoringMinimumInvoice: BigDecimal? = null,
+    val factoringCostSharePct: BigDecimal? = null,
     val factoringVsOverdraftSavings: Double = 0.0,
     val isFactoringCheaper: Boolean = false,
     val factoringBridgeOverdraftCost: Double = 0.0,
@@ -61,9 +66,10 @@ object CashGapEngine {
         factoringFeePct: Double = 0.0,
         factoringInterestRatePct: Double = 0.0
     ): CashGapResult {
-        val safeRev = max(0.0, dealRevenue)
-        val safeCogs = max(0.0, cogsTotal)
-        val safePrepaidPct = prepaidPct.coerceIn(0.0, 100.0)
+        fun nonnegative(x: Double) = if (x.isFinite() && x > 0) x else 0.0
+        val safeRev = nonnegative(dealRevenue)
+        val safeCogs = nonnegative(cogsTotal)
+        val safePrepaidPct = nonnegative(prepaidPct).coerceAtMost(100.0)
         val prepayDay0 = safeCogs * (safePrepaidPct / 100.0)
         val supplierBal = max(0.0, safeCogs - prepayDay0)
         val safeDpo = max(0, supplierPayDays)
@@ -90,29 +96,51 @@ object CashGapEngine {
 
         // --- P2: Net Working Capital (NWC) Breakdown ---
         // Only the deferred supplier balance (after Day-0 prepayment) creates Accounts Payable.
-        val ar = safeRev * (safeDso.toDouble() / 365.0)
-        val inv = safeCogs * (safeDio.toDouble() / 365.0)
-        val ap = supplierBal * (safeDpo.toDouble() / 365.0)
-        val nwc = max(0.0, ar + inv - ap)
+        // Keep the sign of operating NWC. Round the sum once, independently of its displayed parts.
+        val year = 365.toBigDecimal()
+        val revenue = safeRev.toBigDecimal()
+        val costs = safeCogs.toBigDecimal()
+        val deferred = costs * (BigDecimal.ONE - safePrepaidPct.toBigDecimal().movePointLeft(2))
+        val receivableDays = revenue * safeDso.toBigDecimal()
+        val inventoryCostDays = costs * safeDio.toBigDecimal()
+        val payableDays = deferred * safeDpo.toBigDecimal()
+        fun annualized(value: BigDecimal) = value.divide(year, 2, RoundingMode.HALF_EVEN).toDouble()
+        val nwc = annualized(receivableDays + inventoryCostDays - payableDays)
 
         // --- P2: Factoring of Accounts Receivable (covering identical cash dates) ---
-        val safeAdvPct = factoringAdvancePct.coerceIn(0.0, 100.0)
-        val safeFeePct = max(0.0, factoringFeePct)
-        val safeFactRate = max(0.0, factoringInterestRatePct) / 100.0
+        val safeAdvPct = nonnegative(factoringAdvancePct).coerceAtMost(100.0)
+        val safeFeePct = nonnegative(factoringFeePct)
+        val safeFactRate = nonnegative(factoringInterestRatePct).toBigDecimal().movePointLeft(2)
 
-        val advanceAmount = safeRev * (safeAdvPct / 100.0)
-        val serviceFee = safeRev * (safeFeePct / 100.0)
-        val factoringInterest = advanceAmount * safeFactRate * (safeDso.toDouble() / 365.0)
-        val totalFactCost = serviceFee + factoringInterest
-
+        // Fee on the invoice, interest on the advance. Keep the 365 denominator
+        // until the final division, including at the boundary where nothing is retained.
+        val advanceShare = safeAdvPct.toBigDecimal().movePointLeft(2)
+        val feeShare = safeFeePct.toBigDecimal().movePointLeft(2)
+        val interestWeight = advanceShare * safeFactRate * safeDso.toBigDecimal()
+        val costWeight = feeShare * year + interestWeight
+        val retainedWeight = year - costWeight
+        val advanceAmount = (revenue * advanceShare).toDouble()
+        val serviceFee = revenue * feeShare
+        val interestDays = revenue * interestWeight
+        val totalCostDays = revenue * costWeight
         val isFactoringApplicable = advanceAmount > 0.0 && safeDso > 0
+        val canRecover = factoringFeePct.isFinite() && factoringInterestRatePct.isFinite() &&
+            isFactoringApplicable && retainedWeight.signum() > 0
+        // Invoice * (1 - cost share) >= original revenue. Round each quote up
+        // independently. The overdraft bridge is not a proportional invoice charge.
+        val minimumInvoice = if (canRecover)
+            (revenue * year).divide(retainedWeight, 2, RoundingMode.CEILING) else null
+        val priceUplift = if (canRecover)
+            costWeight.movePointRight(2).divide(retainedWeight, 2, RoundingMode.CEILING) else null
+        val costSharePct = if (isFactoringApplicable)
+            costWeight.movePointRight(2).divide(year, 2, RoundingMode.HALF_EVEN) else null
+        val totalFactCost = totalCostDays.divide(year, java.math.MathContext.DECIMAL128).toDouble()
         val factApr = if (isFactoringApplicable) {
             (totalFactCost / advanceAmount) * (365.0 / safeDso.toDouble()) * 100.0
         } else {
             0.0
         }
         val netImmediateCash = max(0.0, advanceAmount - totalFactCost)
-        val priceUplift = if (safeRev > 0) (totalFactCost / safeRev) * 100.0 else 0.0
 
         // Timeline bridge overdraft still required alongside factoring:
         // 1) Pre-invoice [0, DIO]: prepayDay0 for DIO days + supplierBal for max(0, DIO - DPO) days.
@@ -156,20 +184,22 @@ object CashGapEngine {
             nominalMarginPct = r2(nominalMarginPct),
             cashAdjustedProfit = r2(cashAdjProfit),
             cashAdjustedMarginPct = r2(cashAdjMarginPct),
-            accountsReceivable = r2(ar),
-            inventoryValue = r2(inv),
-            accountsPayable = r2(ap),
-            netWorkingCapital = r2(nwc),
+            accountsReceivable = annualized(receivableDays),
+            inventoryValue = annualized(inventoryCostDays),
+            accountsPayable = annualized(payableDays),
+            netWorkingCapital = nwc,
             factoringAdvancePct = r2(safeAdvPct),
             factoringFeePct = r2(safeFeePct),
-            factoringInterestRatePct = r2(factoringInterestRatePct),
+            factoringInterestRatePct = r2(nonnegative(factoringInterestRatePct)),
             factoringAdvanceAmount = r2(advanceAmount),
-            factoringServiceFee = r2(serviceFee),
-            factoringInterestCost = r2(factoringInterest),
-            factoringTotalCost = r2(totalFactCost),
+            factoringServiceFee = serviceFee.setScale(2, RoundingMode.HALF_EVEN).toDouble(),
+            factoringInterestCost = annualized(interestDays),
+            factoringTotalCost = annualized(totalCostDays),
             factoringAprPct = r2(factApr),
             factoringNetImmediateCash = r2(netImmediateCash),
-            factoringRequiredPriceUpliftPct = r2(priceUplift),
+            factoringRequiredPriceUpliftPct = priceUplift,
+            factoringMinimumInvoice = minimumInvoice,
+            factoringCostSharePct = costSharePct,
             factoringVsOverdraftSavings = r2(savingsVsOverdraft),
             isFactoringCheaper = isFactoringCheaper,
             factoringBridgeOverdraftCost = r2(bridgeOverdraftCost),

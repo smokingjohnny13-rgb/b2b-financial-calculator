@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.calculator.LtvCalculator
+import com.example.ui.components.invalidShare
 import com.example.ui.components.FinancialInputField
 import com.example.ui.components.MetricCard
 import com.example.ui.i18n.tr
@@ -69,7 +70,9 @@ fun PipelineLtvScreen(
     val marginPct by viewModel.grossMarginPct.collectAsState()
     val churnPct by viewModel.churnRatePct.collectAsState()
     val cac by viewModel.cac.collectAsState()
-    val ltvMetrics by viewModel.ltvMetrics.collectAsState()
+    val calculated by viewModel.ltvMetrics.collectAsState()
+    val ltvMetrics = if (invalidShare(marginPct) || marginPct.isBlank() || arpu.isBlank())
+        calculated.copy(ltv = null, ltvCacRatio = null) else calculated
 
     val leads by viewModel.funnelLeads.collectAsState()
     val mqls by viewModel.funnelMqls.collectAsState()
@@ -81,12 +84,20 @@ fun PipelineLtvScreen(
 
     val (healthLabel, healthColorName) = LtvCalculator.getLtvCacHealthLabel(ltvMetrics.ltvCacRatio)
     val healthColor = when (healthColorName) {
+        "Neutral" -> MaterialTheme.colorScheme.onSurfaceVariant
         "Green" -> EmeraldPrimary
         "Cyan" -> ElectricCyan
         "Amber" -> GoldAccent
         else -> MaterialTheme.colorScheme.error
     }
 
+    val churnMessage = when {
+        churnPct.isBlank() -> tr("Enter monthly churn.", "Введите месячный отток.")
+        ltvMetrics.churnRatePct == null -> null
+        ltvMetrics.churnRatePct == 0.0 -> tr("At zero churn there is no finite lifetime estimate.",
+            "При нулевом оттоке срок жизни клиента не ограничен. Конечную LTV определить нельзя.")
+        else -> null
+    }
     val localizedHealthLabel = when (healthLabel) {
         "Critical (Losing Money)" -> tr("Critical (Loss)", "Критично (Убыток)")
         "Caution (Low Margin)" -> tr("Caution (Low)", "Внимание (Низкий возврат)")
@@ -100,6 +111,7 @@ fun PipelineLtvScreen(
     }
 
     LazyColumn(
+        state = rememberEditorListState(),
         modifier = modifier
             .fillMaxSize()
             .testTag("pipeline_ltv_screen")
@@ -127,6 +139,10 @@ fun PipelineLtvScreen(
             }
         }
 
+        if (churnMessage != null) {
+            item { Text(churnMessage, modifier = Modifier.testTag("ltv_churn_message")) }
+        }
+
         // 1. Two Primary KPI Cards (LTV and LTV:CAC Ratio)
         item {
             Row(
@@ -137,8 +153,10 @@ fun PipelineLtvScreen(
             ) {
                 MetricCard(
                     title = tr("Customer LTV", "LTV Клиента"),
-                    value = viewModel.formatCurrency(ltvMetrics.ltv),
-                    subtitle = "${tr("Lifespan", "Срок жизни")}: ${String.format(Locale.US, "%.1f", ltvMetrics.avgCustomerLifetimeMonths)} ${tr("mo", "мес")}",
+                    value = ltvMetrics.ltv?.let { viewModel.formatCurrency(it) } ?: "—",
+                    subtitle = ltvMetrics.avgCustomerLifetimeMonths?.let {
+                        "${tr("Lifespan", "Срок жизни")}: ${String.format(Locale.US, "%.1f", it)} ${tr("mo", "мес")}"
+                    } ?: "—",
                     icon = Icons.Default.Speed,
                     modifier = Modifier
                         .weight(1f)
@@ -147,10 +165,14 @@ fun PipelineLtvScreen(
                 )
                 MetricCard(
                     title = tr("LTV : CAC Ratio", "Соотношение LTV : CAC"),
-                    value = "${String.format(Locale.US, "%.1f", ltvMetrics.ltvCacRatio)}x",
+                    value = ltvMetrics.ltvCacRatio?.let { String.format(Locale.US, "%.2fx", it) } ?: "—",
                     badgeText = localizedHealthLabel,
                     badgeColor = healthColor,
-                    subtitle = "${tr("Payback", "Окупаемость")}: ${String.format(Locale.US, "%.1f", ltvMetrics.monthsToRecoverCac)} ${tr("mo", "мес")}",
+                    subtitle = when {
+                        cac.isBlank() -> "—"
+                        ltvMetrics.cac == 0.0 -> tr("No investment", "Нет вложений")
+                        else -> "${tr("Payback", "Окупаемость")}: ${String.format(Locale.US, "%.1f", ltvMetrics.monthsToRecoverCac)} ${tr("mo", "мес")}"
+                    },
                     icon = Icons.Default.PieChart,
                     modifier = Modifier
                         .weight(1f)
@@ -202,6 +224,7 @@ fun PipelineLtvScreen(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_ltv_margin"
                         )
                     }
@@ -213,6 +236,8 @@ fun PipelineLtvScreen(
                         FinancialInputField(
                             label = tr("Monthly Churn Rate (%)", "Месячный отток (%)"),
                             value = churnPct,
+                            errorMessage = if (invalidShare(churnPct))
+                                tr("Churn must be 0–100%.", "Отток должен быть от 0 до 100%.") else null,
                             onValueChange = {
                                 viewModel.churnRatePct.value = it
                                 viewModel.updateLtvCalculations()

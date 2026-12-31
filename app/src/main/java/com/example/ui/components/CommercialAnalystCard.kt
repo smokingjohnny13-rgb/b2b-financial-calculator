@@ -74,6 +74,7 @@ fun CommercialAnalystCard(
     onNavigateToTerms: (() -> Unit)? = null,
     onNavigateToMarginSolver: (() -> Unit)? = null
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
 
@@ -189,6 +190,7 @@ fun CommercialAnalystCard(
                         },
                         suffix = "%",
                         modifier = Modifier.weight(0.8f),
+                        boundedPercent = true,
                         testTag = "input_tradeoff_rate"
                     )
                 }
@@ -206,6 +208,9 @@ fun CommercialAnalystCard(
                         },
                         suffix = "%",
                         modifier = Modifier.weight(1f),
+                        errorMessage = if (invalidShare(tradeOffDiscount) ||
+                            (tradeOffDiscount.replace(',', '.').toDoubleOrNull() ?: 0.0) > 50.0)
+                            tr("Enter 0–50%.", "Введите от 0 до 50%.") else null,
                         testTag = "input_tradeoff_discount"
                     )
                     FinancialInputField(
@@ -331,8 +336,7 @@ fun CommercialAnalystCard(
 
                         Button(
                             onClick = {
-                                viewModel.applyTradeOffToTerms()
-                                onNavigateToTerms?.invoke()
+                                if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.COMMERCIAL_MIX,com.example.ui.screens.AppModule.PAYMENT_TERMS) else { viewModel.applyTradeOffToTerms();          onNavigateToTerms?.invoke() }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan),
                             shape = RoundedCornerShape(8.dp),
@@ -861,6 +865,7 @@ fun CommercialAnalystCard(
                         },
                         suffix = "%",
                         modifier = Modifier.weight(0.8f),
+                        boundedPercent = true,
                         testTag = "input_rebate_base_margin"
                     )
                 }

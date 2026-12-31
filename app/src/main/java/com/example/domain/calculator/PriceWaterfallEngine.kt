@@ -73,10 +73,11 @@ object PriceWaterfallEngine {
         val invoicePrice = max(0.0, retailerPurchasePrice - frontDiscountAmount)
 
         val backBonusAmount = invoicePrice * safeBackBonus
-        val netNetPrice = max(0.0, invoicePrice - backBonusAmount - safeLogistics)
+        val netNetPrice = invoicePrice - backBonusAmount - safeLogistics
 
         val supplierGrossProfit = netNetPrice - safeCogs
-        val supplierMarginPct = if (netNetPrice > 0.0) (supplierGrossProfit / netNetPrice) * 100.0 else 0.0
+        val marginBase = if (netNetPrice > 0.0) netNetPrice else invoicePrice - backBonusAmount
+        val supplierMarginPct = if (marginBase > 0.0) supplierGrossProfit / marginBase * 100.0 else 0.0
         val supplierMarkupPct = if (safeCogs > 0.0) (supplierGrossProfit / safeCogs) * 100.0 else 0.0
 
         val totalDeductionPct = if (safeRsp > 0.0) ((safeRsp - netNetPrice) / safeRsp) * 100.0 else 0.0

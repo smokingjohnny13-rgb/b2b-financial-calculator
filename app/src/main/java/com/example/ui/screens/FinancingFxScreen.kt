@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -156,7 +155,7 @@ fun FinancingFxScreen(
     var showFxSourcesPanel by remember { mutableStateOf(false) }
     var activeSubTab by remember(initialSubTab) { mutableStateOf(initialSubTab) }
 
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val fxAmountFmt = remember {
         NumberFormat.getNumberInstance(Locale.US).apply {
@@ -284,7 +283,14 @@ fun FinancingFxScreen(
                             .padding(20.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (amortization.hasGracePeriod) {
+                            if (amortization.inputError != null) {
+                                Text(when (amortization.inputError) {
+                                    "term" -> tr("Use 1–600 whole months. Grace cannot exceed the term.",
+                                        "Укажите от 1 до 600 целых месяцев. Грейс не может превышать срок.")
+                                    "rate" -> tr("Enter a rate from 0 to 1,000%.", "Укажите ставку от 0 до 1 000%.")
+                                    else -> tr("Amounts must be between 0 and 1 trillion.", "Суммы должны быть от 0 до 1 трлн.")
+                                }, color = MaterialTheme.colorScheme.error)
+                            } else if (amortization.hasGracePeriod) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -385,7 +391,9 @@ fun FinancingFxScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "${tr("Payments", "Выплаты")} 1–${amortization.gracePeriodsCount} · ${viewModel.formatCurrency(amortization.totalGracePayments)}",
+                                                text = if (amortization.gracePeriodsCount == 0)
+                                                    tr("No payment due during grace", "Во время грейса платежей нет")
+                                                else "${tr("Payments", "Выплаты")} 1–${amortization.gracePeriodsCount} · ${viewModel.formatCurrency(amortization.totalGracePayments)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontSize = 9.sp
@@ -884,6 +892,16 @@ fun FinancingFxScreen(
                                 )
                             }
 
+                            if (frequency == PaymentFrequency.WEEKLY || frequency == PaymentFrequency.BIWEEKLY) {
+                                Text(tr("Estimate without dates. One year equals 52 weeks or 26 two-week periods.",
+                                    "Расчёт без дат. В году принято 52 недели или 26 двухнедельных периодов."),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (amortization.hasFractionalPeriods) {
+                                Text(tr("Interest is prorated by time at each rate. Any remaining principal is due at maturity.",
+                                    "Проценты начисляются пропорционально времени по каждой ставке. Остаток долга погашается в конце срока."),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             if (!amortization.hasGracePeriod) {
                                 PolicyRatesButton(loanCurrency = activeCurrency.code) { rate ->
                                     viewModel.applyPolicyRate(LoanRateField.ANNUAL, rate)

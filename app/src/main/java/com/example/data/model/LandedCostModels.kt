@@ -113,5 +113,7 @@ data class LandedCostResult(
     val isReverseCalculation: Boolean = false,
     val componentCoefficient: Double = coefficient,
     val manualCoeffAdjustmentAmount: Double = 0.0,
-    val hasManualCoeffOverride: Boolean = false
+    val hasManualCoeffOverride: Boolean = false,
+    val recoverableVat: Double = 0.0,
+    val inventoryCost: Double = landedCost
 )

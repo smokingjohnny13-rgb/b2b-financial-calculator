@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +45,8 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.example.ui.i18n.AppLanguage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,7 +100,7 @@ fun FinancialFormulaDialog(
         FormulaCategory.RISK_GOVERNANCE to tr("Risk & ROIC", "Риски и ROIC")
     )
 
-    val filteredItems = remember(searchQuery, selectedCategoryIndex) {
+    val filteredItems = remember(searchQuery, selectedCategoryIndex, lang) {
         val selectedCat = categories[selectedCategoryIndex].first
         FinancialFormulaGlossary.ITEMS.filter { item ->
             val matchCat = selectedCat == null || item.category == selectedCat
@@ -361,6 +365,7 @@ private fun FormulaDetailCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -464,10 +469,26 @@ private fun FormulaDetailCard(
                 }
                 Text(
                     text = item.kamTip(lang),
+                    modifier = Modifier.testTag("formula_tip_${item.id}"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     lineHeight = 18.sp
                 )
+                if (lang == AppLanguage.EN && item.id == "gross_margin") {
+                    var showRussian by remember(item.id) { mutableStateOf(false) }
+                    TextButton(
+                        onClick = { showRussian = !showRussian },
+                        modifier = Modifier.testTag("toggle_tip_ru")
+                    ) {
+                        Text(if (showRussian) "Скрыть перевод" else "Подсказка на русском")
+                    }
+                    if (showRussian) Text(
+                        text = item.kamTipRu,
+                        modifier = Modifier.testTag("formula_tip_ru"),
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 18.sp
+                    )
+                }
             }
         }
 

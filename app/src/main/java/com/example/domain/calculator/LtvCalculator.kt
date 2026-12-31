@@ -15,26 +15,18 @@ object LtvCalculator {
     fun calculate(
         arpu: Double,
         grossMarginPct: Double,
-        churnRatePct: Double,
+        churnRatePct: Double?,
         cac: Double
     ): LtvMetrics {
         val safeMarginRate = max(0.0, grossMarginPct / 100.0)
-        val safeChurnRate = if (churnRatePct > 0.0) churnRatePct / 100.0 else 0.0
         val safeCac = max(0.0, cac)
         val safeArpu = max(0.0, arpu)
-
-        val customerLifetimeMonths = if (safeChurnRate > 0.0) 1.0 / safeChurnRate else 0.0
-        val ltv = if (safeChurnRate > 0.0) {
-            (safeArpu * safeMarginRate) / safeChurnRate
-        } else {
-            0.0
-        }
-
-        val ltvCacRatio = if (safeCac > 0.0) {
-            ltv / safeCac
-        } else {
-            0.0
-        }
+        // Blank, invalid and zero churn all preclude a finite lifetime estimate.
+        // Keep the original churn for the UI so it can distinguish these cases.
+        val rate = churnRatePct?.takeIf { it > 0.0 && it <= 100.0 }?.div(100.0)
+        val customerLifetimeMonths = rate?.let { 1.0 / it }?.takeIf { it.isFinite() }
+        val ltv = customerLifetimeMonths?.let { safeArpu * safeMarginRate * it }?.takeIf { it.isFinite() }
+        val ltvCacRatio = ltv?.takeIf { safeCac > 0.0 }?.let { it / safeCac }?.takeIf { it.isFinite() }
 
         val monthlyMarginContribution = safeArpu * safeMarginRate
         val monthsToRecoverCac = if (monthlyMarginContribution > 0.0) {
@@ -46,7 +38,7 @@ object LtvCalculator {
         return LtvMetrics(
             arpu = safeArpu,
             grossMarginPct = grossMarginPct,
-            churnRatePct = churnRatePct,
+            churnRatePct = churnRatePct?.takeIf { it in 0.0..100.0 },
             cac = safeCac,
             ltv = ltv,
             ltvCacRatio = ltvCacRatio,
@@ -58,8 +50,9 @@ object LtvCalculator {
     /**
      * Benchmark health evaluation for LTV:CAC
      */
-    fun getLtvCacHealthLabel(ratio: Double): Pair<String, String> {
+    fun getLtvCacHealthLabel(ratio: Double?): Pair<String, String> {
         return when {
+            ratio == null -> Pair("—", "Neutral")
             ratio < 1.0 -> Pair("Critical (Losing Money)", "Red")
             ratio < 3.0 -> Pair("Caution (Low Margin)", "Amber")
             ratio in 3.0..5.0 -> Pair("Healthy (B2B Ideal)", "Green")

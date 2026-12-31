@@ -494,7 +494,7 @@ private fun ModulesDirectoryView(
                                     if (planFact.netProfitDelta >= 0) EmeraldInk else MaterialTheme.colorScheme.error
                             }
                         AppModule.SAAS_LTV_FUNNEL ->
-                            "LTV/CAC ${String.format(Locale.US, "%.1fx", ltv.ltvCacRatio)}" to CyanInk
+                            (ltv.ltvCacRatio?.let { String.format(Locale.US, "LTV/CAC %.1fx", it) } ?: "LTV/CAC —") to CyanInk
                     }
 
                     ModuleLaunchTile(
@@ -641,6 +641,7 @@ private fun SingleModuleWorkspace(
     onNavigateToVault: () -> Unit
 ) {
     val activeCurrency by viewModel.activeCurrency.collectAsState()
+    val review = LocalMoveReview.current
     val tornadoResult by viewModel.tornadoResult.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -745,6 +746,7 @@ private fun SingleModuleWorkspace(
 
             else -> {
                 LazyColumn(
+                    state = rememberEditorListState(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -777,12 +779,26 @@ private fun SingleModuleWorkspace(
                                 HurdleRoicGuardrailCard(viewModel = viewModel)
                             }
                             AppModule.COHORT_ROI -> RoiPnlModeler(
+                                savedInputs = viewModel.session.contextFields.value,
+                                onField = viewModel.session::tag,
                                 initialCac = viewModel.cac.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 initialLtv = viewModel.ltvMetrics.value.ltv,
-                                initialChurnRatePct = viewModel.churnRatePct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
+                                initialChurn = viewModel.churnRatePct.value,
+                                initialArpu = viewModel.arpu.value,
                                 initialGrossMarginPct = viewModel.grossMarginPct.value.replace(',', '.').toDoubleOrNull() ?: 0.0,
                                 currencySymbol = activeCurrency.symbol,
-                                onApplyForecastToPnl = { forecast -> viewModel.applyRoiPnlForecast(forecast) },
+                                onApplyForecastToPnl = { forecast ->
+                                    if (review == null) viewModel.applyRoiPnlForecast(forecast)
+                                    else {
+                                        val inputs=viewModel.session.contextFields.value
+                                        listOf("cac" to viewModel.cac.value,"arpu" to viewModel.arpu.value,
+                                            "churn" to viewModel.churnRatePct.value,"grossMargin" to viewModel.grossMarginPct.value,
+                                            "ltv" to (viewModel.ltvMetrics.value.ltv?.toString()?:"")).forEach { (k,v) ->
+                                            if ("cohort.$k" !in inputs) viewModel.session.tag("cohort.$k",v)
+                                        }
+                                        review(AppModule.COHORT_ROI, AppModule.PNL_BREAKEVEN)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             AppModule.TORNADO -> TornadoSensitivityCard(

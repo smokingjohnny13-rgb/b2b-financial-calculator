@@ -171,6 +171,25 @@ private fun MemoryEditor(vm: BigDealViewModel, book: NegotiationBook?, focus: In
     var editing by rememberSaveable { mutableStateOf(book == null) }
     var annotate by rememberSaveable { mutableIntStateOf(-1) }
     var pending by remember { mutableStateOf<NegotiationRound?>(null) }
+    var selectedRound by remember { mutableStateOf<Int?>(null) }
+    selectedRound?.let { index ->
+        val quote = book?.rounds?.getOrNull(index)?.quote
+        if(quote!=null) AlertDialog(
+            onDismissRequest={selectedRound=null},
+            title={Text(tr("To KAM corridor","В коридор КАМ")+" · #"+index)},
+            text={Text(book!!.client+" · "+currency+"\n"+tr("Shelf price","Цена")+"  "+
+                vm.kamBaseShelfPrice.value.ifBlank{"—"}+" → "+quote.price.toPlainString()+"\n"+
+                tr("Cost","Себестоимость")+"  "+vm.kamBaseCogs.value.ifBlank{"—"}+" → "+quote.cost.toPlainString())},
+            confirmButton={TextButton(onClick={
+                vm.kamBaseShelfPrice.value=quote.price.toPlainString()
+                vm.kamBaseCogs.value=quote.cost.toPlainString()
+                vm.updateKamCorridor()
+                vm.refreshForm()
+                selectedRound=null
+            }){Text(tr("Apply","Применить"))}},
+            dismissButton={TextButton(onClick={selectedRound=null}){Text(tr("Cancel","Отмена"))}}
+        )
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var decision by remember { mutableStateOf<Pair<Int, RoundState>?>(null) }
     fun model(index: Int) {
@@ -308,6 +327,9 @@ private fun MemoryEditor(vm: BigDealViewModel, book: NegotiationBook?, focus: In
             if (r.get.isNotBlank()) Text(tr("Get", "Получаем") + " · " + r.get)
             if (r.status == RoundState.ACCEPTED && q.difference(before[i]).signum() < 0 && r.get.isBlank() && r.terms.promised == null && r.terms.outcome == Delivery.UNKNOWN)
                 Text(tr("No return commitment recorded", "Встречное обязательство не указано"), color = MaterialTheme.colorScheme.error)
+            if (currency==vm.selectedCurrency.value && book.client==vm.clientName.value.trim()) {
+                TextButton(onClick={selectedRound=i}){Text(tr("Use price and cost in KAM","Передать цену и затраты в КАМ"))}
+            }
             QuoteResult(q, currency, book.floor, null, before[i].takeIf { i > 0 })
             if (!book.closed && r.status == RoundState.PROPOSED && !book.resolved(i)) {
                 Row {

@@ -1,6 +1,7 @@
 package com.example.domain.calculator
 
-import kotlin.math.ceil
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.max
 import kotlin.math.round
 
@@ -34,15 +35,18 @@ data class GiveGetResult(
     val concessionFinancialCost: Double,
     val postConcessionMarginPct: Double,
     val marginErosionPp: Double,
-    val requiredVolumeLiftUnits: Int,
+    val requiredVolumeLiftUnits: Long,
     val requiredVolumeLiftPct: Double,
-    val newTargetVolumeUnits: Int,
+    val newTargetVolumeUnits: Long,
     val requiredPriceCompensationPct: Double,
     val requiredBonusCutPct: Double,
     val requiredPaymentTermsReductionDays: Int,
     val counterTrades: List<GiveGetCounterTrade>,
     val negotiationScriptEn: String,
-    val negotiationScriptRu: String
+    val negotiationScriptRu: String,
+    val minimumListPrice: BigDecimal? = null,
+    val volumeFeasible: Boolean = false,
+    val volumeOutOfRange: Boolean = false
 )
 
 object GiveGetEngine {
@@ -62,7 +66,8 @@ object GiveGetEngine {
         currentPaymentDays: Int = 0,
         waccRatePct: Double = 0.0,
         concessionType: GiveConcessionType = GiveConcessionType.PAYMENT_DEFERRAL,
-        concessionValue: Double = 0.0
+        concessionValue: Double = 0.0,
+        logisticsPerUnit: Double = 0.0
     ): GiveGetResult {
         if (sellingPrice <= 0.0 || baseVolume <= 0) {
             return GiveGetResult(
@@ -78,7 +83,7 @@ object GiveGetEngine {
                 marginErosionPp = 0.0,
                 requiredVolumeLiftUnits = 0,
                 requiredVolumeLiftPct = 0.0,
-                newTargetVolumeUnits = max(0, baseVolume),
+                newTargetVolumeUnits = max(0, baseVolume).toLong(),
                 requiredPriceCompensationPct = 0.0,
                 requiredBonusCutPct = 0.0,
                 requiredPaymentTermsReductionDays = 0,
@@ -87,109 +92,94 @@ object GiveGetEngine {
                 negotiationScriptRu = "Заполните цену, себестоимость и объём в сделке для расчёта размена Give-Get."
             )
         }
-        val safePrice = max(0.0, sellingPrice)
-        val safeCogs = max(0.0, cogs)
-        val safeVolume = max(0, baseVolume)
-        val safeDisc = currentDiscountPct.coerceIn(0.0, 50.0) / 100.0
-        val safeBonus = currentBonusPct.coerceIn(0.0, 50.0) / 100.0
-        val safeDays = max(0, currentPaymentDays)
-        val safeWacc = max(0.0, waccRatePct) / 100.0
+        // Scale all unit contributions by 365. No interim rounding of rates or contributions.
+        val year = BigDecimal.valueOf(365)
+        val one = BigDecimal.ONE
+        val zero = BigDecimal.ZERO
+        val safeVolume = baseVolume
+        val quantity = safeVolume.toBigDecimal()
+        val price = sellingPrice.toBigDecimal()
+        val cost = max(0.0, cogs).toBigDecimal() + max(0.0, logisticsPerUnit).toBigDecimal()
+        val disc = currentDiscountPct.coerceIn(0.0, 100.0).toBigDecimal().movePointLeft(2)
+        val bonus = currentBonusPct.coerceIn(0.0, 100.0).toBigDecimal().movePointLeft(2)
+        val wacc = max(0.0, waccRatePct).toBigDecimal().movePointLeft(2)
         val safeVal = max(0.0, concessionValue)
-
-        val netNetPrice = safePrice * (1.0 - safeDisc) * (1.0 - safeBonus)
-        val baseRevenue = netNetPrice * safeVolume
-        val unitContribution = netNetPrice - safeCogs
-        val baseGrossProfit = unitContribution * safeVolume
-        val baseMarginPct = if (netNetPrice > 0.0) (unitContribution / netNetPrice) * 100.0 else 0.0
-
-        val concessionFinancialCost: Double
-        val newUnitContribution: Double
-
-        when (concessionType) {
-            GiveConcessionType.PAYMENT_DEFERRAL -> {
-                val extraDays = safeVal
-                concessionFinancialCost = baseRevenue * safeWacc * (extraDays / 365.0)
-                newUnitContribution = unitContribution
-            }
-            GiveConcessionType.PRICE_DISCOUNT -> {
-                val extraDiscRate = safeVal.coerceIn(0.0, 50.0) / 100.0
-                val totalDiscRate = (safeDisc + extraDiscRate).coerceAtMost(0.99)
-                val newInvoice = safePrice * (1.0 - totalDiscRate)
-                val newNetNet = max(0.0, newInvoice * (1.0 - safeBonus))
-                concessionFinancialCost = (netNetPrice - newNetNet) * safeVolume
-                newUnitContribution = newNetNet - safeCogs
-            }
-            GiveConcessionType.RETRO_BONUS -> {
-                val extraBonusRate = safeVal.coerceIn(0.0, 50.0) / 100.0
-                val newNetNet = max(0.0, netNetPrice * (1.0 - extraBonusRate))
-                concessionFinancialCost = (netNetPrice - newNetNet) * safeVolume
-                newUnitContribution = newNetNet - safeCogs
-            }
-            GiveConcessionType.FREIGHT_DELIVERY -> {
-                val freightPerUnit = safeVal
-                concessionFinancialCost = freightPerUnit * safeVolume
-                newUnitContribution = unitContribution - freightPerUnit
-            }
-            GiveConcessionType.LISTING_FEE -> {
-                concessionFinancialCost = safeVal
-                newUnitContribution = unitContribution
-            }
-        }
-
-        // Breakeven Volume Lift (only finite if post-concession contribution per unit is positive)
-        val isVolumeLiftViable = newUnitContribution > 0.0001
-        val requiredVolumeLiftUnits = if (isVolumeLiftViable) {
-            ceil(concessionFinancialCost / newUnitContribution).toInt()
-        } else 0
-        val requiredVolumeLiftPct = (requiredVolumeLiftUnits.toDouble() / safeVolume.toDouble()) * 100.0
-        val newTargetVolume = safeVolume + requiredVolumeLiftUnits
-
-        // Price Compensation % on base price
-        val reqPriceCompPct = if (baseRevenue > 0.0) (concessionFinancialCost / baseRevenue) * 100.0 else 0.0
-
-        // Bonus clawback % applied to invoice price base: invoice * V = baseRevenue / (1 - safeBonus)
-        val reqBonusCutPct = reqPriceCompPct * (1.0 - safeBonus)
-
-        // Payment Terms reduction equivalent
-        val dailyCapitalCost = baseRevenue * (safeWacc / 365.0)
-        val reqPaymentReductionDays = if (dailyCapitalCost > 0.0) ceil(concessionFinancialCost / dailyCapitalCost).toInt() else 0
-
-        // Margin Impact (discount & retro-bonus reduce net-net revenue as well as profit)
-        val postConcessionRevenue = when (concessionType) {
-            GiveConcessionType.PRICE_DISCOUNT, GiveConcessionType.RETRO_BONUS ->
-                max(0.0, baseRevenue - concessionFinancialCost)
-            else -> baseRevenue
-        }
-        val postConcessionProfit = baseGrossProfit - concessionFinancialCost
-        val postConcessionMarginPct = if (postConcessionRevenue > 0.0) (postConcessionProfit / postConcessionRevenue) * 100.0 else 0.0
+        fun extra(type: GiveConcessionType) = if (concessionType == type) safeVal.toBigDecimal() else zero
+        val invoice = price * (one - disc) * (one - bonus)
+        val front = (one - disc - extra(GiveConcessionType.PRICE_DISCOUNT).movePointLeft(2)).max(zero)
+        val rebate = (one - bonus) * (one - extra(GiveConcessionType.RETRO_BONUS).movePointLeft(2)).max(zero)
+        val after = price * front * rebate
+        val freight = extra(GiveConcessionType.FREIGHT_DELIVERY)
+        val listing = extra(GiveConcessionType.LISTING_FEE)
+        val days = extra(GiveConcessionType.PAYMENT_DEFERRAL)
+        val retain = year - wacc * days
+        val before365 = (invoice - cost) * year
+        val after365 = after * retain - (cost + freight) * year
+        val loss365 = (before365 - after365) * quantity + listing * year
+        val lift = if (after365.signum() > 0) loss365.divide(after365, 0, RoundingMode.CEILING) else null
+        val target = lift?.add(quantity)
+        val outOfRange = target != null && target > Long.MAX_VALUE.toBigDecimal()
+        val isVolumeLiftViable = target != null && !outOfRange
+        val newTargetVolume = if (isVolumeLiftViable) target!!.longValueExact() else 0L
+        val requiredVolumeLiftUnits = if (isVolumeLiftViable) newTargetVolume - safeVolume else 0L
+        val requiredVolumeLiftPct = requiredVolumeLiftUnits * 100.0 / safeVolume
+        // At original volume the new list price must also fund all percentage deductions.
+        val priceFactor = front * rebate * retain * quantity
+        val minimumPrice = if (priceFactor.signum() > 0)
+            ((invoice + freight) * quantity + listing).multiply(year)
+                .divide(priceFactor, 2, RoundingMode.CEILING) else null
+        val reqPriceCompPct = minimumPrice?.let {
+            (it - price).movePointRight(2).divide(price, 2, RoundingMode.CEILING).toDouble()
+        } ?: 0.0
+        val bonusBase = price * front * quantity * retain
+        val reqBonusCutPct = if (bonusBase.signum() > 0)
+            loss365.movePointRight(2).divide(bonusBase, 2, RoundingMode.CEILING).toDouble() else 0.0
+        val canCut = bonusBase.signum() > 0 && loss365 <= bonusBase * (one - rebate)
+        val daily = after * quantity * wacc
+        val shorter = if (daily.signum() > 0) loss365.divide(daily, 0, RoundingMode.CEILING) else null
+        val canShorten = shorter != null && shorter <= currentPaymentDays.toBigDecimal() + days &&
+            shorter <= Int.MAX_VALUE.toBigDecimal()
+        val reqPaymentReductionDays = if (canShorten) shorter!!.intValueExact() else 0
+        val netNetPrice = (invoice - max(0.0, logisticsPerUnit).toBigDecimal()).toDouble()
+        val baseRevenue = (invoice * quantity).toDouble()
+        val unitContribution = (invoice - cost).toDouble()
+        val baseMarginPct = if (invoice.signum() > 0) unitContribution / invoice.toDouble() * 100.0 else 0.0
+        val concessionFinancialCost = loss365.divide(year, 2, RoundingMode.HALF_UP).toDouble()
+        val postConcessionMarginPct = if (after.signum() > 0)
+            (after365 * quantity - listing * year).movePointRight(2)
+                .divide(after * quantity * year, 10, RoundingMode.HALF_UP).toDouble() else 0.0
         val marginErosionPp = baseMarginPct - postConcessionMarginPct
+        val priceEn = minimumPrice?.let { "Minimum list price ${it.toPlainString()} (+${"%.2f".format(reqPriceCompPct)}%)" }
+            ?: "A higher price cannot cover the concession"
+        val priceRu = minimumPrice?.let { "Минимальная цена ${it.toPlainString()} (+${"%.2f".format(reqPriceCompPct)}%)" }
+            ?: "Повышения цены недостаточно"
 
         val counterTrades = listOf(
             GiveGetCounterTrade(
                 id = "volume_lift",
                 titleEn = "Contracted Volume Lift",
                 titleRu = "Увеличение объёма закупки",
-                valueHeadlineEn = if (isVolumeLiftViable) "+${requiredVolumeLiftUnits} units (+${"%.1f".format(requiredVolumeLiftPct)}%)" else "Infeasible (Unit Margin <= 0)",
-                valueHeadlineRu = if (isVolumeLiftViable) "+${requiredVolumeLiftUnits} шт. (+${"%.1f".format(requiredVolumeLiftPct)}%)" else "Невозможно (убыток на ед.)",
-                descriptionEn = if (isVolumeLiftViable) "Increase total contract volume from ${safeVolume} to ${newTargetVolume} units to keep EBITDA neutral." else "Post-concession unit margin is non-positive; extra volume increases losses. Use price indexation or rebate cuts instead.",
-                descriptionRu = if (isVolumeLiftViable) "Увеличить контрактный объём с ${safeVolume} до ${newTargetVolume} шт., чтобы полностью покрыть уступку за счёт маржинального дохода." else "Маржа на единицу после уступки отрицательна или нулевая — рост объёма только увеличит убыток. Компенсируйте ценой или бонусами.",
+                valueHeadlineEn = if (outOfRange) "Volume exceeds Long range" else if (isVolumeLiftViable) "+${requiredVolumeLiftUnits} units (+${"%.1f".format(requiredVolumeLiftPct)}%)" else "Infeasible (Unit Margin <= 0)",
+                valueHeadlineRu = if (outOfRange) "Объём вне диапазона" else if (isVolumeLiftViable) "+${requiredVolumeLiftUnits} шт. (+${"%.1f".format(requiredVolumeLiftPct)}%)" else "Невозможно (убыток на ед.)",
+                descriptionEn = if (outOfRange) "Required order exceeds the supported range." else if (isVolumeLiftViable) "Increase total contract volume from ${safeVolume} to ${newTargetVolume} units to preserve contribution after the concession." else "Post-concession unit margin is non-positive; extra volume increases losses. Use price indexation or rebate cuts instead.",
+                descriptionRu = if (outOfRange) "Требуемый объём вне диапазона." else if (isVolumeLiftViable) "Увеличить контрактный объём с ${safeVolume} до ${newTargetVolume} шт., чтобы полностью покрыть уступку за счёт маржинального дохода." else "Маржа на единицу после уступки отрицательна или нулевая — рост объёма только увеличит убыток. Компенсируйте ценой или бонусами.",
                 isPrimary = true
             ),
             GiveGetCounterTrade(
                 id = "price_indexation",
                 titleEn = "Base Price Compensation",
+                valueHeadlineEn = priceEn,
+                valueHeadlineRu = priceRu,
                 titleRu = "Компенсация базовой цены",
-                valueHeadlineEn = "+${"%.2f".format(reqPriceCompPct)}% on List Price",
-                valueHeadlineRu = "+${"%.2f".format(reqPriceCompPct)}% к прайс-листу",
                 descriptionEn = "Adjust invoice price if customer cannot provide volume lift.",
                 descriptionRu = "Повысить базовую цену поставки, если клиент не может дать дополнительный объём."
             ),
             GiveGetCounterTrade(
                 id = "bonus_clawback",
                 titleEn = "Rebate & Marketing Offset",
+                valueHeadlineEn = if (canCut) "Reduce rebate by $reqBonusCutPct pp" else "Insufficient rebate",
+                valueHeadlineRu = if (canCut) "Снизить бонус на $reqBonusCutPct п. п." else "Бонуса недостаточно",
                 titleRu = "Размен на ретро-бонусы",
-                valueHeadlineEn = "-${"%.2f".format(reqBonusCutPct)}% Retro Rebate",
-                valueHeadlineRu = "Сократить ретро-бонусы на ${"%.2f".format(reqBonusCutPct)}%",
                 descriptionEn = "Reallocate cost from quarterly marketing budget or volume retro-bonuses.",
                 descriptionRu = "Снизить квартальную маркетинговую премию или ретро-бонусы на эквивалентную сумму."
             ),
@@ -197,38 +187,36 @@ object GiveGetEngine {
                 id = "payment_term_offset",
                 titleEn = "Payment Term / Prepayment Trade",
                 titleRu = "Аванс или ускорение платежа",
-                valueHeadlineEn = if (concessionType == GiveConcessionType.PAYMENT_DEFERRAL) "Require 30% Upfront Prepayment" else "-${reqPaymentReductionDays} Days Deferral",
-                valueHeadlineRu = if (concessionType == GiveConcessionType.PAYMENT_DEFERRAL) "Требовать аванс 30% на предзаказ" else "Сократить отсрочку на ${reqPaymentReductionDays} дн.",
+                valueHeadlineEn = if (canShorten) "Reduce terms by $reqPaymentReductionDays days" else "Insufficient payment term",
+                valueHeadlineRu = if (canShorten) "Сократить отсрочку на $reqPaymentReductionDays дн." else "Сокращения отсрочки недостаточно",
                 descriptionEn = "Neutralize working capital capital freeze by trading liquidity.",
                 descriptionRu = "Устранить кассовый разрыв и заморозку оборотного капитала встречным ускорением оплаты."
             )
         )
 
         val concessionDescEn = when (concessionType) {
-            GiveConcessionType.PAYMENT_DEFERRAL -> "+${concessionValue.toInt()} days deferral"
+            GiveConcessionType.PAYMENT_DEFERRAL -> "+${concessionValue.toBigDecimal().stripTrailingZeros().toPlainString()} days deferral"
             GiveConcessionType.PRICE_DISCOUNT -> "+${"%.1f".format(concessionValue)}% discount"
             GiveConcessionType.RETRO_BONUS -> "+${"%.1f".format(concessionValue)}% retro-rebate"
             GiveConcessionType.FREIGHT_DELIVERY -> "+$${"%.2f".format(concessionValue)}/unit freight absorption"
-            GiveConcessionType.LISTING_FEE -> "$${concessionValue.toInt()} listing fee"
+            GiveConcessionType.LISTING_FEE -> "$${concessionValue.toBigDecimal().stripTrailingZeros().toPlainString()} listing fee"
         }
         val concessionDescRu = when (concessionType) {
-            GiveConcessionType.PAYMENT_DEFERRAL -> "+${concessionValue.toInt()} дн. отсрочки"
+            GiveConcessionType.PAYMENT_DEFERRAL -> "+${concessionValue.toBigDecimal().stripTrailingZeros().toPlainString()} дн. отсрочки"
             GiveConcessionType.PRICE_DISCOUNT -> "+${"%.1f".format(concessionValue)}% скидки"
             GiveConcessionType.RETRO_BONUS -> "+${"%.1f".format(concessionValue)}% ретро-бонуса"
             GiveConcessionType.FREIGHT_DELIVERY -> "+${"%.2f".format(concessionValue)}/ед. доставка за счет поставщика"
-            GiveConcessionType.LISTING_FEE -> "${concessionValue.toInt()} плата за листинг"
+            GiveConcessionType.LISTING_FEE -> "${concessionValue.toBigDecimal().stripTrailingZeros().toPlainString()} плата за листинг"
         }
 
         val negotiationScriptEn = if (isVolumeLiftViable) {
-            "We can support your request for $concessionDescEn, provided we align on a contract volume commitment of $newTargetVolume units (+${"%.1f".format(requiredVolumeLiftPct)}%), which preserves our required corporate EBITDA threshold."
-        } else {
-            "This $concessionDescEn puts unit margin below break-even, so extra volume cannot offset it. We can proceed only with a +${"%.2f".format(reqPriceCompPct)}% list price adjustment or equivalent rebate cut."
-        }
+            "For $concessionDescEn we need a volume commitment of $newTargetVolume units to preserve profit."
+        } else if (outOfRange) "Required volume exceeds the supported range. $priceEn."
+        else "Volume cannot offset $concessionDescEn. $priceEn."
         val negotiationScriptRu = if (isVolumeLiftViable) {
-            "Мы готовы согласовать $concessionDescRu, при условии фиксации объёма закупки на уровне $newTargetVolume шт. (+${"%.1f".format(requiredVolumeLiftPct)}%), что сохраняет целевую рентабельность по корпоративным правилам."
-        } else {
-            "Уступка ($concessionDescRu) обнуляет маржу на единицу — рост объёма её не окупит. Готовы обсуждать только при индексации базовой цены на +${"%.2f".format(reqPriceCompPct)}% или сокращении бонусов."
-        }
+            "Для сохранения прибыли при уступке ($concessionDescRu) требуется подтверждение объёма закупки $newTargetVolume шт."
+        } else if (outOfRange) "Требуемый объём вне диапазона. $priceRu."
+        else "Рост объёма не окупит уступку ($concessionDescRu). $priceRu."
 
         return GiveGetResult(
             concessionType = concessionType,
@@ -249,7 +237,10 @@ object GiveGetEngine {
             requiredPaymentTermsReductionDays = reqPaymentReductionDays,
             counterTrades = counterTrades,
             negotiationScriptEn = negotiationScriptEn,
-            negotiationScriptRu = negotiationScriptRu
+            negotiationScriptRu = negotiationScriptRu,
+            minimumListPrice = minimumPrice,
+            volumeFeasible = isVolumeLiftViable,
+            volumeOutOfRange = outOfRange
         )
     }
 }

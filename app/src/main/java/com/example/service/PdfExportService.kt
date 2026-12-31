@@ -2,7 +2,6 @@ package com.example.service
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -15,147 +14,22 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.example.data.model.AmortizationSummary
-import com.example.data.model.LtvMetrics
 import com.example.data.model.LandedCostResult
-import com.example.data.model.MarginMarkupState
 import com.example.data.model.PnlModel
 import com.example.data.model.SavedDeal
 import com.example.data.model.DealApprovalStatus
-import com.example.data.model.DealScoringLevel
 import com.example.data.model.DealScoringResult
 import com.example.domain.calculator.GiveGetResult
 import com.example.domain.calculator.TornadoAnalysisResult
+import com.example.domain.calculator.SensitivityFactorType
 import com.example.domain.calculator.PriceWaterfallResult
-import com.example.domain.calculator.LtvCalculator
 import com.example.domain.calculator.CashGapResult
-import com.example.domain.calculator.PlanFactHealthStatus
-import com.example.domain.calculator.PlanFactResult
 import java.io.File
 import java.io.FileOutputStream
 import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 object PdfExportService {
-
-    fun generateAndShareDealPdf(
-        context: Context,
-        deal: SavedDeal,
-        amortization: AmortizationSummary,
-        pnl: PnlModel,
-        ltv: LtvMetrics,
-        margin: MarginMarkupState,
-        landedCost: LandedCostResult? = null,
-        dealScoring: DealScoringResult? = null,
-        dealStatus: DealApprovalStatus? = null,
-        giveGet: GiveGetResult? = null,
-        tornado: TornadoAnalysisResult? = null,
-        waterfall: PriceWaterfallResult? = null,
-        cashGap: CashGapResult? = null,
-        planFact: PlanFactResult? = null
-    ): Result<Uri> {
-        return runCatching {
-            val pdfDocument = PdfDocument()
-            val pdfFile = try {
-                val pageWidth = 595 // Standard A4 width in points
-                val pageHeight = 842 // Standard A4 height in points
-
-                val currencyFmt = NumberFormat.getCurrencyInstance(Locale.US).apply {
-                    currency = try {
-                        java.util.Currency.getInstance(deal.currencyCode)
-                    } catch (e: Exception) {
-                        java.util.Currency.getInstance("USD")
-                    }
-                }
-                val percentFmt = NumberFormat.getNumberInstance(Locale.US).apply {
-                    maximumFractionDigits = 1
-                    minimumFractionDigits = 1
-                }
-
-                // --- PAGE 1: Commercial Deal Desk, Scoring, Give-Get & Tornado Analysis ---
-                val pageInfo1 = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
-                val page1 = pdfDocument.startPage(pageInfo1)
-                drawPageOneCommercialBrief(
-                    canvas = page1.canvas,
-                    deal = deal,
-                    margin = margin,
-                    pnl = pnl,
-                    dealScoring = dealScoring,
-                    dealStatus = dealStatus,
-                    giveGet = giveGet,
-                    tornado = tornado,
-                    waterfall = waterfall,
-                    landedCost = landedCost,
-                    currencyFmt = currencyFmt,
-                    percentFmt = percentFmt,
-                    pageWidth = pageWidth,
-                    pageHeight = pageHeight
-                )
-                pdfDocument.finishPage(page1)
-
-                // --- PAGE 2: Financial Underwriting, Amortization Schedule & P&L Statement ---
-                val pageInfo2 = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 2).create()
-                val page2 = pdfDocument.startPage(pageInfo2)
-                drawPageTwoFinancialProjections(
-                    canvas = page2.canvas,
-                    deal = deal,
-                    amortization = amortization,
-                    pnl = pnl,
-                    ltv = ltv,
-                    landedCost = landedCost,
-                    cashGap = cashGap,
-                    planFact = planFact,
-                    currencyFmt = currencyFmt,
-                    percentFmt = percentFmt,
-                    pageWidth = pageWidth,
-                    pageHeight = pageHeight
-                )
-                pdfDocument.finishPage(page2)
-
-                val reportsDir = File(context.cacheDir, "reports")
-                if (!reportsDir.exists()) reportsDir.mkdirs()
-                CsvExportService.pruneStaleReports(reportsDir)
-
-                val sanitizedTitle = deal.title
-                    .replace(Regex("[^a-zA-Z0-9_-]"), "_")
-                    .trim('_')
-                    .take(30)
-                    .ifBlank { "Deal" }
-                val targetFile = File(reportsDir, "NotaBigDeal_${sanitizedTitle}_${System.currentTimeMillis()}.pdf")
-                FileOutputStream(targetFile).use { outputStream ->
-                    pdfDocument.writeTo(outputStream)
-                    outputStream.flush()
-                }
-                targetFile
-            } finally {
-                pdfDocument.close()
-            }
-
-            val contentUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                pdfFile
-            )
-
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/pdf"
-                putExtra(Intent.EXTRA_STREAM, contentUri)
-                putExtra(Intent.EXTRA_SUBJECT, "NotaBigDeal Executive Proposal: ${deal.title} (${deal.clientName})")
-                putExtra(
-                    Intent.EXTRA_TEXT,
-                    "Attached is the complete 2-page commercial deal proposal and financial underwriting model for ${deal.clientName} (connect: www.linkedin.com/in/snitkor)."
-                )
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-
-            val chooser = Intent.createChooser(shareIntent, "Share Executive Deal Proposal")
-            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
-
-            contentUri
-        }
-    }
 
     /**
      * Generates a boardroom-ready English A4 promotional flyer / executive one-pager
@@ -259,661 +133,6 @@ object PdfExportService {
             y += lineHeight
         }
         return y
-    }
-
-    private fun drawPageOneCommercialBrief(
-        canvas: Canvas,
-        deal: SavedDeal,
-        margin: MarginMarkupState,
-        pnl: PnlModel,
-        dealScoring: DealScoringResult?,
-        dealStatus: DealApprovalStatus?,
-        giveGet: GiveGetResult?,
-        tornado: TornadoAnalysisResult?,
-        waterfall: PriceWaterfallResult?,
-        landedCost: LandedCostResult?,
-        currencyFmt: NumberFormat,
-        percentFmt: NumberFormat,
-        pageWidth: Int,
-        pageHeight: Int
-    ) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val leftX = 28f
-        val rightX = (pageWidth - 28).toFloat()
-        val contentWidth = rightX - leftX
-
-        // 1. Top Header Banner
-        paint.color = Color.rgb(11, 19, 43) // Deep Midnight
-        canvas.drawRect(0f, 0f, pageWidth.toFloat(), 68f, paint)
-
-        paint.color = Color.rgb(16, 185, 129) // Emerald accent line
-        canvas.drawRect(0f, 66f, pageWidth.toFloat(), 68f, paint)
-
-        // Title & Subtitle
-        paint.color = Color.WHITE
-        paint.textSize = 17f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("NotaBigDeal", leftX, 32f, paint)
-
-        paint.textSize = 8.5f
-        paint.color = Color.rgb(52, 211, 153)
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText("B2B COMMERCIAL DEAL DESK & EXECUTIVE APPROVAL BRIEF", leftX, 48f, paint)
-
-        val dateStr = SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date(deal.updatedAt))
-        paint.color = Color.rgb(148, 163, 184)
-        paint.textSize = 8.5f
-        canvas.drawText("Ref: #NBD-${deal.id.take(8).uppercase()}", (pageWidth - 170).toFloat(), 32f, paint)
-        canvas.drawText("Date: $dateStr  |  Confidential", (pageWidth - 170).toFloat(), 48f, paint)
-
-        // 2. Deal Title & Client Metadata Strip
-        var currentY = 88f
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 13f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(deal.title, leftX, currentY, paint)
-
-        currentY += 15f
-        paint.textSize = 9.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.rgb(71, 85, 105)
-        val statusLabel = dealStatus?.labelEn ?: "Draft"
-        canvas.drawText("Client Account: ${deal.clientName}   |   Currency: ${deal.currencyCode}   |   Status: $statusLabel", leftX, currentY, paint)
-
-        // 3. 4-Pillar Executive Summary Cards
-        currentY += 14f
-        val cardWidth = (contentWidth - 36f) / 4f
-        val cardHeight = 44f
-        val cardGap = 12f
-
-        val isScoringModeled = dealScoring != null && (dealScoring.sellingPrice > 0.0 || dealScoring.volumeUnits > 0)
-        val netPriceText = if (isScoringModeled) currencyFmt.format(dealScoring!!.netNetPrice) else "—"
-        val netMarginText = when {
-            isScoringModeled -> "${percentFmt.format(dealScoring!!.netNetMarginPct)}%"
-            deal.dealValue > 0.0 || deal.marginPct != 0.0 -> "${percentFmt.format(deal.marginPct)}%"
-            else -> "—"
-        }
-        val roiText = if (pnl.initialInvestment > 0.0 || pnl.grossRevenue > 0.0 || pnl.netProfit != 0.0) {
-            "${percentFmt.format(pnl.roiPct)}%"
-        } else {
-            "—"
-        }
-
-        val pillars = listOf(
-            Triple("CONTRACT VALUE", if (deal.dealValue > 0.0) currencyFmt.format(deal.dealValue) else "—", Color.rgb(16, 185, 129)),
-            Triple("NET-NET UNIT PRICE", netPriceText, Color.rgb(6, 182, 212)),
-            Triple("NET-NET MARGIN", netMarginText, Color.rgb(245, 158, 11)),
-            Triple("PROJECTED ROI", roiText, Color.rgb(16, 185, 129))
-        )
-
-        for ((index, item) in pillars.withIndex()) {
-            val left = leftX + index * (cardWidth + cardGap)
-            val rect = RectF(left, currentY, left + cardWidth, currentY + cardHeight)
-            paint.color = Color.rgb(241, 245, 249)
-            canvas.drawRoundRect(rect, 5f, 5f, paint)
-
-            paint.color = Color.rgb(100, 116, 139)
-            paint.textSize = 7f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText(item.first, left + 8f, currentY + 14f, paint)
-
-            paint.color = item.third
-            paint.textSize = 11f
-            canvas.drawText(item.second, left + 8f, currentY + 32f, paint)
-        }
-
-        currentY += cardHeight + 14f
-
-        // --- SECTION 1: COMMERCIAL DEAL APPROVAL & RISK SCORING ---
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("1. COMMERCIAL DEAL DESK & TRAFFIC LIGHT RISK SCORING", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        val scoringSnap = buildScoringSectionSnapshot(dealScoring, dealStatus, currencyFmt, percentFmt)
-        val levelColor = when {
-            !scoringSnap.isModeled -> Color.rgb(100, 116, 139)
-            dealScoring?.scoringLevel == DealScoringLevel.PROFITABLE -> Color.rgb(16, 185, 129)
-            dealScoring?.scoringLevel == DealScoringLevel.BORDERLINE -> Color.rgb(245, 158, 11)
-            else -> Color.rgb(239, 68, 68)
-        }
-
-        // Deal Score Badge
-        val scoreBox = RectF(leftX, currentY, leftX + 130f, currentY + 28f)
-        paint.color = Color.rgb(241, 245, 249)
-        canvas.drawRoundRect(scoreBox, 4f, 4f, paint)
-        paint.color = levelColor
-        paint.textSize = 9f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(scoringSnap.badgeTitle, leftX + 8f, currentY + 13f, paint)
-        paint.textSize = 7.5f
-        paint.color = Color.rgb(71, 85, 105)
-        canvas.drawText(scoringSnap.scoreSubtitle, leftX + 8f, currentY + 23f, paint)
-
-        // Metrics Grid (Next to badge)
-        val metricStartX = leftX + 140f
-        val mWidth = (contentWidth - 140f) / 3f
-
-        // Metric 1: Gross vs Net-Net
-        paint.color = Color.rgb(100, 116, 139)
-        paint.textSize = 7f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("PRICE REALIZATION", metricStartX, currentY + 9f, paint)
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 8.5f
-        canvas.drawText(scoringSnap.priceRealizationText, metricStartX, currentY + 22f, paint)
-
-        // Metric 2: Margin & Erosion
-        paint.color = Color.rgb(100, 116, 139)
-        paint.textSize = 7f
-        canvas.drawText("MARGIN & EROSION", metricStartX + mWidth, currentY + 9f, paint)
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 8.5f
-        canvas.drawText(scoringSnap.marginErosionText, metricStartX + mWidth, currentY + 22f, paint)
-
-        // Metric 3: Terms & Capital Cost
-        paint.color = Color.rgb(100, 116, 139)
-        paint.textSize = 7f
-        canvas.drawText("PAYMENT TERMS & COST", metricStartX + mWidth * 2f, currentY + 9f, paint)
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 8.5f
-        canvas.drawText(scoringSnap.paymentTermsText, metricStartX + mWidth * 2f, currentY + 22f, paint)
-
-        currentY += 34f
-        // Playbook Box
-        val playbookBox = RectF(leftX, currentY, rightX, currentY + 26f)
-        paint.color = Color.rgb(248, 250, 252)
-        canvas.drawRoundRect(playbookBox, 4f, 4f, paint)
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 7.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("ACTIONABLE PLAYBOOK FOR KAM:", leftX + 8f, currentY + 11f, paint)
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.rgb(51, 65, 85)
-        drawWrappedText(canvas, scoringSnap.guidanceText, leftX + 8f, currentY + 21f, contentWidth - 16f, 10f, paint, maxLines = 1)
-
-        currentY += 36f
-
-        // --- SECTION 2: "GIVE-GET" CONCESSION BALANCING (EBITDA GUARD) ---
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("2. \"GIVE-GET\" CONCESSION BALANCING (EBITDA NEUTRALITY)", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        val giveBoxWidth = (contentWidth - 12f) / 2f
-        val giveGetSnap = buildGiveGetSectionSnapshot(giveGet, currencyFmt, percentFmt)
-
-        // Left Box: The Give (Buyer Concession)
-        val giveBox = RectF(leftX, currentY, leftX + giveBoxWidth, currentY + 44f)
-        paint.color = Color.rgb(254, 242, 242)
-        canvas.drawRoundRect(giveBox, 4f, 4f, paint)
-
-        paint.color = Color.rgb(220, 38, 38)
-        paint.textSize = 7.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("THE GIVE (BUYER CONCESSION)", leftX + 8f, currentY + 12f, paint)
-
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 8.5f
-        canvas.drawText(giveGetSnap.concessionTitle, leftX + 8f, currentY + 25f, paint)
-        paint.textSize = 7.5f
-        paint.color = Color.rgb(185, 28, 28)
-        canvas.drawText(giveGetSnap.concessionCostLine, leftX + 8f, currentY + 37f, paint)
-
-        // Right Box: The Gets (Compensatory Counter-Trades)
-        val getBox = RectF(leftX + giveBoxWidth + 12f, currentY, rightX, currentY + 44f)
-        paint.color = Color.rgb(240, 253, 244)
-        canvas.drawRoundRect(getBox, 4f, 4f, paint)
-
-        paint.color = Color.rgb(22, 163, 74)
-        paint.textSize = 7.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("MANDATORY COUNTER-TRADES (THE GETS)", leftX + giveBoxWidth + 20f, currentY + 12f, paint)
-
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 8.5f
-        canvas.drawText(giveGetSnap.counterVolumeLine, leftX + giveBoxWidth + 20f, currentY + 25f, paint)
-        paint.textSize = 7.5f
-        paint.color = Color.rgb(21, 128, 61)
-        canvas.drawText(giveGetSnap.counterPriceLine, leftX + giveBoxWidth + 20f, currentY + 37f, paint)
-
-        currentY += 50f
-        // Talk Track Script
-        val scriptBox = RectF(leftX, currentY, rightX, currentY + 24f)
-        paint.color = Color.rgb(248, 250, 252)
-        canvas.drawRoundRect(scriptBox, 4f, 4f, paint)
-        paint.color = Color.rgb(100, 116, 139)
-        paint.textSize = 7f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("KAM NEGOTIATION SCRIPT:", leftX + 8f, currentY + 10f, paint)
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.color = Color.rgb(51, 65, 85)
-        drawWrappedText(canvas, giveGetSnap.scriptText, leftX + 8f, currentY + 19f, contentWidth - 16f, 9f, paint, maxLines = 1)
-
-        currentY += 34f
-
-        // --- SECTION 3: TORNADO SENSITIVITY & PROFIT LEVERAGE (P4) ---
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("3. TORNADO SENSITIVITY & PROFIT LEVERAGE (McKINSEY / DuPONT)", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        val tornadoSnap = buildTornadoSectionSnapshot(tornado, currencyFmt, percentFmt)
-
-        // Dominant Callout Strip
-        val domBox = RectF(leftX, currentY, rightX, currentY + 20f)
-        paint.color = if (tornadoSnap.isModeled) Color.rgb(254, 243, 199) else Color.rgb(241, 245, 249)
-        canvas.drawRoundRect(domBox, 4f, 4f, paint)
-        paint.color = if (tornadoSnap.isModeled) Color.rgb(180, 83, 9) else Color.rgb(100, 116, 139)
-        paint.textSize = 8f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText(tornadoSnap.bannerText, leftX + 8f, currentY + 13f, paint)
-
-        currentY += 26f
-        // Sensitivity Table Header
-        paint.color = Color.rgb(241, 245, 249)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 14f, paint)
-        paint.color = Color.rgb(100, 116, 139)
-        paint.textSize = 7f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("FACTOR", leftX + 6f, currentY + 10f, paint)
-        canvas.drawText("BASELINE", leftX + 160f, currentY + 10f, paint)
-        canvas.drawText(tornadoSnap.shiftHeader, leftX + 270f, currentY + 10f, paint)
-        canvas.drawText("% EBITDA", leftX + 410f, currentY + 10f, paint)
-        canvas.drawText("LEVERAGE", leftX + 480f, currentY + 10f, paint)
-
-        currentY += 15f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.textSize = 8f
-
-        if (tornadoSnap.rows.isNotEmpty()) {
-            for (row in tornadoSnap.rows) {
-                paint.color = Color.rgb(15, 23, 42)
-                canvas.drawText(row.a, leftX + 6f, currentY + 9f, paint)
-                canvas.drawText(row.b, leftX + 160f, currentY + 9f, paint)
-                canvas.drawText(row.c, leftX + 270f, currentY + 9f, paint)
-                canvas.drawText(row.d, leftX + 410f, currentY + 9f, paint)
-                canvas.drawText(row.e, leftX + 480f, currentY + 9f, paint)
-                currentY += 12f
-            }
-        } else {
-            paint.color = Color.rgb(100, 116, 139)
-            canvas.drawText("Not modeled — no P&L sensitivity drivers entered.", leftX + 6f, currentY + 9f, paint)
-            currentY += 48f
-        }
-
-        currentY += 16f
-
-        // --- SECTION 4: RETAIL PRICE WATERFALL (NET-NET DECOMPOSITION) ---
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("4. RETAIL PRICE WATERFALL (RSP TO SUPPLIER NET-NET)", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        val waterfallSnap = buildWaterfallSectionSnapshot(waterfall, currencyFmt, percentFmt)
-
-        // 6-step waterfall mini horizontal chain
-        val stepW = (contentWidth - 25f) / 6f
-        for ((idx, step) in waterfallSnap.steps.withIndex()) {
-            val stepLeft = leftX + idx * (stepW + 5f)
-            val stepBox = RectF(stepLeft, currentY, stepLeft + stepW, currentY + 34f)
-            paint.color = if (idx == 5 && waterfallSnap.isModeled) Color.rgb(236, 253, 245) else Color.rgb(248, 250, 252)
-            canvas.drawRoundRect(stepBox, 4f, 4f, paint)
-
-            paint.color = Color.rgb(100, 116, 139)
-            paint.textSize = 6.5f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText(step.first, stepLeft + 4f, currentY + 12f, paint)
-
-            paint.color = if (idx == 5 && waterfallSnap.isModeled) Color.rgb(5, 150, 105) else Color.rgb(15, 23, 42)
-            paint.textSize = 8.5f
-            canvas.drawText(step.second, stepLeft + 4f, currentY + 26f, paint)
-        }
-
-        currentY += 46f
-        paint.color = Color.rgb(71, 85, 105)
-        paint.textSize = 7.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText(waterfallSnap.summaryText, leftX, currentY, paint)
-
-        // Footer Page 1
-        paint.color = Color.rgb(203, 213, 225)
-        canvas.drawRect(leftX, 805f, rightX, 806f, paint)
-        paint.textSize = 7.5f
-        paint.color = Color.rgb(148, 163, 184)
-        canvas.drawText("Page 1 of 2  •  Commercial Deal Desk Brief  •  NotaBigDeal Enterprise Suite", leftX, 820f, paint)
-        canvas.drawText("Executive Confidential", (pageWidth - 130).toFloat(), 820f, paint)
-    }
-
-    private fun drawPageTwoFinancialProjections(
-        canvas: Canvas,
-        deal: SavedDeal,
-        amortization: AmortizationSummary,
-        pnl: PnlModel,
-        ltv: LtvMetrics,
-        landedCost: LandedCostResult?,
-        cashGap: CashGapResult?,
-        planFact: PlanFactResult?,
-        currencyFmt: NumberFormat,
-        percentFmt: NumberFormat,
-        pageWidth: Int,
-        pageHeight: Int
-    ) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val leftX = 28f
-        val rightX = (pageWidth - 28).toFloat()
-        val contentWidth = rightX - leftX
-
-        // 1. Top Header Banner (Page 2)
-        paint.color = Color.rgb(11, 19, 43)
-        canvas.drawRect(0f, 0f, pageWidth.toFloat(), 68f, paint)
-
-        paint.color = Color.rgb(6, 182, 212) // Cyan accent line for Page 2
-        canvas.drawRect(0f, 66f, pageWidth.toFloat(), 68f, paint)
-
-        paint.color = Color.WHITE
-        paint.textSize = 17f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("NotaBigDeal", leftX, 32f, paint)
-
-        paint.textSize = 8.5f
-        paint.color = Color.rgb(56, 189, 248)
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText("FINANCIAL UNDERWRITING, AMORTIZATION & P&L STATEMENT", leftX, 48f, paint)
-
-        paint.color = Color.rgb(148, 163, 184)
-        paint.textSize = 8.5f
-        canvas.drawText("Account: ${deal.clientName}", (pageWidth - 170).toFloat(), 32f, paint)
-        canvas.drawText("Currency: ${deal.currencyCode}", (pageWidth - 170).toFloat(), 48f, paint)
-
-        // --- SECTION 5: FINANCING TERMS & REPAYMENT SCHEDULE ---
-        var currentY = 88f
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("5. FINANCING TERMS & REPAYMENT SCHEDULE", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        paint.color = Color.rgb(71, 85, 105)
-        paint.textSize = 8.5f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-
-        val financingSnap = buildFinancingSectionSnapshot(deal, amortization, currencyFmt)
-        canvas.drawText(financingSnap.termText, leftX, currentY, paint)
-        currentY += 11f
-        canvas.drawText(financingSnap.costText, leftX, currentY, paint)
-
-        // Amortization Table Header
-        currentY += 14f
-        paint.color = Color.rgb(241, 245, 249)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 14f, paint)
-        paint.color = Color.rgb(100, 116, 139)
-        paint.textSize = 7f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("PERIOD", leftX + 8f, currentY + 10f, paint)
-        canvas.drawText("INSTALLMENT", leftX + 110f, currentY + 10f, paint)
-        canvas.drawText("PRINCIPAL", leftX + 220f, currentY + 10f, paint)
-        canvas.drawText("INTEREST", leftX + 330f, currentY + 10f, paint)
-        canvas.drawText("REMAINING BALANCE", leftX + 440f, currentY + 10f, paint)
-
-        currentY += 16f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        paint.textSize = 8f
-        val rowsToDraw = amortization.schedule.take(6)
-        if (rowsToDraw.isNotEmpty()) {
-            for (row in rowsToDraw) {
-                paint.color = if (row.isGracePeriod) Color.rgb(217, 119, 6) else Color.rgb(30, 41, 59)
-                val periodLabel = if (row.isGracePeriod) "#${row.period} (Grace)" else "#${row.period}"
-                canvas.drawText(periodLabel, leftX + 8f, currentY + 8f, paint)
-                canvas.drawText(currencyFmt.format(row.payment), leftX + 110f, currentY + 8f, paint)
-                canvas.drawText(currencyFmt.format(row.principal), leftX + 220f, currentY + 8f, paint)
-                canvas.drawText(currencyFmt.format(row.interest), leftX + 330f, currentY + 8f, paint)
-                canvas.drawText(currencyFmt.format(row.remainingBalance), leftX + 440f, currentY + 8f, paint)
-                currentY += 10.5f
-            }
-        } else {
-            paint.color = Color.rgb(100, 116, 139)
-            canvas.drawText("No repayment schedule modeled.", leftX + 8f, currentY + 8f, paint)
-            currentY += 14f
-        }
-
-        if (cashGap != null && (cashGap.dealRevenue > 0.0 || cashGap.cogsTotal > 0.0 || cashGap.peakCashDeficit > 0.0)) {
-            paint.color = Color.rgb(241, 245, 249)
-            canvas.drawRect(leftX, currentY, rightX, currentY + 15f, paint)
-            paint.textSize = 7f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            paint.color = Color.rgb(30, 41, 59)
-            val nwcSummary = "Working Capital (NWC): ${currencyFmt.format(cashGap.netWorkingCapital)}  |  CCC: ${cashGap.cashConversionCycleDays}d (DSO ${cashGap.customerPayDays}d + DIO ${cashGap.inventoryDays}d - DPO ${cashGap.supplierPayDays}d)"
-            val factSummary = formatFactoringSummary(cashGap, currencyFmt)
-            canvas.drawText(nwcSummary, leftX + 6f, currentY + 6.5f, paint)
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paint.color = when {
-                !cashGap.isFactoringApplicable -> Color.rgb(217, 119, 6)
-                cashGap.isFactoringCheaper -> Color.rgb(16, 185, 129)
-                else -> Color.rgb(2, 132, 199)
-            }
-            canvas.drawText(factSummary, leftX + 6f, currentY + 13f, paint)
-            currentY += 17f
-        } else {
-            currentY += 10f
-        }
-
-        // --- SECTION 6: CONTRACT P&L AND PROFITABILITY STATEMENT ---
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("6. CONTRACT P&L AND PROFITABILITY STATEMENT", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        val pnlRows = listOf(
-            Pair("Gross Contract Revenue", currencyFmt.format(pnl.grossRevenue)) to Pair("Operating EBITDA", "${currencyFmt.format(pnl.ebitda)} (${percentFmt.format(pnl.ebitdaMarginPct)}%)"),
-            Pair("Direct Delivery / COGS", "-${currencyFmt.format(pnl.cogs)}") to Pair("Estimated Corporate Tax (20%)", "-${currencyFmt.format(if (pnl.ebitda > 0) pnl.ebitda * 0.20 else 0.0)}"),
-            Pair("Gross Profit", "${currencyFmt.format(pnl.grossProfit)} (${percentFmt.format(pnl.grossMarginPct)}%)") to Pair("Net Contract Profit", "${currencyFmt.format(pnl.netProfit)} (${percentFmt.format(pnl.netMarginPct)}%)"),
-            Pair("Sales & Delivery OPEX", "-${currencyFmt.format(pnl.operatingExpenses)}") to Pair("Initial Implementation Investment", currencyFmt.format(pnl.initialInvestment)),
-            Pair("Break-Even Sales Volume", formatBreakEvenSummary(pnl, currencyFmt)) to Pair("Capital Payback Horizon", formatPaybackSummary(pnl))
-        )
-
-        for ((col1, col2) in pnlRows) {
-            paint.color = Color.rgb(71, 85, 105)
-            paint.textSize = 7.5f
-            canvas.drawText(col1.first, leftX, currentY + 9f, paint)
-            paint.color = Color.rgb(15, 23, 42)
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText(col1.second, leftX + 160f, currentY + 9f, paint)
-
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paint.color = Color.rgb(71, 85, 105)
-            canvas.drawText(col2.first, leftX + 280f, currentY + 9f, paint)
-            paint.color = Color.rgb(15, 23, 42)
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText(col2.second, leftX + 440f, currentY + 9f, paint)
-
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            currentY += 12f
-        }
-
-        currentY += 14f
-
-        // --- SECTION 7: SAAS ACCOUNT ECONOMICS & LTV ---
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("7. ACCOUNT UNIT ECONOMICS & LTV:CAC BENCHMARK", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        val ltvRows = listOf(
-            Pair("Average Revenue Per Account (ARPU)", currencyFmt.format(ltv.arpu)) to Pair("Customer Acquisition Cost (CAC)", currencyFmt.format(ltv.cac)),
-            Pair("Monthly Account Churn Rate", "${percentFmt.format(ltv.churnRatePct)}%") to Pair("LTV : CAC Health Benchmark", "${percentFmt.format(ltv.ltvCacRatio)}x (${LtvCalculator.getLtvCacHealthLabel(ltv.ltvCacRatio).first})"),
-            Pair("Customer Lifetime Value (LTV)", currencyFmt.format(ltv.ltv)) to Pair("CAC Recovery Horizon", "${percentFmt.format(ltv.monthsToRecoverCac)} Months")
-        )
-
-        for ((col1, col2) in ltvRows) {
-            paint.color = Color.rgb(71, 85, 105)
-            paint.textSize = 7.5f
-            canvas.drawText(col1.first, leftX, currentY + 9f, paint)
-            paint.color = Color.rgb(15, 23, 42)
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText(col1.second, leftX + 160f, currentY + 9f, paint)
-
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            paint.color = Color.rgb(71, 85, 105)
-            canvas.drawText(col2.first, leftX + 280f, currentY + 9f, paint)
-            paint.color = Color.rgb(15, 23, 42)
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText(col2.second, leftX + 440f, currentY + 9f, paint)
-
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            currentY += 12f
-        }
-
-        currentY += 14f
-
-        // --- SECTION 8: IMPORT LANDED COST ANALYSIS (FOB TO WAREHOUSE) ---
-        paint.color = Color.rgb(15, 23, 42)
-        paint.textSize = 10f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("8. IMPORT LANDED COST ANALYSIS (FOB ➔ WAREHOUSE)", leftX, currentY, paint)
-
-        currentY += 6f
-        paint.color = Color.rgb(226, 232, 240)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 12f
-        paint.textSize = 8f
-        val lcText = buildLandedCostLine(landedCost, currencyFmt)
-        paint.color = Color.rgb(51, 65, 85)
-        canvas.drawText(lcText, leftX, currentY + 8f, paint)
-
-        // --- SECTION 9: PLAN-FACT VARIANCE BRIDGE (5-FACTOR DECOMPOSITION) ---
-        val hasModeledPlanFact = planFact != null && (
-            planFact.planPrice != 0.0 || planFact.planVolume > 0 ||
-                planFact.actualPrice != 0.0 || planFact.actualVolume > 0
-            )
-        if (hasModeledPlanFact && planFact != null) {
-            val isPendingActuals = !planFact.hasActualData || planFact.status == PlanFactHealthStatus.PENDING_ACTUALS
-            currentY += 24f
-            paint.color = Color.rgb(15, 23, 42)
-            paint.textSize = 10f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText("9. PLAN-FACT VARIANCE BRIDGE (NET PROFIT DECOMPOSITION)", leftX, currentY, paint)
-
-            currentY += 6f
-            paint.color = Color.rgb(226, 232, 240)
-            canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-            currentY += 8f
-            val (badgeBg, badgeFg) = when (planFact.status) {
-                PlanFactHealthStatus.OUTPERFORMING -> Color.rgb(220, 252, 231) to Color.rgb(21, 128, 61)
-                PlanFactHealthStatus.ACCEPTABLE -> Color.rgb(254, 243, 199) to Color.rgb(180, 83, 9)
-                PlanFactHealthStatus.EROSION -> Color.rgb(254, 226, 226) to Color.rgb(185, 28, 28)
-                PlanFactHealthStatus.PENDING_ACTUALS -> Color.rgb(224, 242, 254) to Color.rgb(3, 105, 161)
-            }
-            paint.color = badgeBg
-            canvas.drawRoundRect(RectF(leftX, currentY, rightX, currentY + 16f), 4f, 4f, paint)
-            paint.color = badgeFg
-            paint.textSize = 7.5f
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            canvas.drawText("VERDICT: ${planFact.verdictEn}", leftX + 8f, currentY + 11f, paint)
-
-            currentY += 20f
-            val fmtSigned = { v: Double -> "${if (v >= 0.0) "+" else ""}${currencyFmt.format(v)}" }
-            val bridgeRows = if (isPendingActuals) {
-                listOf(
-                    Pair("Plan vs Actual Revenue", "${currencyFmt.format(planFact.planRevenue)} -> Pending") to Pair("1. Volume Effect (ΔQ × Plan Margin)", "—"),
-                    Pair("Gross Margin (Plan -> Fact)", "${percentFmt.format(planFact.planMarginPct)}% -> —") to Pair("2. Price Effect (ΔP × Actual Vol)", "—"),
-                    Pair("Net Profit (Plan -> Fact)", "${currencyFmt.format(planFact.planNetProfit)} -> Pending") to Pair("3. Cost / COGS Effect (ΔCost)", "—"),
-                    Pair("Total Net Profit Variance (Δ)", "Pending") to Pair("4. DSO Drag / 5. Penalties", "— / —")
-                )
-            } else {
-                listOf(
-                    Pair("Plan vs Actual Revenue", "${currencyFmt.format(planFact.planRevenue)} -> ${currencyFmt.format(planFact.actualRevenue)}") to Pair("1. Volume Effect (ΔQ × Plan Margin)", fmtSigned(planFact.volumeEffectProfit)),
-                    Pair("Gross Margin (Plan -> Fact)", "${percentFmt.format(planFact.planMarginPct)}% -> ${percentFmt.format(planFact.actualMarginPct)}%") to Pair("2. Price Effect (ΔP × Actual Vol)", fmtSigned(planFact.priceEffectProfit)),
-                    Pair("Net Profit (Plan -> Fact)", "${currencyFmt.format(planFact.planNetProfit)} -> ${currencyFmt.format(planFact.actualNetProfit)}") to Pair("3. Cost / COGS Effect (ΔCost)", fmtSigned(planFact.costEffectProfit)),
-                    Pair("Total Net Profit Variance (Δ)", fmtSigned(planFact.netProfitDelta)) to Pair("4. DSO Drag / 5. Penalties", "${fmtSigned(planFact.dsoDeferralEffectProfit)} / ${fmtSigned(planFact.penaltiesEffectProfit)}")
-                )
-            }
-
-            for ((col1, col2) in bridgeRows) {
-                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-                paint.color = Color.rgb(71, 85, 105)
-                paint.textSize = 7.5f
-                canvas.drawText(col1.first, leftX, currentY + 9f, paint)
-                paint.color = Color.rgb(15, 23, 42)
-                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                canvas.drawText(col1.second, leftX + 140f, currentY + 9f, paint)
-
-                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-                paint.color = Color.rgb(71, 85, 105)
-                canvas.drawText(col2.first, leftX + 280f, currentY + 9f, paint)
-                paint.color = Color.rgb(15, 23, 42)
-                paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                canvas.drawText(col2.second, leftX + 435f, currentY + 9f, paint)
-                currentY += 12f
-            }
-            paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        }
-
-        // --- EXECUTIVE SIGNATURE & APPROVAL BLOCK ---
-        currentY = 725f
-        paint.color = Color.rgb(203, 213, 225)
-        canvas.drawRect(leftX, currentY, rightX, currentY + 1f, paint)
-
-        currentY += 28f
-        val sigWidth = 150f
-        val sig1X = leftX
-        val sig2X = leftX + 195f
-        val sig3X = leftX + 390f
-
-        paint.color = Color.rgb(148, 163, 184)
-        canvas.drawLine(sig1X, currentY, sig1X + sigWidth, currentY, paint)
-        canvas.drawLine(sig2X, currentY, sig2X + sigWidth, currentY, paint)
-        canvas.drawLine(sig3X, currentY, sig3X + sigWidth, currentY, paint)
-
-        paint.textSize = 7.5f
-        paint.color = Color.rgb(71, 85, 105)
-        canvas.drawText("Prepared by: Key Account Manager", sig1X, currentY + 12f, paint)
-        canvas.drawText("Commercial Director / CFO Approval", sig2X, currentY + 12f, paint)
-        canvas.drawText("Client Authorized Sign-Off", sig3X, currentY + 12f, paint)
-
-        // Footer Page 2
-        paint.color = Color.rgb(203, 213, 225)
-        canvas.drawRect(leftX, 805f, rightX, 806f, paint)
-        paint.textSize = 7.5f
-        paint.color = Color.rgb(148, 163, 184)
-        canvas.drawText("Page 2 of 2  •  Financial Underwriting & Projections  •  Connect on LinkedIn: www.linkedin.com/in/snitkor", leftX, 820f, paint)
-        canvas.drawText("Executive Confidential", (pageWidth - 130).toFloat(), 820f, paint)
     }
 
     internal data class Tuple5(val a: String, val b: String, val c: String, val d: String, val e: String)
@@ -1421,7 +640,10 @@ object PdfExportService {
         return if (!cashGap.isFactoringApplicable) {
             "Factoring: Not applicable (0% advance / 0 DSO)  |  Pure Overdraft Cost: ${currencyFmt.format(cashGap.overdraftCost)}"
         } else {
-            "Factoring Adv (${cashGap.factoringAdvancePct.toInt()}%): ${currencyFmt.format(cashGap.factoringAdvanceAmount)}  |  Total w/ Bridge: ${currencyFmt.format(cashGap.factoringScenarioTotalCost)} vs Overdraft ${currencyFmt.format(cashGap.overdraftCost)}"
+            val quote = cashGap.factoringMinimumInvoice?.let {
+                "Min. invoice ${currencyFmt.format(it)} (+${cashGap.factoringRequiredPriceUpliftPct}%, excl. bridge)"
+            } ?: "Uplift not achievable"
+            "Advance ${currencyFmt.format(cashGap.factoringAdvanceAmount)}  |  With bridge ${currencyFmt.format(cashGap.factoringScenarioTotalCost)} vs OD ${currencyFmt.format(cashGap.overdraftCost)}  |  $quote"
         }
     }
 
@@ -1439,8 +661,8 @@ object PdfExportService {
     }
 
     internal fun formatPaybackSummary(pnl: PnlModel): String {
-        val hasInputs = pnl.initialInvestment > 0.0 || pnl.grossRevenue > 0.0 || pnl.netProfit != 0.0
-        if (!hasInputs) return "—"
+        if (!pnl.hasActivity) return "—"
+        if (!pnl.hasInvestment) return "No investment"
         return if (!pnl.isPaybackAchievable) "Does not pay back" else "${pnl.paybackMonths} Months"
     }
 
@@ -1517,8 +739,13 @@ object PdfExportService {
             isModeled = true,
             concessionTitle = giveGet.concessionType.labelEn,
             concessionCostLine = "Financial Drain: -${currencyFmt.format(giveGet.concessionFinancialCost)} (Margin: -${percentFmt.format(giveGet.marginErosionPp)} p.p.)",
-            counterVolumeLine = "Volume Lift: +${giveGet.requiredVolumeLiftUnits} units (+${percentFmt.format(giveGet.requiredVolumeLiftPct)}%)",
-            counterPriceLine = "Price Compensation: +${percentFmt.format(giveGet.requiredPriceCompensationPct)}% or prepayment",
+            counterVolumeLine = when {
+                giveGet.volumeOutOfRange -> "Volume exceeds the supported range"
+                !giveGet.volumeFeasible -> "Volume compensation is infeasible"
+                else -> "Volume Lift: +${giveGet.requiredVolumeLiftUnits} units (+${percentFmt.format(giveGet.requiredVolumeLiftPct)}%)"
+            },
+            counterPriceLine = giveGet.minimumListPrice?.let { "Minimum list price: ${currencyFmt.format(it)}" }
+                ?: "Price compensation is infeasible",
             scriptText = giveGet.negotiationScriptEn.ifBlank { "Counter-trade concession against volume or prepayment." }
         )
     }
@@ -1547,8 +774,8 @@ object PdfExportService {
         }
         val domLever = tornado.dominantFactor?.nameEn ?: "—"
         val domMult = tornado.dominantFactor?.leverageMultiplier ?: 0.0
-        val pVsV = tornado.priceVsVolumeRatio
-        val deltaP = tornado.deltaPct.toInt()
+        val volume = tornado.factors.singleOrNull { it.factorType == SensitivityFactorType.VOLUME }
+        val deltaP = tornado.deltaPct.toBigDecimal().stripTrailingZeros().toPlainString()
         val rows = activeFactors.map { f ->
             Tuple5(
                 "#${f.rank} ${f.nameEn}",
@@ -1560,7 +787,9 @@ object PdfExportService {
         }
         return PdfTornadoSectionSnapshot(
             isModeled = true,
-            bannerText = "PRIMARY PROFIT LEVER: $domLever (${domMult}x Leverage)  |  Price is ${pVsV}x more sensitive than Volume",
+            bannerText = "PRIMARY PROFIT LEVER: $domLever (${domMult}x)" + (volume?.let {
+                "  |  Volume +$deltaP%: EBITDA ${currencyFmt.format(it.upsideEbitda)}  |  -$deltaP%: ${currencyFmt.format(it.downsideEbitda)}"
+            } ?: ""),
             shiftHeader = "EBITDA SHIFT (±$deltaP%)",
             rows = rows
         )
@@ -1657,6 +886,6 @@ object PdfExportService {
         if (landedCost == null || (landedCost.fobPrice <= 0.0 && landedCost.landedCost <= 0.0)) {
             return "Landed Cost not modeled — enter FOB price to compute warehouse cost."
         }
-        return "Trade Profile: Global Trade FOB Profile  |  FOB Factory Price: ${currencyFmt.format(landedCost.fobPrice)}  |  Multiplier (K): ${String.format(Locale.US, "%.2f", landedCost.coefficient)}x  |  Warehouse Landed Cost: ${currencyFmt.format(landedCost.landedCost)}"
+        return "Trade Profile: Global Trade FOB Profile  |  FOB Factory Price: ${currencyFmt.format(landedCost.fobPrice)}  |  Multiplier (K): ${String.format(Locale.US, "%.2f", landedCost.coefficient)}x  |  Cash outlay: ${currencyFmt.format(landedCost.landedCost)} | Recoverable VAT: ${currencyFmt.format(landedCost.recoverableVat)} | COGS: ${currencyFmt.format(landedCost.inventoryCost)}"
     }
 }

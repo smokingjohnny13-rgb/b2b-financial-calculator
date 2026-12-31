@@ -21,7 +21,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -109,7 +108,7 @@ fun MarginMarkupScreen(
         tr("Pricing & Mix", "Коммерческий анализ") to Icons.Default.Balance
     )
 
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
     LaunchedEffect(activeSubTab) {
         listState.scrollToItem(0)
     }
@@ -208,8 +207,8 @@ fun MarginMarkupScreen(
                             title = tr("Gross Margin", "Валовая маржа"),
                             value = "${marginState.marginPct}%",
                             subtitle = tr("Profit / Revenue", "Прибыль / Выручка"),
-                            badgeText = if (marginState.marginPct >= 40.0) tr("High Margin", "Высокая маржа") else tr("Standard", "Стандартная"),
-                            badgeColor = if (marginState.marginPct >= 40.0) EmeraldPrimary else GoldAccent,
+                            badgeText = if (marginState.calculationMarginPct >= 40.0) tr("High Margin", "Высокая маржа") else tr("Standard", "Стандартная"),
+                            badgeColor = if (marginState.calculationMarginPct >= 40.0) EmeraldPrimary else GoldAccent,
                             icon = Icons.Default.Percent,
                             modifier = Modifier
                                 .weight(1f)
@@ -452,15 +451,15 @@ fun MarginMarkupScreen(
                 // Dedicated Margin vs. Markup Calculator Component
                 item {
                     MarginVsMarkupCalculator(
-                        initialMarginPct = marginState.marginPct,
+                        initialMarginPct = marginState.calculationMarginPct,
                         sampleBaseCost = marginState.cost,
                         currencySymbol = currencySym,
-                        onCostChanged = { newCost ->
-                            val costStr = if (newCost <= 0.0) "" else if (newCost % 1.0 == 0.0) newCost.toLong().toString() else String.format(Locale.US, "%.2f", newCost).trimEnd('0').trimEnd('.')
-                            viewModel.onMarginCostOrPriceChanged(newCost = costStr)
-                        },
-                        onStrategySelected = { selectedMargin, selectedMarkup, multiplier ->
-                            viewModel.applyMarginPercentPreset(selectedMargin)
+                        costText = marginCost,
+                        onCostChanged = { viewModel.onMarginCostOrPriceChanged(newCost = it) },
+                        onPreview = viewModel::previewPricingTarget,
+                        onStrategySelected = { target, isMarkup ->
+                            if (isMarkup) viewModel.applyMarkupPercentPreset(target)
+                            else viewModel.applyMarginPercentPreset(target)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )

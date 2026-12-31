@@ -2,7 +2,6 @@ package com.example.domain.calculator
 
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 enum class KamScenarioType {
     TARGET,
@@ -172,7 +171,7 @@ object KamNegotiationEngine {
     ): KamScenario {
         val priceAfterFront = shelfPrice * (1.0 - frontDiscountPct / 100.0)
         val priceAfterBack = priceAfterFront * (1.0 - backBonusPct / 100.0)
-        val netNetPrice = max(0.0, priceAfterBack - logisticsCost)
+        val netNetPrice = priceAfterBack - logisticsCost
         val grossProfit = netNetPrice - cogs
         val marginPct = if (netNetPrice > 0.0) (grossProfit / netNetPrice) * 100.0 else 0.0
         val markupPct = if (cogs > 0.0) (grossProfit / cogs) * 100.0 else 0.0
@@ -183,16 +182,16 @@ object KamNegotiationEngine {
             nameRu = nameRu,
             descriptionEn = descEn,
             descriptionRu = descRu,
-            shelfPrice = (shelfPrice * 100.0).roundToInt() / 100.0,
-            cogs = (cogs * 100.0).roundToInt() / 100.0,
+            shelfPrice = shelfPrice.decimalRound(),
+            cogs = cogs.decimalRound(),
             frontDiscountPct = frontDiscountPct,
             backBonusPct = backBonusPct,
-            logisticsCost = (logisticsCost * 100.0).roundToInt() / 100.0,
+            logisticsCost = logisticsCost.decimalRound(),
             paymentDays = paymentDays,
-            netNetPrice = (netNetPrice * 100.0).roundToInt() / 100.0,
-            grossProfit = (grossProfit * 100.0).roundToInt() / 100.0,
-            marginPct = (marginPct * 10.0).roundToInt() / 10.0,
-            markupPct = (markupPct * 10.0).roundToInt() / 10.0,
+            netNetPrice = netNetPrice.decimalRound(),
+            grossProfit = grossProfit.decimalRound(),
+            marginPct = marginPct.decimalRound(1),
+            markupPct = markupPct.decimalRound(1),
             isWalkAway = isWalkAway
         )
     }
@@ -234,11 +233,12 @@ object KamNegotiationEngine {
 
         val baseNetProfit = safeDeal * (baseGrossMarginPct / 100.0)
         val earnedProfitBeforePenalties = baseNetProfit * (safeFillRate / 100.0)
-        val pocketNetProfit = max(0.0, earnedProfitBeforePenalties - totalPenalty)
+        val pocketNetProfit = earnedProfitBeforePenalties - totalPenalty
         val pocketMarginPct = if (deliveredAmount > 0.0) (pocketNetProfit / deliveredAmount) * 100.0 else 0.0
         val erosionPp = max(0.0, baseGrossMarginPct - pocketMarginPct)
 
         val riskLevel = when {
+            pocketNetProfit < 0.0 -> SlaRiskLevel.HIGH_RISK
             safeFillRate >= 98.0 && totalPenalty <= (baseNetProfit * 0.05) -> SlaRiskLevel.SAFE
             safeFillRate >= 93.0 -> SlaRiskLevel.MODERATE
             else -> SlaRiskLevel.HIGH_RISK
@@ -249,15 +249,15 @@ object KamNegotiationEngine {
             plannedFillRatePct = safeFillRate,
             penaltyRatePct = safePenaltyRate,
             timeSlotPenaltyAmount = safeSlotPenalty,
-            deliveredAmount = (deliveredAmount * 100.0).roundToInt() / 100.0,
-            underdeliveredAmount = (underdeliveredAmount * 100.0).roundToInt() / 100.0,
-            fillRatePenaltyAmount = (fillRatePenaltyAmount * 100.0).roundToInt() / 100.0,
-            totalPenaltyAmount = (totalPenalty * 100.0).roundToInt() / 100.0,
+            deliveredAmount = deliveredAmount.decimalRound(),
+            underdeliveredAmount = underdeliveredAmount.decimalRound(),
+            fillRatePenaltyAmount = fillRatePenaltyAmount.decimalRound(),
+            totalPenaltyAmount = totalPenalty.decimalRound(),
             baseGrossMarginPct = baseGrossMarginPct,
-            baseNetProfit = (baseNetProfit * 100.0).roundToInt() / 100.0,
-            pocketNetProfit = (pocketNetProfit * 100.0).roundToInt() / 100.0,
-            pocketMarginPct = (pocketMarginPct * 10.0).roundToInt() / 10.0,
-            marginErosionPp = (erosionPp * 10.0).roundToInt() / 10.0,
+            baseNetProfit = baseNetProfit.decimalRound(),
+            pocketNetProfit = pocketNetProfit.decimalRound(),
+            pocketMarginPct = pocketMarginPct.decimalRound(1),
+            marginErosionPp = erosionPp.decimalRound(1),
             riskLevel = riskLevel
         )
     }
@@ -311,7 +311,7 @@ object KamNegotiationEngine {
         return KamOnePagerSummary(
             floorShelfPrice = floorShelfPrice,
             maxMarketingBudgetPct = maxMarketingBudgetPct,
-            maxMarketingBudgetAmount = (maxMarketingBudgetAmount * 100.0).roundToInt() / 100.0,
+            maxMarketingBudgetAmount = maxMarketingBudgetAmount.decimalRound(),
             maxPaymentDeferralDays = maxPaymentDeferralDays,
             criticalFxRate = criticalFxRate,
             fxCurrencyCode = fxCurrencyCode,

@@ -36,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,8 +81,10 @@ fun MarginVsMarkupCalculator(
     initialMarginPct: Double = 0.0,
     sampleBaseCost: Double = 0.0,
     currencySymbol: String = "$",
-    onCostChanged: ((cost: Double) -> Unit)? = null,
-    onStrategySelected: ((marginPct: Double, markupPct: Double, multiplier: Double) -> Unit)? = null,
+    costText: String? = null,
+    onCostChanged: ((String) -> Unit)? = null,
+    onPreview: ((target: Double, isMarkup: Boolean) -> Unit)? = null,
+    onStrategySelected: ((target: Double, isMarkup: Boolean) -> Unit)? = null,
     testTag: String = "margin_vs_markup_calculator"
 ) {
     // 0 = Input Margin -> Output Markup & Multiplier
@@ -96,37 +97,46 @@ fun MarginVsMarkupCalculator(
         else String.format(Locale.US, "%.2f", v)
     }
 
-    var marginInput by remember { mutableStateOf(formatClean(initialMarginPct)) }
-    var markupInput by remember {
-        mutableStateOf(
-            if (initialMarginPct > 0.0) String.format(Locale.US, "%.1f", MarginMarkupSolver.marginToMarkup(initialMarginPct))
-            else ""
-        )
-    }
-    var baseCostInput by remember { mutableStateOf(formatClean(sampleBaseCost)) }
+    fun percentText(value: Double) = value.toBigDecimal().stripTrailingZeros().toPlainString()
 
-    var marginValue by remember { mutableDoubleStateOf(initialMarginPct) }
-    var markupValue by remember {
-        mutableDoubleStateOf(if (initialMarginPct > 0.0) MarginMarkupSolver.marginToMarkup(initialMarginPct) else 0.0)
+    var targetInput by remember { mutableStateOf(percentText(initialMarginPct)) }
+    var targetIsMarkup by remember { mutableStateOf(false) }
+    var localCost by remember(sampleBaseCost) { mutableStateOf(formatClean(sampleBaseCost)) }
+    val baseCostInput = costText ?: localCost
+    val baseCost = baseCostInput.replace(',', '.').toDoubleOrNull() ?: 0.0
+
+    fun simulate(input: String, isMarkup: Boolean): com.example.data.model.MarginMarkupState? {
+        val value = input.replace(',', '.').toDoubleOrNull() ?: return null
+        if (!value.isFinite() || !baseCost.isFinite()) return null
+        return try {
+            if (isMarkup) MarginMarkupSolver.fromCostAndMarkup(baseCost, value)
+            else MarginMarkupSolver.fromCostAndMargin(baseCost, value)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
+
+    fun editTarget(input: String, isMarkup: Boolean) {
+        targetInput = input
+        targetIsMarkup = isMarkup
+        val result = simulate(input, isMarkup) ?: return
+        (onPreview ?: onStrategySelected)?.invoke(if (isMarkup) result.markupPct else result.marginPct, isMarkup)
+    }
+
+    val result = simulate(targetInput, targetIsMarkup)
+    val markupValue = result?.markupPct ?: 0.0
+    val marginValue = result?.marginPct ?: 0.0
+    val marginInput = if (!targetIsMarkup) targetInput else result?.let { percentText(it.marginPct) }.orEmpty()
+    val markupInput = if (targetIsMarkup) targetInput else result?.let { percentText(it.markupPct) }.orEmpty()
 
     LaunchedEffect(initialMarginPct) {
-        if (Math.abs(marginValue - initialMarginPct) > 0.05) {
-            marginValue = initialMarginPct
-            marginInput = formatClean(initialMarginPct)
-            markupValue = if (initialMarginPct > 0.0) MarginMarkupSolver.marginToMarkup(initialMarginPct) else 0.0
-            markupInput = if (markupValue > 0.0) String.format(Locale.US, "%.1f", markupValue) else ""
+        if (initialMarginPct != result?.calculationMarginPct && initialMarginPct.isFinite()) {
+            targetInput = percentText(initialMarginPct)
+            targetIsMarkup = false
         }
     }
 
-    LaunchedEffect(sampleBaseCost) {
-        val currentCost = baseCostInput.toDoubleOrNull() ?: 0.0
-        if (Math.abs(currentCost - sampleBaseCost) > 0.01) {
-            baseCostInput = formatClean(sampleBaseCost)
-        }
-    }
-
-    val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 } }
+    val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 6 } }
     val moneyFmt = remember {
         NumberFormat.getNumberInstance(Locale.US).apply {
             maximumFractionDigits = 2
@@ -143,10 +153,14 @@ fun MarginVsMarkupCalculator(
         else "$sign$currencySymbol $formattedNum"
     }
 
-    val currentMultiplier = 1.0 + (markupValue / 100.0)
-    val baseCost = baseCostInput.replace(',', '.').toDoubleOrNull() ?: 0.0
-    val calculatedPrice = baseCost * currentMultiplier
-    val calculatedProfit = calculatedPrice - baseCost
+    val currentMultiplier = when {
+        result == null -> 0.0
+        targetIsMarkup -> 1.0 + markupValue / 100.0
+        else -> 100.0.toBigDecimal().divide(100.0.toBigDecimal() - marginValue.toBigDecimal(),
+            java.math.MathContext.DECIMAL128).toDouble()
+    }
+    val calculatedPrice = result?.sellingPrice ?: 0.0
+    val calculatedProfit = result?.grossProfit ?: 0.0
 
     val presets = listOf(
         PricingStrategyPreset("15% Margin", "15% Маржа", 15.0, "Competitive / High Volume", "Высокий оборот / Дистрибуция"),
@@ -195,7 +209,7 @@ fun MarginVsMarkupCalculator(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Box(
+                if (result != null) Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(ElectricCyan.copy(alpha = 0.15f))
@@ -266,7 +280,7 @@ fun MarginVsMarkupCalculator(
             }
 
             // Key Results Comparison Card (Hero Display)
-            Box(
+            if (result != null) Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -338,7 +352,7 @@ fun MarginVsMarkupCalculator(
             if (activeInputMode == 0) {
                 // Set Margin % -> updates Markup
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
+                    if (result != null) Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -366,11 +380,7 @@ fun MarginVsMarkupCalculator(
                     Slider(
                         value = marginValue.toFloat().coerceIn(1f, 85f),
                         onValueChange = { newVal ->
-                            marginValue = round(newVal.toDouble() * 10.0) / 10.0
-                            marginInput = if (marginValue % 1.0 == 0.0) marginValue.toInt().toString() else marginValue.toString()
-                            markupValue = MarginMarkupSolver.marginToMarkup(marginValue)
-                            markupInput = String.format(Locale.US, "%.1f", markupValue)
-                            onStrategySelected?.invoke(marginValue, markupValue, 1.0 + (markupValue / 100.0))
+                            editTarget(percentText(round(newVal.toDouble() * 10.0) / 10.0), false)
                         },
                         valueRange = 1f..85f,
                         colors = SliderDefaults.colors(
@@ -384,15 +394,7 @@ fun MarginVsMarkupCalculator(
                     FinancialInputField(
                         label = tr("Desired Gross Margin (%)", "Желаемая валовая маржа (%)"),
                         value = marginInput,
-                        onValueChange = {
-                            marginInput = it
-                            val m = it.toDoubleOrNull() ?: 0.0
-                            val clampedM = m.coerceIn(0.1, 95.0)
-                            marginValue = clampedM
-                            markupValue = MarginMarkupSolver.marginToMarkup(clampedM)
-                            markupInput = String.format(Locale.US, "%.1f", markupValue)
-                            onStrategySelected?.invoke(marginValue, markupValue, 1.0 + (markupValue / 100.0))
-                        },
+                        onValueChange = { editTarget(it, false) },
                         formulaId = "gross_margin",
                         suffix = "%",
                         modifier = Modifier.fillMaxWidth(),
@@ -402,7 +404,7 @@ fun MarginVsMarkupCalculator(
             } else {
                 // Set Markup % -> updates Margin
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
+                    if (result != null) Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -430,11 +432,7 @@ fun MarginVsMarkupCalculator(
                     Slider(
                         value = markupValue.toFloat().coerceIn(1f, 250f),
                         onValueChange = { newVal ->
-                            markupValue = round(newVal.toDouble() * 10.0) / 10.0
-                            markupInput = if (markupValue % 1.0 == 0.0) markupValue.toInt().toString() else markupValue.toString()
-                            marginValue = MarginMarkupSolver.markupToMargin(markupValue)
-                            marginInput = String.format(Locale.US, "%.1f", marginValue)
-                            onStrategySelected?.invoke(marginValue, markupValue, 1.0 + (markupValue / 100.0))
+                            editTarget(percentText(round(newVal.toDouble() * 10.0) / 10.0), true)
                         },
                         valueRange = 1f..250f,
                         colors = SliderDefaults.colors(
@@ -448,21 +446,22 @@ fun MarginVsMarkupCalculator(
                     FinancialInputField(
                         label = tr("Applied Markup (%)", "Применяемая наценка (%)"),
                         value = markupInput,
-                        onValueChange = {
-                            markupInput = it
-                            val mu = it.toDoubleOrNull() ?: 0.0
-                            val clampedMu = mu.coerceIn(0.1, 1000.0)
-                            markupValue = clampedMu
-                            marginValue = MarginMarkupSolver.markupToMargin(clampedMu)
-                            marginInput = String.format(Locale.US, "%.1f", marginValue)
-                            onStrategySelected?.invoke(marginValue, markupValue, 1.0 + (markupValue / 100.0))
-                        },
+                        onValueChange = { editTarget(it, true) },
                         formulaId = "markup",
                         suffix = "%",
                         modifier = Modifier.fillMaxWidth(),
                         testTag = "input_applied_markup"
                     )
                 }
+            }
+
+            if (result == null && targetInput.isNotBlank()) {
+                Text(
+                    if (targetIsMarkup) tr("Enter a valid markup above −100%.", "Введите допустимую наценку выше −100%.")
+                    else tr("Enter a valid margin below 100%.", "Введите допустимую маржу меньше 100%."),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("pricing_target_error")
+                )
             }
 
             // Quick Pricing Strategy Presets
@@ -482,13 +481,7 @@ fun MarginVsMarkupCalculator(
                         val isSelected = Math.abs(marginValue - preset.marginPct) < 0.2
                         FilterChip(
                             selected = isSelected,
-                            onClick = {
-                                marginValue = preset.marginPct
-                                marginInput = if (preset.marginPct % 1.0 == 0.0) preset.marginPct.toInt().toString() else preset.marginPct.toString()
-                                markupValue = MarginMarkupSolver.marginToMarkup(preset.marginPct)
-                                markupInput = String.format(Locale.US, "%.1f", markupValue)
-                                onStrategySelected?.invoke(marginValue, markupValue, 1.0 + (markupValue / 100.0))
-                            },
+                            onClick = { editTarget(percentText(preset.marginPct), false) },
                             label = {
                                 Text(
                                     text = tr(preset.labelEn, preset.labelRu),
@@ -509,7 +502,7 @@ fun MarginVsMarkupCalculator(
             }
 
             // Live Pricing Simulation Box (Given a Base Cost)
-            Box(
+            if (result != null) Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
@@ -549,10 +542,8 @@ fun MarginVsMarkupCalculator(
                             label = tr("Base Cost of Goods", "Базовая себестоимость"),
                             value = baseCostInput,
                             onValueChange = {
-                                baseCostInput = it
-                                it.toDoubleOrNull()?.let { cost ->
-                                    onCostChanged?.invoke(cost)
-                                }
+                                if (costText == null) localCost = it
+                                onCostChanged?.invoke(it)
                             },
                             prefix = currencySymbol,
                             modifier = Modifier.weight(1f),
@@ -584,7 +575,7 @@ fun MarginVsMarkupCalculator(
                     if (onStrategySelected != null) {
                         Button(
                             onClick = {
-                                onStrategySelected(marginValue, markupValue, currentMultiplier)
+                                onStrategySelected(if (targetIsMarkup) markupValue else marginValue, targetIsMarkup)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             shape = RoundedCornerShape(8.dp),

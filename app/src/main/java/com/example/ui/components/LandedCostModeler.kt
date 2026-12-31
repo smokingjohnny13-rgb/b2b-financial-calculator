@@ -116,6 +116,7 @@ fun LandedCostModeler(
     var overrideLogisticsPct by remember { mutableStateOf("") }
     var overrideDutyPct by remember { mutableStateOf("") }
     var overrideVatPct by remember { mutableStateOf("") }
+    var deductible by remember { mutableStateOf("0") }
     var overrideBrokerPct by remember { mutableStateOf("") }
 
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 } }
@@ -153,7 +154,8 @@ fun LandedCostModeler(
             logisticsPct = currentLogistics,
             dutyPct = currentDuty,
             vatPct = currentVat,
-            brokerFeesPct = currentBroker
+            brokerFeesPct = currentBroker,
+            recoverableVatPct = deductible.toDoubleOrNull() ?: 0.0
         )
     } else {
         LandedCostCalculator.calculateDirect(
@@ -162,7 +164,8 @@ fun LandedCostModeler(
             logisticsPct = currentLogistics,
             dutyPct = currentDuty,
             vatPct = currentVat,
-            brokerFeesPct = currentBroker
+            brokerFeesPct = currentBroker,
+            recoverableVatPct = deductible.toDoubleOrNull() ?: 0.0
         )
     }
 
@@ -395,7 +398,7 @@ fun LandedCostModeler(
 
                     if (onApplyToMargin != null) {
                         Button(
-                            onClick = { onApplyToMargin(result.landedCost) },
+                            onClick = { onApplyToMargin(result.inventoryCost) },
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -407,7 +410,7 @@ fun LandedCostModeler(
                             Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "${tr("Apply Landed Cost", "Применить к расчету маржи")}: ${formatMoney(result.landedCost)}",
+                                text = "${tr("Apply inventory cost", "Применить к расчёту маржи")} · ${formatMoney(result.inventoryCost)}",
                                 color = Color.Black,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
@@ -536,7 +539,14 @@ fun LandedCostModeler(
                         )
                     }
 
-                    // Itemized summary of amounts
+                    FinancialInputField(
+                        label = tr("Recoverable VAT share", "Доля НДС к вычету"),
+                        value = deductible, suffix = "%",
+                        onValueChange = { input ->
+                            if (input.isBlank() || input.toDoubleOrNull()?.let { it in 0.0..100.0 } == true) deductible = input
+                        }
+                    )
+                    Text("${tr("Recoverable VAT", "НДС к вычету")} · ${formatMoney(result.recoverableVat)}")
                     HorizontalDivider(color = ExecutiveBorder, thickness = 1.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),

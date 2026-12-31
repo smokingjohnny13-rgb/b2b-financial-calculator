@@ -72,6 +72,7 @@ fun PriceWaterfallCard(
     onNavigateToPromo: (() -> Unit)? = null,
     onNavigateToMarginSolver: (() -> Unit)? = null
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
 
@@ -82,6 +83,7 @@ fun PriceWaterfallCard(
     val backBonusInput by viewModel.waterfallBackBonus.collectAsState()
     val logInput by viewModel.waterfallLogistics.collectAsState()
     val cogsInput by viewModel.waterfallCogs.collectAsState()
+    val validRates = listOf(vatInput, retMarginInput, frontDiscInput, backBonusInput).none(::invalidShare)
     val result by viewModel.waterfallResult.collectAsState()
 
     var showDetails by remember { mutableStateOf(true) }
@@ -204,7 +206,7 @@ fun PriceWaterfallCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
-                    onClick = { viewModel.importCogsFromLandedCost() },
+                    onClick = { if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.LANDED_COST,com.example.ui.screens.AppModule.PRICE_WATERFALL) else { viewModel.importCogsFromLandedCost() } },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f).testTag("btn_import_cogs_landed")
                 ) {
@@ -213,9 +215,9 @@ fun PriceWaterfallCard(
                     Text(tr("From Landed Cost", "Из Landed Cost"), fontSize = 11.sp)
                 }
                 OutlinedButton(
+                    enabled = validRates,
                     onClick = {
-                        viewModel.applyWaterfallToMarginSolver()
-                        onNavigateToMarginSolver?.invoke()
+                        if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PRICE_WATERFALL,com.example.ui.screens.AppModule.MARGIN_MARKUP) else { viewModel.applyWaterfallToMarginSolver();  onNavigateToMarginSolver?.invoke() }
                     },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f).testTag("btn_apply_waterfall_to_margin")
@@ -266,6 +268,7 @@ fun PriceWaterfallCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_vat"
                         )
                     }
@@ -283,6 +286,7 @@ fun PriceWaterfallCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_retailer_margin"
                         )
                         FinancialInputField(
@@ -294,6 +298,7 @@ fun PriceWaterfallCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_front_discount"
                         )
                     }
@@ -312,6 +317,7 @@ fun PriceWaterfallCard(
                             formulaId = "net_net_price",
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_waterfall_back_bonus"
                         )
                         FinancialInputField(
@@ -451,8 +457,9 @@ fun PriceWaterfallCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
+                    enabled = validRates,
                     onClick = {
-                        viewModel.applyWaterfallToPnl()
+                        if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PRICE_WATERFALL,com.example.ui.screens.AppModule.PNL_BREAKEVEN) else { viewModel.applyWaterfallToPnl() }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                     shape = RoundedCornerShape(8.dp),
@@ -462,9 +469,9 @@ fun PriceWaterfallCard(
                 }
                 if (onNavigateToPromo != null) {
                     Button(
+                        enabled = validRates,
                         onClick = {
-                            viewModel.importPromoFromWaterfall()
-                            onNavigateToPromo()
+                            if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PRICE_WATERFALL,com.example.ui.screens.AppModule.PROMO_BREAKEVEN) else { viewModel.importPromoFromWaterfall();      onNavigateToPromo() }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = ExecutiveSurfaceVariant),
                         shape = RoundedCornerShape(8.dp),

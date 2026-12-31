@@ -63,6 +63,7 @@ fun PlanFactVarianceCard(
     viewModel: BigDealViewModel,
     modifier: Modifier = Modifier
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val lang = LocalAppLanguage.current
     val isRu = lang == AppLanguage.RU
     val activeCurrency by viewModel.activeCurrency.collectAsState()
@@ -470,7 +471,7 @@ fun PlanFactVarianceCard(
 
             // Action: Apply Fact to Main P&L
             Button(
-                onClick = { viewModel.applyFactToPnl() },
+                onClick = { if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PLAN_FACT,com.example.ui.screens.AppModule.PNL_BREAKEVEN) else { viewModel.applyFactToPnl() } },
                 enabled = planFact.hasActualData,
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                 shape = RoundedCornerShape(10.dp),

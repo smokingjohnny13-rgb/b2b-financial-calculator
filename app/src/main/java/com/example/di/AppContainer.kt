@@ -1,6 +1,7 @@
 package com.example.di
 
 import android.content.Context
+import com.example.util.OfflineMode
 import com.example.data.ai.AiDealRiskAuditor
 import com.example.data.ai.CommercialOcrScanner
 import com.example.data.repository.AuthRepository
@@ -15,9 +16,12 @@ import com.example.ui.viewmodel.BigDealViewModel
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
-    val authRepository: AuthRepository by lazy { if (com.example.util.OfflineMode.strict) AuthRepository() else AuthRepository(appContext) }
-    val dealRepository: DealRepository by lazy { if (com.example.util.OfflineMode.strict) DealRepository() else DealRepository(appContext) }
-    val clientRepository: ClientNegotiationRepository by lazy { if (com.example.util.OfflineMode.strict) ClientNegotiationRepository() else ClientNegotiationRepository(appContext) }
+    val authRepository: AuthRepository by lazy { if (OfflineMode.strict) AuthRepository() else AuthRepository(appContext) }
+    val dealRepository: DealRepository by lazy {
+        if (OfflineMode.strict) DealRepository.offline(appContext, OfflineMode.offlineOwner)
+        else DealRepository(appContext)
+    }
+    val clientRepository: ClientNegotiationRepository by lazy { if (OfflineMode.strict) ClientNegotiationRepository() else ClientNegotiationRepository(appContext) }
     val aiRiskAuditor: AiDealRiskAuditor by lazy { AiDealRiskAuditor() }
     val commercialOcrScanner: CommercialOcrScanner by lazy { CommercialOcrScanner() }
     val workspaceDraftStorage: WorkspaceDraftStorage by lazy { WorkspaceDraftStorage(appContext) }

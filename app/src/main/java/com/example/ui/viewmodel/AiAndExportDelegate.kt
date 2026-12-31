@@ -5,27 +5,14 @@ import android.graphics.Bitmap
 import com.example.data.ai.AiDealRiskAuditor
 import com.example.data.ai.CommercialOcrScanner
 import com.example.data.ai.OcrExtractedDealData
-import com.example.data.model.AmortizationSummary
-import com.example.data.model.DealApprovalStatus
-import com.example.data.model.DealScoringResult
-import com.example.data.model.LandedCostResult
-import com.example.data.model.LtvMetrics
 import com.example.data.model.MarginMarkupState
-import com.example.data.model.PaymentFrequency
-import com.example.data.model.PnlModel
-import com.example.data.model.SavedDeal
 import com.example.domain.calculator.CashGapResult
-import com.example.domain.calculator.GiveGetResult
 import com.example.domain.calculator.PaymentTermsResult
-import com.example.domain.calculator.PlanFactResult
 import com.example.domain.calculator.PriceWaterfallResult
 import com.example.domain.calculator.PromoBreakEvenResult
-import com.example.domain.calculator.TornadoAnalysisResult
-import com.example.service.CsvExportService
 import com.example.service.PdfExportService
 import com.example.ui.components.AiAuditUiState
 import com.example.ui.i18n.AppLanguage
-import com.example.ui.i18n.str
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -120,47 +107,6 @@ class AiAndExportDelegate(
         }
     }
 
-    fun exportPdf(
-        context: Context,
-        deal: SavedDeal,
-        amortization: AmortizationSummary,
-        pnl: PnlModel,
-        ltv: LtvMetrics,
-        margin: MarginMarkupState,
-        landedCost: LandedCostResult,
-        dealScoring: DealScoringResult,
-        dealStatus: DealApprovalStatus,
-        giveGet: GiveGetResult,
-        tornado: TornadoAnalysisResult,
-        waterfall: PriceWaterfallResult,
-        cashGap: CashGapResult,
-        planFact: PlanFactResult
-    ) {
-        scope.launch {
-            val result = PdfExportService.generateAndShareDealPdf(
-                context = context,
-                deal = deal,
-                amortization = amortization,
-                pnl = pnl,
-                ltv = ltv,
-                margin = margin,
-                landedCost = landedCost,
-                dealScoring = dealScoring,
-                dealStatus = dealStatus,
-                giveGet = giveGet,
-                tornado = tornado,
-                waterfall = waterfall,
-                cashGap = cashGap,
-                planFact = planFact
-            )
-            result.onSuccess {
-                session.emitMessage("Executive PDF proposal generated successfully!")
-            }.onFailure { e ->
-                session.emitMessage("Error generating PDF: ${e.localizedMessage}")
-            }
-        }
-    }
-
     fun exportProductFlyerPdf(context: Context) {
         scope.launch {
             val result = PdfExportService.generateAndShareProductFlyerPdf(context)
@@ -173,60 +119,6 @@ class AiAndExportDelegate(
                 session.emitLocalized(
                     "Error generating flyer: ${e.localizedMessage}",
                     "Ошибка создания листовки: ${e.localizedMessage}"
-                )
-            }
-        }
-    }
-
-    fun exportDealCsv(
-        context: Context,
-        deal: SavedDeal,
-        scoring: DealScoringResult,
-        cashGap: CashGapResult,
-        pnl: PnlModel,
-        amortization: AmortizationSummary,
-        planFact: PlanFactResult
-    ) {
-        scope.launch {
-            val result = CsvExportService.generateAndShareActiveDealCsv(
-                context = context,
-                deal = deal,
-                scoring = scoring,
-                cashGap = cashGap,
-                pnl = pnl,
-                amortization = amortization.schedule,
-                planFact = planFact
-            )
-            result.onSuccess {
-                session.emitLocalized(
-                    "CSV spreadsheet exported successfully!",
-                    "Финансовая модель CSV успешно экспортирована!"
-                )
-            }.onFailure { e ->
-                session.emitLocalized(
-                    "Error exporting CSV: ${e.localizedMessage}",
-                    "Ошибка экспорта CSV: ${e.localizedMessage}"
-                )
-            }
-        }
-    }
-
-    fun exportVaultRegistryCsv(context: Context, deals: List<SavedDeal>) {
-        scope.launch {
-            if (deals.isEmpty()) {
-                session.emitLocalized("No saved deals to export.", "Нет сохраненных сделок для экспорта.")
-                return@launch
-            }
-            val result = CsvExportService.generateAndShareVaultRegistryCsv(context, deals)
-            result.onSuccess {
-                session.emitLocalized(
-                    "Deal registry exported (${deals.size} contracts)!",
-                    "Реестр сделок экспортирован (${deals.size} договоров)!"
-                )
-            }.onFailure { e ->
-                session.emitLocalized(
-                    "Error exporting registry: ${e.localizedMessage}",
-                    "Ошибка экспорта реестра: ${e.localizedMessage}"
                 )
             }
         }

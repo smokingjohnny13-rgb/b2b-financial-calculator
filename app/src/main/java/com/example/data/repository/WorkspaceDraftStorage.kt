@@ -53,7 +53,11 @@ class InMemoryDraftStore(
 }
 
 class SharedPreferencesDraftStore(context: Context) : DraftStore {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = context.applicationContext.getSharedPreferences(
+        if (com.example.util.OfflineMode.strict)
+            PREFS_NAME + "_offline_" + android.net.Uri.encode(com.example.util.OfflineMode.offlineOwner)
+        else PREFS_NAME, Context.MODE_PRIVATE
+    )
 
     override fun readDraft(): String? = prefs.getString(KEY_PAYLOAD, null)
 
@@ -108,6 +112,21 @@ class WorkspaceDraftStorage(
         kamVault: KamAndVaultController? = null
     ) {
         if (!session.isRememberDraftEnabled.value || !store.isRememberEnabled()) return
+        val p = fields(session, financing, pricing, workingCapital, kamVault)
+        session.openId.value?.let { id ->
+            p["workspace.id"] = id
+            session.savedForm?.forEach { (k,v) -> p["baseline.$k"] = v }
+        }
+        val writer = StringWriter()
+        p.store(writer, "NotaBigDealWorkspaceDraft")
+        store.writeDraft(writer.toString())
+    }
+
+    internal fun fields(
+        session: DealSessionState, financing: FinancingController,
+        pricing: PricingMarginController, workingCapital: WorkingCapitalController,
+        kamVault: KamAndVaultController?
+    ): Properties {
         val p = Properties()
 
         // Session & FX
@@ -149,56 +168,7 @@ class WorkspaceDraftStorage(
         p["fin.customGraceMonthly"] = financing.customGraceMonthlyPayment.value
         p["fin.scheme"] = financing.amortizationScheme.value.name
 
-        p["mc.principal"] = financing.creditPrincipal.value
-        p["mc.tenure"] = financing.creditTenureMonths.value
-        p["mc.currencies"] = financing.creditSelectedCurrencies.value.joinToString(",")
-        p["mc.hedgeEnabled"] = financing.creditHedgeEnabled.value.toString()
-        p["mc.hedgeCost"] = financing.creditHedgeCostPct.value
-        p["mc.fxShift"] = financing.creditExpectedFxShiftPct.value
-        p["mc.rates"] = encodeDoubleMap(financing.creditCurrencyRates.value)
-        p["mc.allocations"] = encodeDoubleMap(financing.creditAllocations.value)
-
-        // Pricing, Landed Cost, Waterfall & Promo
-        p["land.category"] = pricing.selectedCategory.value.name
-        p["land.countryCode"] = pricing.selectedCountry.value.code
-        p["land.fob"] = pricing.fobPriceInput.value
-        p["land.target"] = pricing.targetLandedCostInput.value
-        p["land.coeff"] = pricing.expressCoeffInput.value
-        p["land.reverse"] = pricing.isLandedReverseMode.value.toString()
-        p["land.logPct"] = pricing.customLogisticsPct.value
-        p["land.dutyPct"] = pricing.customDutyPct.value
-        p["land.vatPct"] = pricing.customVatPct.value
-        p["land.brokerPct"] = pricing.customBrokerPct.value
-
-        p["margin.cost"] = pricing.marginCostInput.value
-        p["margin.price"] = pricing.marginPriceInput.value
-
-        p["wf.rsp"] = pricing.waterfallRsp.value
-        p["wf.vat"] = pricing.waterfallVat.value
-        p["wf.retMargin"] = pricing.waterfallRetailerMargin.value
-        p["wf.frontDisc"] = pricing.waterfallFrontDiscount.value
-        p["wf.backBonus"] = pricing.waterfallBackBonus.value
-        p["wf.logistics"] = pricing.waterfallLogistics.value
-        p["wf.cogs"] = pricing.waterfallCogs.value
-
-        p["promo.basePrice"] = pricing.promoBasePrice.value
-        p["promo.unitCost"] = pricing.promoUnitCost.value
-        p["promo.discPct"] = pricing.promoDiscountPct.value
-        p["promo.baseVol"] = pricing.promoBaseVolume.value
-        p["promo.simLift"] = pricing.promoSimulatedLift.value
-
-        // Working Capital, Funnel, P&L, Payment Terms, Cash Gap, FX Stress & ROIC
-        p["ltv.arpu"] = workingCapital.arpu.value
-        p["ltv.gm"] = workingCapital.grossMarginPct.value
-        p["ltv.churn"] = workingCapital.churnRatePct.value
-        p["ltv.cac"] = workingCapital.cac.value
-
-        p["fn.leads"] = workingCapital.funnelLeads.value
-        p["fn.mqls"] = workingCapital.funnelMqls.value
-        p["fn.sqls"] = workingCapital.funnelSqls.value
-        p["fn.opps"] = workingCapital.funnelOpps.value
-        p["fn.won"] = workingCapital.funnelClosedWon.value
-        p["fn.avgDeal"] = workingCapital.avgDealValue.value
+        captureModules(p, financing, pricing, workingCapital, kamVault)
 
         p["pnl.rev"] = workingCapital.pnlRevenue.value
         p["pnl.cogs"] = workingCapital.pnlCogs.value
@@ -208,38 +178,6 @@ class WorkspaceDraftStorage(
         p["pnl.fixed"] = workingCapital.fixedCosts.value
         p["pnl.unitPrice"] = workingCapital.unitPrice.value
         p["pnl.unitCost"] = workingCapital.unitCost.value
-        p["pnl.tornadoDelta"] = workingCapital.tornadoDeltaPct.value.toString()
-
-        p["terms.amt"] = workingCapital.termsDealAmount.value
-        p["terms.days"] = workingCapital.termsDays.value
-        p["terms.rate"] = workingCapital.termsAnnualRate.value
-        p["terms.cashDisc"] = workingCapital.termsCashDiscount.value
-
-        p["cg.rev"] = workingCapital.cashGapRevenue.value
-        p["cg.cogs"] = workingCapital.cashGapCogs.value
-        p["cg.prepaid"] = workingCapital.cashGapPrepaidPct.value
-        p["cg.supDays"] = workingCapital.cashGapSupplierDays.value
-        p["cg.custDays"] = workingCapital.cashGapCustomerDays.value
-        p["cg.invDays"] = workingCapital.cashGapInventoryDays.value
-        p["cg.overdraft"] = workingCapital.cashGapOverdraftRate.value
-        p["cg.factAdv"] = workingCapital.cashGapFactoringAdvancePct.value
-        p["cg.factFee"] = workingCapital.cashGapFactoringFeePct.value
-        p["cg.factRate"] = workingCapital.cashGapFactoringRatePct.value
-
-        p["fxs.price"] = workingCapital.fxContractPrice.value
-        p["fxs.cogs"] = workingCapital.fxCogsForeign.value
-        p["fxs.curr"] = workingCapital.fxForeignCurrency.value
-        p["fxs.spot"] = workingCapital.fxSpotRate.value
-        p["fxs.hedgedPct"] = workingCapital.fxHedgedPct.value
-        p["fxs.hedgeRate"] = workingCapital.fxHedgeRate.value
-        p["fxs.domCost"] = workingCapital.fxDomesticCost.value
-
-        p["roic.rev"] = workingCapital.hurdleDealRevenue.value
-        p["roic.profit"] = workingCapital.hurdleNetProfit.value
-        p["roic.cap"] = workingCapital.hurdleTiedUpCapital.value
-        p["roic.days"] = workingCapital.hurdleCycleDays.value
-        p["roic.rate"] = workingCapital.hurdleCorporateRate.value
-
         // KAM, Plan-Fact, Analyst & Deal Approval
         if (kamVault != null) {
             p["pf.pPrice"] = kamVault.planFactPlanPrice.value
@@ -254,26 +192,6 @@ class WorkspaceDraftStorage(
             p["pf.capRate"] = kamVault.planFactCapitalRate.value
             p["pf.planNpvAdjusted"] = kamVault.planFactPlanIsNpvAdjusted.value.toString()
 
-            p["kam.shelf"] = kamVault.kamBaseShelfPrice.value
-            p["kam.cogs"] = kamVault.kamBaseCogs.value
-            p["kam.scenario"] = kamVault.kamActiveScenarioType.value.name
-            p["kam.dealAmt"] = kamVault.kamDealAmount.value
-            p["kam.fill"] = kamVault.kamFillRatePct.value
-            p["kam.pen"] = kamVault.kamPenaltyRatePct.value
-            p["kam.slotPen"] = kamVault.kamTimeSlotPenalty.value
-
-            p["gg.type"] = kamVault.giveConcessionType.value.name
-            p["gg.val"] = kamVault.giveConcessionValue.value
-
-            p["to.amt"] = kamVault.tradeOffDealAmount.value
-            p["to.disc"] = kamVault.tradeOffDiscountPct.value
-            p["to.days"] = kamVault.tradeOffDeferralDays.value
-            p["to.rate"] = kamVault.tradeOffAnnualRate.value
-
-            p["ca.basket"] = encodeBasket(kamVault.basketItems.value)
-            p["ca.rebVol"] = kamVault.rebateActualVolume.value
-            p["ca.rebMargin"] = kamVault.rebateBaseMarginPct.value
-
             kamVault.selectedClientId.value?.let { p["deal.clientId"] = it }
             p["deal.sp"] = kamVault.dealApprovalSellingPrice.value
             p["deal.cp"] = kamVault.dealApprovalCostPrice.value
@@ -286,9 +204,8 @@ class WorkspaceDraftStorage(
             p["deal.status"] = kamVault.dealApprovalStatus.value.name
         }
 
-        val writer = StringWriter()
-        p.store(writer, "NotaBigDealWorkspaceDraft")
-        store.writeDraft(writer.toString())
+        session.contextFields.value.forEach { (k,v) -> p["workspace.$k"] = v }
+        return p
     }
 
     /**
@@ -315,6 +232,12 @@ class WorkspaceDraftStorage(
         if (p.isEmpty) return false
 
         // Session & FX
+        session.openId.value = p.getProperty("workspace.id")
+        session.savedForm = p.stringPropertyNames().filter { it.startsWith("baseline.") }
+            .associate { it.removePrefix("baseline.") to p.getProperty(it) }.ifEmpty { null }
+        session.contextFields.value = p.stringPropertyNames()
+            .filter { it.startsWith("workspace.") && it != "workspace.id" }
+            .associate { it.removePrefix("workspace.") to p.getProperty(it) }
         session.negotiation.restoreFrom(p)
         p.getProperty("session.tab")?.toIntOrNull()?.let { session.selectedTabIndex.value = it.coerceIn(0, 3) }
         session.nominalBaseUnitPriceBeforeNpv = p.getProperty("deal.nomSp")?.toDoubleOrNull()
@@ -378,21 +301,211 @@ class WorkspaceDraftStorage(
             runCatching { AmortizationScheme.valueOf(name) }.getOrNull()?.let { financing.amortizationScheme.value = it }
         }
 
+        restoreModules(p, financing, pricing, workingCapital, kamVault)
+
+        p.getProperty("pnl.rev")?.let { workingCapital.pnlRevenue.value = it }
+        p.getProperty("pnl.cogs")?.let { workingCapital.pnlCogs.value = it }
+        p.getProperty("pnl.opex")?.let { workingCapital.pnlOpex.value = it }
+        p.getProperty("pnl.inv")?.let { workingCapital.pnlInvestment.value = it }
+        p.getProperty("pnl.dur")?.let { workingCapital.pnlDurationMonths.value = it }
+        p.getProperty("pnl.fixed")?.let { workingCapital.fixedCosts.value = it }
+        p.getProperty("pnl.unitPrice")?.let { workingCapital.unitPrice.value = it }
+        p.getProperty("pnl.unitCost")?.let { workingCapital.unitCost.value = it }
+        if (kamVault != null) {
+            p.getProperty("pf.pPrice")?.let { kamVault.planFactPlanPrice.value = it }
+            p.getProperty("pf.pVol")?.let { kamVault.planFactPlanVolume.value = it }
+            p.getProperty("pf.pCost")?.let { kamVault.planFactPlanCost.value = it }
+            p.getProperty("pf.pDays")?.let { kamVault.planFactPlanDays.value = it }
+            p.getProperty("pf.aPrice")?.let { kamVault.planFactActualPrice.value = it }
+            p.getProperty("pf.aVol")?.let { kamVault.planFactActualVolume.value = it }
+            p.getProperty("pf.aCost")?.let { kamVault.planFactActualCost.value = it }
+            p.getProperty("pf.aDays")?.let { kamVault.planFactActualDays.value = it }
+            p.getProperty("pf.aPen")?.let { kamVault.planFactActualPenalties.value = it }
+            p.getProperty("pf.capRate")?.let { kamVault.planFactCapitalRate.value = it }
+            kamVault.planFactPlanIsNpvAdjusted.value = p.getProperty("pf.planNpvAdjusted").toBoolean()
+
+            p.getProperty("deal.clientId")?.let { kamVault.selectedClientId.value = it }
+            p.getProperty("deal.sp")?.let { kamVault.dealApprovalSellingPrice.value = it }
+            p.getProperty("deal.cp")?.let { kamVault.dealApprovalCostPrice.value = it }
+            p.getProperty("deal.vol")?.let { kamVault.dealApprovalVolumeUnits.value = it }
+            p.getProperty("deal.disc")?.let { kamVault.dealApprovalDiscountPct.value = it }
+            p.getProperty("deal.bonus")?.let { kamVault.dealApprovalBonusPct.value = it }
+            p.getProperty("deal.logistics")?.let { kamVault.dealApprovalLogisticsCost.value = it }
+            p.getProperty("deal.days")?.let { kamVault.dealApprovalPaymentDays.value = it }
+            p.getProperty("deal.rate")?.let { kamVault.dealApprovalFinancingRate.value = it }
+            p.getProperty("deal.status")?.let { name ->
+                runCatching { DealApprovalStatus.valueOf(name) }.getOrNull()?.let { kamVault.dealApprovalStatus.value = it }
+            }
+        }
+
+        recalculateAll()
+        return true
+    }
+
+    // Only module inputs belong in a deal. Never serialize session settings, draft
+    // history, other clients, or the user's negotiation memory into the vault.
+    internal fun encodeModules(
+        financing: FinancingController,
+        pricing: PricingMarginController,
+        workingCapital: WorkingCapitalController,
+        kamVault: KamAndVaultController?
+    ): String {
+        val fields = Properties()
+        captureModules(fields, financing, pricing, workingCapital, kamVault)
+        return "v1\n" + StringWriter().also { fields.store(it, null) }.toString()
+    }
+
+    internal fun loadModules(
+        raw: String,
+        financing: FinancingController,
+        pricing: PricingMarginController,
+        workingCapital: WorkingCapitalController,
+        kamVault: KamAndVaultController?
+    ): Boolean {
+        if (!raw.startsWith("v1\n") || raw.length > 131072) return false
+        val fields = Properties()
+        if (runCatching { fields.load(StringReader(raw.substring(3))) }.isFailure || fields.isEmpty) return false
+        restoreModules(fields, financing, pricing, workingCapital, kamVault)
+        return true
+    }
+
+    private fun captureModules(
+        p: Properties,
+        financing: FinancingController,
+        pricing: PricingMarginController,
+        workingCapital: WorkingCapitalController,
+        kamVault: KamAndVaultController?
+    ) {
+        p["mc.principal"] = financing.creditPrincipal.value
+        p["mc.tenure"] = financing.creditTenureMonths.value
+        p["mc.currencies"] = financing.creditSelectedCurrencies.value.joinToString(",")
+        p["mc.hedgeEnabled"] = financing.creditHedgeEnabled.value.toString()
+        p["mc.hedgeCost"] = financing.creditHedgeCostPct.value
+        p["mc.fxShift"] = financing.creditExpectedFxShiftPct.value
+        p["mc.rates"] = encodeDoubleMap(financing.creditCurrencyRates.value)
+        p["mc.allocations"] = encodeDoubleMap(financing.creditAllocations.value)
+
+        // Pricing, Landed Cost, Waterfall & Promo
+        p["land.category"] = pricing.selectedCategory.value.name
+        p["land.countryCode"] = pricing.selectedCountry.value.code
+        p["land.fob"] = pricing.fobPriceInput.value
+        p["land.target"] = pricing.targetLandedCostInput.value
+        p["land.coeff"] = pricing.expressCoeffInput.value
+        p["land.reverse"] = pricing.isLandedReverseMode.value.toString()
+        p["land.logPct"] = pricing.customLogisticsPct.value
+        p["land.dutyPct"] = pricing.customDutyPct.value
+        p["land.vatPct"] = pricing.customVatPct.value
+        p["land.recoverablePct"] = pricing.recoverableVatPct.value
+        p["land.brokerPct"] = pricing.customBrokerPct.value
+
+        p["margin.cost"] = pricing.marginCostInput.value
+        p["margin.price"] = pricing.marginPriceInput.value
+
+        p["wf.rsp"] = pricing.waterfallRsp.value
+        p["wf.vat"] = pricing.waterfallVat.value
+        p["wf.retMargin"] = pricing.waterfallRetailerMargin.value
+        p["wf.frontDisc"] = pricing.waterfallFrontDiscount.value
+        p["wf.backBonus"] = pricing.waterfallBackBonus.value
+        p["wf.logistics"] = pricing.waterfallLogistics.value
+        p["wf.cogs"] = pricing.waterfallCogs.value
+
+        p["promo.basePrice"] = pricing.promoBasePrice.value
+        p["promo.unitCost"] = pricing.promoUnitCost.value
+        p["promo.discPct"] = pricing.promoDiscountPct.value
+        p["promo.baseVol"] = pricing.promoBaseVolume.value
+        p["promo.simLift"] = pricing.promoSimulatedLift.value
+
+        // Working Capital, Funnel, P&L, Payment Terms, Cash Gap, FX Stress & ROIC
+        p["ltv.arpu"] = workingCapital.arpu.value
+        p["ltv.gm"] = workingCapital.grossMarginPct.value
+        p["ltv.churn"] = workingCapital.churnRatePct.value
+        p["ltv.cac"] = workingCapital.cac.value
+
+        p["fn.leads"] = workingCapital.funnelLeads.value
+        p["fn.mqls"] = workingCapital.funnelMqls.value
+        p["fn.sqls"] = workingCapital.funnelSqls.value
+        p["fn.opps"] = workingCapital.funnelOpps.value
+        p["fn.won"] = workingCapital.funnelClosedWon.value
+        p["fn.avgDeal"] = workingCapital.avgDealValue.value
+
+        p["pnl.tornadoDelta"] = workingCapital.tornadoDeltaPct.value.toString()
+
+        p["terms.amt"] = workingCapital.termsDealAmount.value
+        p["terms.days"] = workingCapital.termsDays.value
+        p["terms.rate"] = workingCapital.termsAnnualRate.value
+        p["terms.cashDisc"] = workingCapital.termsCashDiscount.value
+
+        p["cg.rev"] = workingCapital.cashGapRevenue.value
+        p["cg.cogs"] = workingCapital.cashGapCogs.value
+        p["cg.prepaid"] = workingCapital.cashGapPrepaidPct.value
+        p["cg.supDays"] = workingCapital.cashGapSupplierDays.value
+        p["cg.custDays"] = workingCapital.cashGapCustomerDays.value
+        p["cg.invDays"] = workingCapital.cashGapInventoryDays.value
+        p["cg.overdraft"] = workingCapital.cashGapOverdraftRate.value
+        p["cg.factAdv"] = workingCapital.cashGapFactoringAdvancePct.value
+        p["cg.factFee"] = workingCapital.cashGapFactoringFeePct.value
+        p["cg.factRate"] = workingCapital.cashGapFactoringRatePct.value
+
+        p["fxs.price"] = workingCapital.fxContractPrice.value
+        p["fxs.cogs"] = workingCapital.fxCogsForeign.value
+        p["fxs.curr"] = workingCapital.fxForeignCurrency.value
+        p["fxs.spot"] = workingCapital.fxSpotRate.value
+        p["fxs.hedgedPct"] = workingCapital.fxHedgedPct.value
+        p["fxs.hedgeRate"] = workingCapital.fxHedgeRate.value
+        p["fxs.domCost"] = workingCapital.fxDomesticCost.value
+
+        p["roic.rev"] = workingCapital.hurdleDealRevenue.value
+        p["roic.profit"] = workingCapital.hurdleNetProfit.value
+        p["roic.cap"] = workingCapital.hurdleTiedUpCapital.value
+        p["roic.days"] = workingCapital.hurdleCycleDays.value
+        p["roic.rate"] = workingCapital.hurdleCorporateRate.value
+
+        if (kamVault != null) {
+            p["kam.shelf"] = kamVault.kamBaseShelfPrice.value
+            p["kam.cogs"] = kamVault.kamBaseCogs.value
+            p["kam.scenario"] = kamVault.kamActiveScenarioType.value.name
+            p["kam.dealAmt"] = kamVault.kamDealAmount.value
+            p["kam.fill"] = kamVault.kamFillRatePct.value
+            p["kam.pen"] = kamVault.kamPenaltyRatePct.value
+            p["kam.slotPen"] = kamVault.kamTimeSlotPenalty.value
+
+            p["gg.type"] = kamVault.giveConcessionType.value.name
+            p["gg.val"] = kamVault.giveConcessionValue.value
+
+            p["to.amt"] = kamVault.tradeOffDealAmount.value
+            p["to.disc"] = kamVault.tradeOffDiscountPct.value
+            p["to.days"] = kamVault.tradeOffDeferralDays.value
+            p["to.rate"] = kamVault.tradeOffAnnualRate.value
+
+            p["ca.basket"] = encodeBasket(kamVault.basketItems.value)
+            p["ca.rebVol"] = kamVault.rebateActualVolume.value
+            p["ca.rebMargin"] = kamVault.rebateBaseMarginPct.value
+
+        }
+    }
+
+    private fun restoreModules(
+        p: Properties,
+        financing: FinancingController,
+        pricing: PricingMarginController,
+        workingCapital: WorkingCapitalController,
+        kamVault: KamAndVaultController?
+    ) {
         p.getProperty("mc.principal")?.let { financing.creditPrincipal.value = it }
         p.getProperty("mc.tenure")?.let { financing.creditTenureMonths.value = it }
         p.getProperty("mc.currencies")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.let { list ->
-            if (list.isNotEmpty()) financing.creditSelectedCurrencies.value = list
+            financing.creditSelectedCurrencies.value = list
         }
         p.getProperty("mc.hedgeEnabled")?.toBooleanStrictOrNull()?.let { financing.creditHedgeEnabled.value = it }
         p.getProperty("mc.hedgeCost")?.let { financing.creditHedgeCostPct.value = it }
         p.getProperty("mc.fxShift")?.let { financing.creditExpectedFxShiftPct.value = it }
         p.getProperty("mc.rates")?.let { encoded ->
             val map = decodeDoubleMap(encoded)
-            if (map.isNotEmpty()) financing.creditCurrencyRates.value = financing.creditCurrencyRates.value + map
+            financing.creditCurrencyRates.value = map
         }
         p.getProperty("mc.allocations")?.let { encoded ->
             val map = decodeDoubleMap(encoded)
-            if (map.isNotEmpty()) financing.creditAllocations.value = map
+            financing.creditAllocations.value = map
         }
 
         // Pricing, Landed Cost, Waterfall & Promo
@@ -400,8 +513,17 @@ class WorkspaceDraftStorage(
             runCatching { CargoCategory.valueOf(name) }.getOrNull()?.let { pricing.selectedCategory.value = it }
         }
         p.getProperty("land.countryCode")?.let { code ->
-            LandedCostCalculator.COUNTRY_PROFILES.firstOrNull { it.code == code }
-                ?.let { pricing.selectedCountry.value = it }
+            // Old EU drafts contain a user-editable rate. Never infer Germany or Poland.
+            if (code == "EU") {
+                pricing.selectedCountry.value = LandedCostCalculator.COUNTRY_PROFILES.single { it.code == "DE" }
+                    .copy(code = "EU", flag = "🇪🇺", nameEn = "Legacy EU draft · verify rate",
+                        nameRu = "Старый шаблон ЕС · проверьте ставку",
+                        defaultVatPct = p.getProperty("land.vatPct")?.toDoubleOrNull() ?: 0.0,
+                        typicalCoeffRange = "—")
+            } else {
+                LandedCostCalculator.COUNTRY_PROFILES.firstOrNull { it.code == code }
+                    ?.let { pricing.selectedCountry.value = it }
+            }
         }
         p.getProperty("land.fob")?.let { pricing.fobPriceInput.value = it }
         p.getProperty("land.target")?.let { pricing.targetLandedCostInput.value = it }
@@ -410,6 +532,7 @@ class WorkspaceDraftStorage(
         p.getProperty("land.logPct")?.let { pricing.customLogisticsPct.value = it }
         p.getProperty("land.dutyPct")?.let { pricing.customDutyPct.value = it }
         p.getProperty("land.vatPct")?.let { pricing.customVatPct.value = it }
+        pricing.recoverableVatPct.value = p.getProperty("land.recoverablePct") ?: "0"
         p.getProperty("land.brokerPct")?.let { pricing.customBrokerPct.value = it }
 
         p.getProperty("margin.cost")?.let { pricing.marginCostInput.value = it }
@@ -442,15 +565,7 @@ class WorkspaceDraftStorage(
         p.getProperty("fn.won")?.let { workingCapital.funnelClosedWon.value = it }
         p.getProperty("fn.avgDeal")?.let { workingCapital.avgDealValue.value = it }
 
-        p.getProperty("pnl.rev")?.let { workingCapital.pnlRevenue.value = it }
-        p.getProperty("pnl.cogs")?.let { workingCapital.pnlCogs.value = it }
-        p.getProperty("pnl.opex")?.let { workingCapital.pnlOpex.value = it }
-        p.getProperty("pnl.inv")?.let { workingCapital.pnlInvestment.value = it }
-        p.getProperty("pnl.dur")?.let { workingCapital.pnlDurationMonths.value = it }
-        p.getProperty("pnl.fixed")?.let { workingCapital.fixedCosts.value = it }
-        p.getProperty("pnl.unitPrice")?.let { workingCapital.unitPrice.value = it }
-        p.getProperty("pnl.unitCost")?.let { workingCapital.unitCost.value = it }
-        p.getProperty("pnl.tornadoDelta")?.toDoubleOrNull()?.let { workingCapital.tornadoDeltaPct.value = it }
+        p.getProperty("pnl.tornadoDelta")?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { workingCapital.tornadoDeltaPct.value = it }
 
         p.getProperty("terms.amt")?.let { workingCapital.termsDealAmount.value = it }
         p.getProperty("terms.days")?.let { workingCapital.termsDays.value = it }
@@ -484,18 +599,6 @@ class WorkspaceDraftStorage(
 
         // KAM, Plan-Fact, Analyst & Deal Approval
         if (kamVault != null) {
-            p.getProperty("pf.pPrice")?.let { kamVault.planFactPlanPrice.value = it }
-            p.getProperty("pf.pVol")?.let { kamVault.planFactPlanVolume.value = it }
-            p.getProperty("pf.pCost")?.let { kamVault.planFactPlanCost.value = it }
-            p.getProperty("pf.pDays")?.let { kamVault.planFactPlanDays.value = it }
-            p.getProperty("pf.aPrice")?.let { kamVault.planFactActualPrice.value = it }
-            p.getProperty("pf.aVol")?.let { kamVault.planFactActualVolume.value = it }
-            p.getProperty("pf.aCost")?.let { kamVault.planFactActualCost.value = it }
-            p.getProperty("pf.aDays")?.let { kamVault.planFactActualDays.value = it }
-            p.getProperty("pf.aPen")?.let { kamVault.planFactActualPenalties.value = it }
-            p.getProperty("pf.capRate")?.let { kamVault.planFactCapitalRate.value = it }
-            kamVault.planFactPlanIsNpvAdjusted.value = p.getProperty("pf.planNpvAdjusted").toBoolean()
-
             p.getProperty("kam.shelf")?.let { kamVault.kamBaseShelfPrice.value = it }
             p.getProperty("kam.cogs")?.let { kamVault.kamBaseCogs.value = it }
             p.getProperty("kam.scenario")?.let { name ->
@@ -522,22 +625,7 @@ class WorkspaceDraftStorage(
             p.getProperty("ca.rebVol")?.let { kamVault.rebateActualVolume.value = it }
             p.getProperty("ca.rebMargin")?.let { kamVault.rebateBaseMarginPct.value = it }
 
-            p.getProperty("deal.clientId")?.let { kamVault.selectedClientId.value = it }
-            p.getProperty("deal.sp")?.let { kamVault.dealApprovalSellingPrice.value = it }
-            p.getProperty("deal.cp")?.let { kamVault.dealApprovalCostPrice.value = it }
-            p.getProperty("deal.vol")?.let { kamVault.dealApprovalVolumeUnits.value = it }
-            p.getProperty("deal.disc")?.let { kamVault.dealApprovalDiscountPct.value = it }
-            p.getProperty("deal.bonus")?.let { kamVault.dealApprovalBonusPct.value = it }
-            p.getProperty("deal.logistics")?.let { kamVault.dealApprovalLogisticsCost.value = it }
-            p.getProperty("deal.days")?.let { kamVault.dealApprovalPaymentDays.value = it }
-            p.getProperty("deal.rate")?.let { kamVault.dealApprovalFinancingRate.value = it }
-            p.getProperty("deal.status")?.let { name ->
-                runCatching { DealApprovalStatus.valueOf(name) }.getOrNull()?.let { kamVault.dealApprovalStatus.value = it }
-            }
         }
-
-        recalculateAll()
-        return true
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")

@@ -329,7 +329,7 @@ class FinancialArchitectureOptimizationsTest {
             concessionValue = 1000.0
         )
         assertEquals(-10.0, lossRes.unitContributionMargin, 0.01)
-        assertEquals(0, lossRes.requiredVolumeLiftUnits)
+        assertEquals(0L, lossRes.requiredVolumeLiftUnits)
         assertTrue(lossRes.counterTrades.first { it.id == "volume_lift" }.valueHeadlineEn.contains("Infeasible"))
         assertFalse(lossRes.negotiationScriptEn.contains("+0.0%"))
         assertFalse(lossRes.negotiationScriptRu.contains("+0.0%"))
@@ -675,7 +675,7 @@ class FinancialArchitectureOptimizationsTest {
         assertEquals(0.0, pricing.landedCostResult.value.landedCost, 0.001)
         assertEquals(0.0, pricing.waterfallResult.value.netNetPrice, 0.001)
         assertEquals(0.0, pricing.promoResult.value.breakEvenVolumeLiftPct, 0.001)
-        assertEquals(0.0, workingCapital.ltvMetrics.value.ltv, 0.001)
+        org.junit.Assert.assertNull(workingCapital.ltvMetrics.value.ltv)
         assertEquals(0.0, workingCapital.pnlModel.value.netProfit, 0.001)
         assertEquals(0.0, workingCapital.paymentTermsResult.value.netPresentValue, 0.001)
         assertEquals(0.0, workingCapital.cashGapResult.value.peakCashDeficit, 0.001)

@@ -27,6 +27,12 @@ class DealSessionState(
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage: SharedFlow<String> = _userMessage.asSharedFlow()
 
+    var savedForm: Map<String,String>? = null
+    val openId = MutableStateFlow<String?>(null)
+    val contextFields = MutableStateFlow<Map<String, String>>(emptyMap())
+    fun tag(key: String, value: String) {
+        contextFields.value = contextFields.value + (key to value)
+    }
     val negotiation = NegotiationInputs()
     val dealTitle = MutableStateFlow("")
     val clientName = MutableStateFlow("")
@@ -241,7 +247,7 @@ class DealSessionState(
     fun resolveNominalSellingPriceBeforeNpv(currentSellingPrice: Double): Double {
         val savedNominal = nominalBaseUnitPriceBeforeNpv
         val appliedNpv = lastAppliedNpvUnitPrice
-        return if (savedNominal != null && appliedNpv != null && kotlin.math.abs(currentSellingPrice - appliedNpv) < 0.02) {
+        return if (savedNominal != null && appliedNpv != null && currentSellingPrice == appliedNpv) {
             savedNominal
         } else {
             clearNominalNpvTracking()
@@ -256,6 +262,9 @@ class DealSessionState(
     }
 
     fun resetSessionMetadata() {
+        savedForm = null
+        openId.value = null
+        contextFields.value = emptyMap()
         negotiation.clear()
         dealTitle.value = ""
         clientName.value = ""

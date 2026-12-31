@@ -54,11 +54,22 @@ object LandedCostCalculator {
             typicalCoeffRange = "1.36 – 1.42"
         ),
         CountryTradeProfile(
-            code = "EU",
-            nameRu = "Евросоюз (Германия/Польша)",
-            nameEn = "European Union",
-            flag = "🇪🇺",
-            defaultVatPct = 21.0,
+            code = "DE",
+            nameRu = "Германия",
+            nameEn = "Germany",
+            flag = "🇩🇪",
+            defaultVatPct = 19.0,
+            defaultDutyPct = 4.5,
+            defaultLogisticsPct = 10.0,
+            defaultBrokerFeesPct = 2.0,
+            typicalCoeffRange = "1.34 – 1.40"
+        ),
+        CountryTradeProfile(
+            code = "PL",
+            nameRu = "Польша",
+            nameEn = "Poland",
+            flag = "🇵🇱",
+            defaultVatPct = 23.0,
             defaultDutyPct = 4.5,
             defaultLogisticsPct = 10.0,
             defaultBrokerFeesPct = 2.0,
@@ -69,7 +80,7 @@ object LandedCostCalculator {
             nameRu = "США (United States)",
             nameEn = "United States",
             flag = "🇺🇸",
-            defaultVatPct = 5.0, // Avg sales tax
+            defaultVatPct = 0.0, // No federal VAT. State and local taxes are separate.
             defaultDutyPct = 4.0,
             defaultLogisticsPct = 12.0,
             defaultBrokerFeesPct = 2.0,
@@ -132,7 +143,8 @@ object LandedCostCalculator {
         logisticsPct: Double = 15.0,
         dutyPct: Double = 7.5,
         vatPct: Double = 20.0,
-        brokerFeesPct: Double = 2.5
+        brokerFeesPct: Double = 2.5,
+        recoverableVatPct: Double = 0.0
     ): LandedCostResult {
         val safeFob = max(0.0, fobPrice)
         val safeCoeff = max(1.0, coefficient)
@@ -170,6 +182,10 @@ object LandedCostCalculator {
 
         val totalOverheadPct = if (safeFob > 0.0) ((landedCost - safeFob) / safeFob) * 100.0 else 0.0
 
+        // IAS 2.11: recoverable taxes are cash outflows, not inventory costs.
+        require(recoverableVatPct in 0.0..100.0)
+        val deduction = bd(roundedVat).multiply(bd(recoverableVatPct)).movePointLeft(2)
+            .setScale(2, RoundingMode.HALF_UP)
         return LandedCostResult(
             fobPrice = roundedFob,
             coefficient = cleanCoeff(safeCoeff),
@@ -183,7 +199,9 @@ object LandedCostCalculator {
             isReverseCalculation = false,
             componentCoefficient = componentCoeff,
             manualCoeffAdjustmentAmount = adjustmentAmount,
-            hasManualCoeffOverride = hasManualOverride
+            hasManualCoeffOverride = hasManualOverride,
+            recoverableVat = deduction.toDouble(),
+            inventoryCost = (bd(roundedLanded) - deduction).toDouble()
         )
     }
 
@@ -196,7 +214,8 @@ object LandedCostCalculator {
         logisticsPct: Double = 15.0,
         dutyPct: Double = 7.5,
         vatPct: Double = 20.0,
-        brokerFeesPct: Double = 2.5
+        brokerFeesPct: Double = 2.5,
+        recoverableVatPct: Double = 0.0
     ): LandedCostResult {
         val safeLanded = max(0.0, targetLandedCost)
         val safeCoeff = max(1.0, coefficient)
@@ -212,7 +231,8 @@ object LandedCostCalculator {
             logisticsPct = logisticsPct,
             dutyPct = dutyPct,
             vatPct = vatPct,
-            brokerFeesPct = brokerFeesPct
+            brokerFeesPct = brokerFeesPct,
+            recoverableVatPct = recoverableVatPct
         )
 
         return directResult.copy(isReverseCalculation = true)

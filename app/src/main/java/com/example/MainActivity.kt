@@ -2,6 +2,11 @@
 // Copyright (C) 2026 NotaBigDeal (www.linkedin.com/in/snitkor) — Dual-Licensed: AGPLv3 or Commercial
 package com.example
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.consumeWindowInsets
+
+import com.example.ui.components.ExportDialog
+import com.example.service.ExportFormat
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -174,11 +179,6 @@ fun BigDealAppRoot(
     viewModel: BigDealViewModel,
     snackbarHostState: SnackbarHostState
 ) {
-    val selectedTab by viewModel.selectedTabIndex.collectAsState()
-    var activeModuleName by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeModule = remember(activeModuleName) {
-        activeModuleName?.let { name -> AppModule.entries.find { it.name == name } }
-    }
     var showCurrencyDialog by remember { mutableStateOf(false) }
     var showAiAuditDialog by remember { mutableStateOf(false) }
     var showFormulaGlossary by remember { mutableStateOf(false) }
@@ -198,9 +198,6 @@ fun BigDealAppRoot(
     }
 
     val activeCurrency by viewModel.activeCurrency.collectAsState()
-    val tabs = NavigationTab.values()
-    val activeDealTitle by viewModel.dealTitle.collectAsState()
-    val activeClientName by viewModel.clientName.collectAsState()
     val batchVolume by viewModel.dealApprovalVolumeUnits.collectAsState()
     val context = LocalContext.current
 
@@ -305,17 +302,15 @@ fun BigDealAppRoot(
     }
 
     CompositionLocalProvider(LocalAppLanguage provides currentLanguage) {
+        ExportDialog(viewModel)
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = ExecutiveMidnight,
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(ExecutiveMidnight)
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                ) {
+            contentWindowInsets = WindowInsets.safeDrawing
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                com.example.ui.screens.DealWorkspace(viewModel) {
                     TopAppBar(
                         title = {
                             Row(
@@ -469,7 +464,7 @@ fun BigDealAppRoot(
                                     },
                                     onClick = {
                                         showPdfExportMenu = false
-                                        viewModel.exportPdf(context)
+                                        viewModel.requestExport(ExportFormat.PDF)
                                     }
                                 )
 
@@ -531,7 +526,7 @@ fun BigDealAppRoot(
                                     },
                                     onClick = {
                                         showPdfExportMenu = false
-                                        viewModel.exportDealCsv(context)
+                                        viewModel.requestExport(ExportFormat.CSV)
                                     }
                                 )
                             }
@@ -647,192 +642,8 @@ fun BigDealAppRoot(
                         containerColor = ExecutiveMidnight
                     )
                 )
-
-                // Active Deal Context Banner Strip
-                val activeDeal = activeDealTitle.ifBlank { tr("Untitled Deal", "Без названия") }
-                val activeClient = activeClientName.ifBlank { tr("No Client", "Без клиента") }
-
-                Surface(
-                    color = ExecutiveSurface.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(width = 0.5.dp, color = ExecutiveBorder)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Payments,
-                                contentDescription = null,
-                                tint = CyanInk,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "$activeDeal • $activeClient",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
-                                onClick = { showBatchVolumeDialog = true },
-                                color = ExecutiveSurfaceVariant,
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.testTag("strip_batch_volume")
-                            ) {
-                                Text(
-                                    text = "×${batchVolume.ifBlank { "0" }} ${tr("pcs", "шт")} ✎",
-                                    fontSize = 10.sp,
-                                    color = CyanInk,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
-                            Surface(
-                                onClick = { viewModel.toggleKamOnePager(true) },
-                                color = EmeraldPrimary.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.testTag("strip_kam_one_pager")
-                            ) {
-                                Text(
-                                    text = "⚡ ${tr("KAM", "КАМ")}",
-                                    fontSize = 10.sp,
-                                    color = EmeraldInk,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
-                            Surface(
-                                onClick = { viewModel.selectTab(3) },
-                                color = ExecutiveSurfaceVariant,
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.testTag("strip_open_vault")
-                            ) {
-                                Text(
-                                    text = tr("Vault ➔", "Сделки ➔"),
-                                    fontSize = 10.sp,
-                                    color = EmeraldInk,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = ExecutiveSurface,
-                contentColor = MaterialTheme.colorScheme.primary,
-                tonalElevation = 8.dp,
-                modifier = Modifier
-                    .border(width = 0.5.dp, color = ExecutiveBorder)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .testTag("main_navigation_bar")
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    val selected = selectedTab == index
-                    val tabLabel = when (tab) {
-                        NavigationTab.PRICING -> tr("Pricing", "Цены")
-                        NavigationTab.FINANCE -> tr("Finance", "Финансы")
-                        NavigationTab.ANALYTICS -> tr("P&L & FOB", "Импорт/P&L")
-                        NavigationTab.VAULT -> tr("Vault", "Сделки")
-                    }
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            activeModuleName = null
-                            if (selectedTab != index) {
-                                viewModel.selectTab(index)
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tabLabel
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = tabLabel,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = if (isDarkTheme) Color(0xFF052419) else Color.White,
-                            selectedTextColor = EmeraldInk,
-                            indicatorColor = EmeraldPrimary,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
-                    )
                 }
             }
         }
-    ) { innerPadding ->
-        val jumpToModule: (AppModule) -> Unit = { target ->
-            val targetTab = when (target.category) {
-                DealModuleCategory.PRICING -> 0
-                DealModuleCategory.FINANCE -> 1
-                DealModuleCategory.ANALYTICS -> 2
-            }
-            activeModuleName = target.name
-            viewModel.selectTab(targetTab)
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            Crossfade(targetState = selectedTab, label = "ScreenTransition") { tabIndex ->
-                when (tabIndex) {
-                    0 -> ModulesHubScreen(
-                        domainCategory = DealModuleCategory.PRICING,
-                        viewModel = viewModel,
-                        activeModule = activeModule,
-                        onSelectModule = { activeModuleName = it?.name },
-                        onJumpToModule = jumpToModule,
-                        onNavigateToVault = { viewModel.navigateToDealScoring() }
-                    )
-                    1 -> ModulesHubScreen(
-                        domainCategory = DealModuleCategory.FINANCE,
-                        viewModel = viewModel,
-                        activeModule = activeModule,
-                        onSelectModule = { activeModuleName = it?.name },
-                        onJumpToModule = jumpToModule,
-                        onNavigateToVault = { viewModel.navigateToDealScoring() }
-                    )
-                    2 -> ModulesHubScreen(
-                        domainCategory = DealModuleCategory.ANALYTICS,
-                        viewModel = viewModel,
-                        activeModule = activeModule,
-                        onSelectModule = { activeModuleName = it?.name },
-                        onJumpToModule = jumpToModule,
-                        onNavigateToVault = { viewModel.navigateToDealScoring() }
-                    )
-                    3 -> DealVaultScreen(viewModel = viewModel)
-                }
-            }
-        }
-    }
     }
 }

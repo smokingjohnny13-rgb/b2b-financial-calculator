@@ -4,6 +4,7 @@ import com.example.data.model.AmortizationScheme
 import com.example.data.model.AmortizationSummary
 import com.example.data.model.PaymentFrequency
 import com.example.domain.calculator.AmortizationEngine
+import com.example.domain.calculator.FinancialLimits
 import com.example.domain.calculator.CurrencyCreditLegInput
 import com.example.domain.calculator.MultiCurrencyCreditEngine
 import com.example.domain.calculator.MultiCurrencyCreditResult
@@ -70,31 +71,9 @@ class FinancingController(
     val multiCreditResult: StateFlow<MultiCurrencyCreditResult> = _multiCreditResult.asStateFlow()
 
     fun updateFinancing() {
-        val p = principalAmount.value.toCleanDouble() ?: 0.0
-        val down = downPayment.value.toCleanDouble() ?: 0.0
-        val r = annualInterestRate.value.toCleanDouble() ?: 0.0
-        val tenure = tenureMonths.value.toCleanInt() ?: 0
-        val hasGrace = isGracePeriodEnabled.value
-        val graceTenure = graceTenureMonths.value.toCleanInt() ?: 0
-        val graceRate = graceInterestRate.value.toCleanDouble() ?: 0.0
-        val postGraceRate = postGraceInterestRate.value.toCleanDouble() ?: r
-        val customPayment = customMonthlyPayment.value.toCleanDouble()
-
-        _amortization.value = AmortizationEngine.calculate(
-            principal = p,
-            annualInterestRatePct = r,
-            tenureMonths = tenure,
-            downPayment = down,
-            frequency = paymentFrequency.value,
-            hasGracePeriod = hasGrace,
-            graceTenureMonths = graceTenure,
-            graceInterestRatePct = graceRate,
-            postGraceInterestRatePct = postGraceRate,
-            scheme = amortizationScheme.value,
-            customPeriodicPayment = customPayment,
-            customGracePeriodicPayment = customGraceMonthlyPayment.value.toCleanDouble()
-        )
-        session.updateCurrencyConversion(p)
+        val result = loanSummary(loanInputs())
+        _amortization.value = result
+        if (result.inputError == null) session.updateCurrencyConversion(principalAmount.value.toCleanDouble() ?: 0.0)
     }
 
     fun applyPolicyRate(field: LoanRateField, rate: Double) {
@@ -211,12 +190,22 @@ class FinancingController(
             )
         }
 
+        // User-confirmed quotes belong to this basket and this base only.
+        // The global conversion table and the annual borrowing rates stay intact.
+        val market = session.currencyRates.value
+        val base = session.activeCurrency.value.code
+        val unit = market.firstOrNull { it.code == base }?.rateToBaseUsd
+        val quotes = if (unit == null || unit <= 0.0) market else market.map { fx ->
+            val spot = session.contextFields.value["basket.$base.${fx.code}"]?.toDoubleOrNull()
+            if (fx.code == base || spot == null || !spot.isFinite() || spot <= 0.0 ||
+                !(unit / spot).isFinite()) fx else fx.copy(rateToBaseUsd = unit / spot)
+        }
         _multiCreditResult.value = MultiCurrencyCreditEngine.calculate(
             dealAmount = amt,
             baseCurrencyCode = session.activeCurrency.value.code,
             tenureMonths = tenure,
             legsInput = legs,
-            rates = session.currencyRates.value
+            rates = quotes
         )
     }
 }

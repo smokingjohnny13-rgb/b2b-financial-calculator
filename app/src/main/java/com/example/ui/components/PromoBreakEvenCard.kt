@@ -72,6 +72,7 @@ fun PromoBreakEvenCard(
     viewModel: BigDealViewModel,
     modifier: Modifier = Modifier
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
 
@@ -130,7 +131,7 @@ fun PromoBreakEvenCard(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 OutlinedButton(
-                    onClick = { viewModel.importPromoFromWaterfall() },
+                    onClick = { if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.PRICE_WATERFALL,com.example.ui.screens.AppModule.PROMO_BREAKEVEN) else { viewModel.importPromoFromWaterfall() } },
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("btn_import_promo_waterfall")
                 ) {
@@ -159,6 +160,8 @@ fun PromoBreakEvenCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            } else if (result.volumeOutOfRange) {
+                Text(tr("Required volume exceeds the supported range", "Требуемый объём вне допустимого диапазона"))
             } else if (result.isFeasible) {
                 Box(
                     modifier = Modifier
@@ -187,7 +190,7 @@ fun PromoBreakEvenCard(
                                 color = EmeraldPrimary
                             )
                             Text(
-                                text = "${tr("Must sell", "Нужно продать")}: ${result.breakEvenRequiredUnits} ${tr("units", "шт")} (+${kotlin.math.max(0, result.breakEvenRequiredUnits - result.baseVolume)} ${tr("units", "шт")})",
+                                text = "${tr("Must sell", "Нужно продать")}: ${result.breakEvenRequiredUnits} ${tr("units", "шт")} (+${kotlin.math.max(0L, result.breakEvenRequiredUnits - result.baseVolume)} ${tr("units", "шт")})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -335,6 +338,7 @@ fun PromoBreakEvenCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_promo_discount"
                         )
                         FinancialInputField(

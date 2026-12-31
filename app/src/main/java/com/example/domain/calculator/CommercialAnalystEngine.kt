@@ -122,13 +122,13 @@ object CommercialAnalystEngine {
         return TradeOffArbitrageResult(
             dealAmount = safeDeal,
             proposedDiscountPct = safeDiscount,
-            discountCostAmount = (discountCost * 100.0).roundToInt() / 100.0,
+            discountCostAmount = discountCost.decimalRound(),
             proposedDeferralDays = safeDays,
             annualCapitalRatePct = safeRate,
-            deferralCostAmount = (deferralCost * 100.0).roundToInt() / 100.0,
-            netDifferenceAmount = (diff * 100.0).roundToInt() / 100.0,
+            deferralCostAmount = deferralCost.decimalRound(),
+            netDifferenceAmount = diff.decimalRound(),
             isDeferralCheaper = isDeferralCheaper,
-            equivalentDiscountForDaysPct = (eqDiscountForDays * 100.0).roundToInt() / 100.0,
+            equivalentDiscountForDaysPct = eqDiscountForDays.decimalRound(),
             equivalentDaysForDiscount = eqDaysForDiscount,
             recommendationEn = recEn,
             recommendationRu = recRu
@@ -149,12 +149,12 @@ object CommercialAnalystEngine {
 
         return BlendedBasketResult(
             items = items,
-            totalRevenue = (totalRevenue * 100.0).roundToInt() / 100.0,
-            totalCogs = (totalCogs * 100.0).roundToInt() / 100.0,
-            totalGrossProfit = (totalGrossProfit * 100.0).roundToInt() / 100.0,
-            blendedMarginPct = (blendedMargin * 10.0).roundToInt() / 10.0,
-            kviRevenueSharePct = (kviShare * 10.0).roundToInt() / 10.0,
-            highMarginRevenueSharePct = (highMarginShare * 10.0).roundToInt() / 10.0,
+            totalRevenue = totalRevenue.decimalRound(),
+            totalCogs = totalCogs.decimalRound(),
+            totalGrossProfit = totalGrossProfit.decimalRound(),
+            blendedMarginPct = blendedMargin.decimalRound(1),
+            kviRevenueSharePct = kviShare.decimalRound(1),
+            highMarginRevenueSharePct = highMarginShare.decimalRound(1),
             isBasketHealthy = blendedMargin >= 20.0
         )
     }
@@ -251,11 +251,11 @@ object CommercialAnalystEngine {
             baseGrossMarginPct = baseGrossMarginPct,
             activeTierNumber = activeTierNumber,
             appliedRebatePct = appliedRebatePct,
-            rebateAmount = (rebateAmount * 100.0).roundToInt() / 100.0,
-            netRevenueAfterRebate = (netRevenue * 100.0).roundToInt() / 100.0,
-            netProfitAfterRebate = (netProfitAfterRebate * 100.0).roundToInt() / 100.0,
-            netMarginAfterRebatePct = (netMarginPct * 10.0).roundToInt() / 10.0,
-            marginDropPp = (marginDrop * 10.0).roundToInt() / 10.0,
+            rebateAmount = rebateAmount.decimalRound(),
+            netRevenueAfterRebate = netRevenue.decimalRound(),
+            netProfitAfterRebate = netProfitAfterRebate.decimalRound(),
+            netMarginAfterRebatePct = netMarginPct.decimalRound(1),
+            marginDropPp = marginDrop.decimalRound(1),
             isMarginNegative = netProfitAfterRebate < 0.0,
             nextTierThreshold = nextThreshold,
             gapToNextTier = gapToNext,

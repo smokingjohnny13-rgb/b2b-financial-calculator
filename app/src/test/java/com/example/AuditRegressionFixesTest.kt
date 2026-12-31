@@ -350,7 +350,7 @@ class AuditRegressionFixesTest {
             promoDiscountPct = 7.0,
             baseVolume = 100
         )
-        assertEquals(117, promo.breakEvenRequiredUnits)
+        assertEquals(117L, promo.breakEvenRequiredUnits)
         assertTrue(promo.breakEvenRequiredUnits * promo.promoUnitMargin >= promo.baseGrossProfit)
     }
 
@@ -465,8 +465,8 @@ class AuditRegressionFixesTest {
             cashDiscountTermsDays = 10
         )
         assertFalse(sameDayTerms.isTradeCreditAprDefined)
-        assertEquals(0.0, sameDayTerms.tradeCreditApr, 0.0)
-        assertEquals(0.0, sameDayTerms.tradeCreditCompoundEarPct, 0.0)
+        org.junit.Assert.assertNull(sameDayTerms.tradeCreditApr)
+        org.junit.Assert.assertNull(sameDayTerms.tradeCreditCompoundEarPct)
     }
 
     // 8. State isolation on loadDeal & importPlanFromCurrentDeal
@@ -953,5 +953,15 @@ class AuditRegressionFixesTest {
         )
         assertTrue(fullRecovery.isPaybackAchievable)
         assertEquals(6.0, fullRecovery.paybackMonths, 0.01)
+    }
+
+    @Test fun pdfShowsTheDirectionOfVolumeAndTheMinimumInvoice() {
+        val currency = NumberFormat.getCurrencyInstance(Locale.US)
+        val tornado = com.example.domain.calculator.TornadoSensitivityEngine.calculate(1000.0, 1200.0, 100.0, 10.0)
+        val snapshot = PdfExportService.buildTornadoSectionSnapshot(tornado, currency, NumberFormat.getNumberInstance(Locale.US))
+        assertTrue(snapshot.bannerText.contains("Volume +10%: EBITDA " + currency.format(-320.0)))
+        val gap = CashGapEngine.calculate(1000.0, customerPayDays = 30, factoringAdvancePct = 80.0,
+            factoringFeePct = 5.0)
+        assertTrue(PdfExportService.formatFactoringSummary(gap, currency).contains(currency.format(1052.64)))
     }
 }

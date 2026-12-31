@@ -403,3 +403,28 @@ test("Authenticated owner can create, read, list, update, and delete a client pr
   await assertSucceeds(clientRef.delete());
 });
 
+
+test("Versioned deal inputs, missing metrics and large markups round-trip only for the owner", async () => {
+  const id = "deal_modules";
+  const path = `users/${ALICE_UID}/deals/${id}`;
+  const ref = testEnv.authenticatedContext(ALICE_UID).firestore().doc(path);
+  const payload = {
+    ...validDealPayload(ALICE_UID, id),
+    moduleInputs: "v1\ncg.rev=1000\nltv.churn=0\n",
+    markupPct: 999900,
+    ltvAvailable: false,
+    ratioAvailable: false,
+  };
+  await assertSucceeds(ref.set(payload));
+  const saved = await assertSucceeds(ref.get());
+  require("node:assert/strict").deepEqual(saved.data(), payload);
+  const other = testEnv.authenticatedContext(BOB_UID).firestore().doc(path);
+  await assertFails(other.get());
+  await assertFails(other.set(payload));
+  for (const invalid of [
+    { moduleInputs: 42 }, { moduleInputs: "x".repeat(131073) },
+    { ltvAvailable: 1 }, { ratioAvailable: "false" },
+  ]) {
+    await assertFails(ref.set({ ...payload, ...invalid }));
+  }
+});

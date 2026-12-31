@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -93,6 +92,7 @@ fun LandedCostScreen(
     onNavigateToDeal: (() -> Unit)? = null,
     singleModuleOnly: Boolean = false
 ) {
+    val reviewMove = com.example.ui.screens.LocalMoveReview.current
     val currentLang = LocalAppLanguage.current
     val activeCurrency by viewModel.activeCurrency.collectAsState()
     val currencySym = activeCurrency.symbol
@@ -108,13 +108,14 @@ fun LandedCostScreen(
     val logPct by viewModel.customLogisticsPct.collectAsState()
     val dutyPct by viewModel.customDutyPct.collectAsState()
     val vatPct by viewModel.customVatPct.collectAsState()
+    val recoverable by viewModel.recoverableVatPct.collectAsState()
     val brokerPct by viewModel.customBrokerPct.collectAsState()
 
     var showCustomBuilder by remember { mutableStateOf(false) }
     var countryMenuExpanded by remember { mutableStateOf(false) }
 
     val numberFmt = remember { NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 2 } }
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
 
     LaunchedEffect(isReverse) {
         listState.scrollToItem(0)
@@ -400,8 +401,7 @@ fun LandedCostScreen(
                     ) {
                         Button(
                             onClick = {
-                                viewModel.transferLandedCostToMarginSolver()
-                                onNavigateToMargin?.invoke()
+                                if(reviewMove!=null) reviewMove(com.example.ui.screens.AppModule.LANDED_COST,com.example.ui.screens.AppModule.MARGIN_MARKUP) else { viewModel.transferLandedCostToMarginSolver();          onNavigateToMargin?.invoke() }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             shape = RoundedCornerShape(8.dp),
@@ -784,7 +784,20 @@ fun LandedCostScreen(
                             )
                         }
 
-                        // Formula Visualization Box
+                        FinancialInputField(
+                            label = tr("Recoverable share of VAT (0–100%)", "Доля НДС к вычету (0–100%)"),
+                            value = recoverable,
+                            onValueChange = { input ->
+                                if (input.isBlank() || input.replace(',', '.').toDoubleOrNull()?.let { it in 0.0..100.0 } == true) {
+                                    viewModel.recoverableVatPct.value = input
+                                    viewModel.updateLandedCostCalculations()
+                                }
+                            },
+                            suffix = "%", testTag = "input_recoverable_vat"
+                        )
+                        Text(tr("Use only the deductible share. Check local taxes and the import tax base.",
+                            "Указывайте подтверждённую долю вычета. Проверьте местные налоги и базу ввозного НДС."),
+                            style = MaterialTheme.typography.bodySmall)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -846,7 +859,9 @@ fun LandedCostScreen(
                                 )
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.primary, thickness = 1.dp)
-                            BreakdownRow(tr("TOTAL WAREHOUSE COST (LANDED COST)", "ИТОГО НА СКЛАДЕ (LANDED COST)"), viewModel.formatCurrency(result.landedCost), isBold = true, color = EmeraldPrimary)
+                            BreakdownRow(tr("Cash outlay", "Денежный отток"), viewModel.formatCurrency(result.landedCost))
+                            BreakdownRow(tr("Recoverable VAT", "НДС к вычету"), viewModel.formatCurrency(result.recoverableVat))
+                            BreakdownRow(tr("Inventory cost", "Себестоимость для маржи"), viewModel.formatCurrency(result.inventoryCost), isBold = true, color = EmeraldPrimary)
                         }
                     }
                 }

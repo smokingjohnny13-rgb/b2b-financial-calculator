@@ -63,18 +63,20 @@ data class AmortizationSummary(
     val firstPeriodicPayment: Double = periodicPayment,
     val lastPeriodicPayment: Double = periodicPayment,
     val trueEffectiveAprPct: Double = effectiveAverageRatePct,
-    val effectiveAnnualRatePct: Double = effectiveAverageRatePct
+    val effectiveAnnualRatePct: Double = effectiveAverageRatePct,
+    val inputError: String? = null,
+    val hasFractionalPeriods: Boolean = false
 )
 
 data class LtvMetrics(
     val arpu: Double = 0.0, // Average Revenue Per User/Account per period
     val grossMarginPct: Double = 0.0,
-    val churnRatePct: Double = 0.0,
+    val churnRatePct: Double? = null,
     val cac: Double = 0.0, // Customer Acquisition Cost
-    val ltv: Double = 0.0,
-    val ltvCacRatio: Double = 0.0,
+    val ltv: Double? = null,
+    val ltvCacRatio: Double? = null,
     val monthsToRecoverCac: Double = 0.0,
-    val avgCustomerLifetimeMonths: Double = 0.0
+    val avgCustomerLifetimeMonths: Double? = null
 )
 
 data class FunnelStage(
@@ -97,7 +99,9 @@ data class MarginMarkupState(
     val sellingPrice: Double = 0.0,
     val grossProfit: Double = 0.0,
     val marginPct: Double = 0.0,
-    val markupPct: Double = 0.0
+    val markupPct: Double = 0.0,
+    // Preserve the ratio for thresholds and transfers. marginPct is the displayed value.
+    val calculationMarginPct: Double = marginPct
 )
 
 data class PnlModel(
@@ -118,10 +122,13 @@ data class PnlModel(
     val pricePerUnit: Double = 0.0,
     val breakEvenUnits: Double = 0.0,
     val breakEvenRevenue: Double = 0.0,
-    val isPaybackAchievable: Boolean = true,
+    val isPaybackAchievable: Boolean = initialInvestment > 0.0,
     val isBreakEvenAttainable: Boolean = true,
     val breakEvenRequiredUnits: BigDecimal = BigDecimal.valueOf(ceil(breakEvenUnits)).setScale(0)
-)
+) {
+    val hasInvestment: Boolean get() = initialInvestment > 0.0
+    val hasActivity: Boolean get() = hasInvestment || grossRevenue != 0.0 || netProfit != 0.0
+}
 
 data class SavedDeal(
     val id: String = UUID.randomUUID().toString(),
@@ -185,5 +192,9 @@ data class SavedDeal(
     val financingHasPostGraceRate: Boolean = false,
     val planFactActualFields: Int = 0,
     val planFactPlanIsNpvAdjusted: Boolean = false,
-    val financingCustomGracePayment: Double? = null
+    val financingCustomGracePayment: Double? = null,
+    // Empty for older deals. Core loan, P&L and approval fields remain authoritative.
+    val moduleInputs: String = "",
+    val ltvAvailable: Boolean? = null,
+    val ratioAvailable: Boolean? = null
 )

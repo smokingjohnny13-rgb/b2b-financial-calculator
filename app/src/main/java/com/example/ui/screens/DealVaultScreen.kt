@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import com.example.data.model.SavedDeal
+
+import com.example.service.accountMetrics
+import com.example.service.ExportFormat
 import android.app.Activity
 import com.example.util.OfflineMode
 import androidx.compose.foundation.background
@@ -20,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,7 +81,7 @@ import androidx.compose.material3.Switch
 import com.example.ui.components.ClientNegotiationCard
 import com.example.ui.components.DealApprovalScoringCard
 import com.example.data.model.PaymentFrequency
-import com.example.data.model.SavedDeal
+import com.example.domain.calculator.summarizeVault
 import com.example.ui.i18n.tr
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPrimary
@@ -95,7 +98,9 @@ import java.util.Locale
 @Composable
 fun DealVaultScreen(
     viewModel: BigDealViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpen: (SavedDeal) -> Unit = viewModel::loadDeal,
+    onSave: () -> Unit = viewModel::saveCurrentDeal
 ) {
     val context = LocalContext.current
     val savedDeals by viewModel.savedDeals.collectAsState()
@@ -114,7 +119,7 @@ fun DealVaultScreen(
     var saveTitleInput by remember { mutableStateOf(currentTitle) }
     var saveClientInput by remember { mutableStateOf(currentClient) }
     val vaultSubTab by viewModel.vaultSubTabIndex.collectAsState() // 0: Deal Approval & Scoring, 1: Client History, 2: Vault & PDF
-    val listState = rememberLazyListState()
+    val listState = rememberEditorListState()
     LaunchedEffect(vaultSubTab) {
         listState.scrollToItem(0)
     }
@@ -503,7 +508,7 @@ fun DealVaultScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Button(
-                            onClick = { viewModel.exportPdf(context) },
+                            onClick = { viewModel.requestExport(ExportFormat.PDF) },
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
@@ -520,7 +525,7 @@ fun DealVaultScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = tr("Export & Share PDF", "Экспорт и отправка PDF"),
+                                text = tr("Export PDF", "Экспорт PDF"),
                                 color = Color.Black,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
@@ -559,7 +564,7 @@ fun DealVaultScreen(
                     }
 
                     OutlinedButton(
-                        onClick = { viewModel.exportDealCsv(context) },
+                        onClick = { viewModel.requestExport(ExportFormat.CSV) },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -707,7 +712,7 @@ fun DealVaultScreen(
                 if (savedDeals.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     TextButton(
-                        onClick = { viewModel.exportVaultRegistryCsv(context) },
+                        onClick = { viewModel.requestExport(ExportFormat.REGISTRY) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier.testTag("btn_export_registry_csv")
                     ) {
@@ -732,9 +737,7 @@ fun DealVaultScreen(
         }
 
         if (savedDeals.isNotEmpty()) {
-            item {
-                val totalVaultValue = savedDeals.sumOf { it.dealValue }
-                val avgMargin = if (savedDeals.isNotEmpty()) savedDeals.map { it.marginPct }.average() else 0.0
+            items(summarizeVault(savedDeals)) { summary ->
 
                 Box(
                     modifier = Modifier
@@ -750,13 +753,13 @@ fun DealVaultScreen(
                     ) {
                         Column(modifier = Modifier.weight(1.2f)) {
                             Text(
-                                text = tr("TOTAL PORTFOLIO PIPELINE", "СУММА ВСЕХ СОХРАНЕННЫХ СДЕЛОК"),
+                                text = tr("TOTAL BY CURRENCY", "СУММА ПО ВАЛЮТЕ"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp
                             )
                             Text(
-                                text = viewModel.formatCurrency(totalVaultValue),
+                                text = String.format(Locale.US, "%,.2f %s", summary.total, summary.currency),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Black,
                                 color = EmeraldPrimary,
@@ -770,14 +773,14 @@ fun DealVaultScreen(
                             horizontalAlignment = Alignment.End
                         ) {
                             Text(
-                                text = tr("AVG DEAL MARGIN", "СРЕДНЯЯ МАРЖА"),
+                                text = tr("AVG PER DEAL", "СРЕДНЯЯ ПО СДЕЛКАМ"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End
                             )
                             Text(
-                                text = "${String.format(Locale.US, "%.1f", avgMargin)}%",
+                                text = "${summary.averageMargin}%",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = GoldAccent,
@@ -845,7 +848,7 @@ fun DealVaultScreen(
                     .clip(RoundedCornerShape(12.dp))
                     .background(ExecutiveSurface)
                     .border(1.dp, ExecutiveBorder, RoundedCornerShape(12.dp))
-                    .clickable { viewModel.loadDeal(deal) }
+                    .clickable { onOpen(deal) }
                     .padding(14.dp)
                     .testTag("deal_item_${deal.id}")
             ) {
@@ -884,6 +887,12 @@ fun DealVaultScreen(
 
                     HorizontalDivider(color = ExecutiveBorder, thickness = 1.dp)
 
+                    val accountLine = remember(deal) { deal.accountMetrics()?.summary(deal.currencyCode).orEmpty() }
+                    if (accountLine.isNotEmpty()) {
+                        Text(accountLine, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth().testTag("vault_account_metrics"))
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -891,11 +900,11 @@ fun DealVaultScreen(
                     ) {
                         Column(modifier = Modifier.weight(1.1f)) {
                             Text(tr("VALUE", "СУММА"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(viewModel.formatCurrency(deal.dealValue), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = EmeraldPrimary, softWrap = false, maxLines = 1)
+                            Text(String.format(Locale.US, "%,.2f %s", deal.dealValue, deal.currencyCode), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = EmeraldPrimary, softWrap = false, maxLines = 1)
                         }
                         Column(modifier = Modifier.weight(1.3f)) {
-                            Text(tr("PAYMENT", "ПЛАТЕЖ"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${viewModel.formatCurrency(deal.periodicPayment)} / $freqAbbr", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, softWrap = false, maxLines = 1)
+                            Text(tr("FIRST PAYMENT", "ПЕРВЫЙ ПЛАТЁЖ"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${String.format(Locale.US, "%,.2f %s", deal.periodicPayment, deal.currencyCode)} / $freqAbbr", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, softWrap = false, maxLines = 1)
                         }
                         Column(modifier = Modifier.weight(0.7f)) {
                             Text(tr("MARGIN", "МАРЖА"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -943,12 +952,12 @@ fun DealVaultScreen(
                     onClick = {
                         viewModel.dealTitle.value = saveTitleInput
                         viewModel.session.useClient(saveClientInput)
-                        viewModel.saveCurrentDeal()
+                        onSave()
                         showSaveDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
                 ) {
-                    Text(if (OfflineMode.strict) tr("Save locally", "Сохранить локально") else tr("Save & Sync", "Сохранить и синхр."), color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(if (OfflineMode.strict || currentUser == null) tr("Save locally", "Сохранить локально") else tr("Save & Sync", "Сохранить и синхр."), color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

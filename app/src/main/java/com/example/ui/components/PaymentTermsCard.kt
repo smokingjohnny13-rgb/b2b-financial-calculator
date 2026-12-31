@@ -53,6 +53,7 @@ import com.example.ui.theme.ExecutiveCard
 import com.example.ui.theme.ExecutiveSurface
 import com.example.ui.theme.ExecutiveSurfaceVariant
 import com.example.ui.theme.GoldAccent
+import com.example.domain.calculator.PaymentTermsEngine
 import com.example.ui.viewmodel.BigDealViewModel
 
 /**
@@ -251,7 +252,7 @@ fun PaymentTermsCard(
                             testTag = "input_terms_rate"
                         )
                         FinancialInputField(
-                            label = tr("Early Pay Discount (Day 0)", "Скидка за предоплату (Day 0)"),
+                            label = tr("Early Pay Discount (Day 0)", "Скидка за предоплату (день 0)"),
                             value = cashDiscInput,
                             onValueChange = {
                                 viewModel.termsCashDiscount.value = it
@@ -259,10 +260,32 @@ fun PaymentTermsCard(
                             },
                             suffix = "%",
                             modifier = Modifier.weight(1f),
+                            boundedPercent = true,
                             testTag = "input_terms_cash_discount"
                         )
                     }
                 }
+            }
+
+            // The form compares payment today (day 0) with payment on the due date.
+            if (cashDiscInput.isNotBlank() && daysInput.isNotBlank()) {
+                val discount = cashDiscInput.replace(',', '.').toDoubleOrNull()
+                val days = daysInput.toIntOrNull()
+                val rates = if (discount != null && days != null)
+                    PaymentTermsEngine.tradeCreditRates(discount, days, 0) else null
+                val warning = when {
+                    rates?.aprPct == null -> tr(
+                        "Annual rates require a discount from 0% to below 100% and a positive payment term.",
+                        "Для расчёта годовых ставок нужна скидка от 0% до 100% (не включая 100%) и срок от одного дня."
+                    )
+                    rates.earOutOfRange -> tr(
+                        "Effective annual rate (EAR) exceeds the numeric range. Simple annual rate (APR) is ${rates.aprPct}%.",
+                        "Эффективная годовая ставка (EAR) превышает диапазон расчёта. Простая годовая ставка (APR) — ${rates.aprPct}%."
+                    )
+                    else -> null
+                }
+                if (warning != null) Text(warning, color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("trade_credit_rate_warning"))
             }
 
             // Early Payment Trade-off Comparison Card

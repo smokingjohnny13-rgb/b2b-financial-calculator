@@ -309,6 +309,7 @@ fun FxStressTestCard(
                     },
                     suffix = "%",
                     modifier = Modifier.weight(1f),
+                    boundedPercent = true,
                     testTag = "input_fx_hedged_pct"
                 )
             }
