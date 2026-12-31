@@ -21,6 +21,14 @@ The diagnostic checks public reference-rate sources and reports reachability sep
 - Eight Firestore tests passed in the emulator. They check owner access, isolation, invalid fields, older payloads and versioned snapshots. They do not authenticate a real customer.
 - During the network check, six rate sources returned usable observations. The PLN endpoint did not respond and the KZT response had no usable current value. Check the timestamp before applying a cached observation, or enter the contract rate manually.
 
+### Stable upgrade
+
+On an Android 15 emulator, the signed 1.7.1 APK (code 130) launched successfully. Installing 2.0.0 (code 201) in place preserved the first installation timestamp. The updated app launched and remained running during the smoke check. This check covers package compatibility and startup. Saved-deal round trips were verified separately with synthetic data.
+
+[Android tests](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/actions/runs/52979078432/job/164033520297) · [Firestore](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/actions/runs/52979078432/job/164033520747) · [Signed APK](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/actions/runs/52979078432/job/164033520752) · [Upgrade rerun](https://github.com/smokingjohnny13-rgb/b2b-financial-calculator/actions/runs/52980510044)
+
+The first upgrade job timed out before Android connected. The successful run used the same APK, verified by checksum, with an explicit emulator port and device selection.
+
 ## Firestore
 
 Run the following in a disposable checkout with Node 22 and JDK 21. The demo project uses the emulator only. Production uses the named database specified in [firebase.json](../firebase.json).
