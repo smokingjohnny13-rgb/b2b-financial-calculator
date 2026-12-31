@@ -1,0 +1,31 @@
+name: Verify public rate formats
+on:
+  push:
+    branches: ['release/notabigdeal-2.0.1-banks']
+permissions: {}
+jobs:
+  formats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read public NBP and NBK formats
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u, re, html, concurrent.futures
+          kz='https://nationalbank.kz/ru/news/grafik-prinyatiya-resheniy-po-bazovoy-stavke'
+          def show(url):
+              try:
+                  request=u.Request(url,headers={'User-Agent':'NotaBigDeal Policy Rates (Android)','Accept': ('application/vnd.sdmx.data+csv;version=1.0.0' if 'bis.org' in url else '*/*')})
+                  with u.urlopen(request,timeout=12) as res:
+                      b=res.read(2000000).decode('utf-8','replace')
+                      plain=lambda x:' '.join(html.unescape(re.sub('<[^>]+>',' ',x)).split())
+                      out=[res.url,str(len(b)),plain(b)[:140]]
+                      if 'xml' in url: out.append(b[:700])
+                      if 'nationalbank.kz' in url:
+                          out+=re.findall(r'<a\b[^>]{0,400}/rubrics/\d+[^>]*>\s*202[567]\s*</a>',b)[:5]
+                          out+=['table '+plain(t)[:390] for t in re.findall(r'(?is)<table.*?</table>',b)[:4]]
+                          out+=[m.group(0) for m in re.finditer(r'.{0,55}15[.,]75.{0,70}',plain(b))][:2]
+                      print('INFO',repr(out))
+              except Exception as e: print('INFO',url,str(e)[:140])
+          with concurrent.futures.ThreadPoolExecutor(4) as ex: list(ex.map(show,[kz,'https://nationalbank.kz/ru','https://static.nbp.pl/dane/stopy/stopy_procentowe.xml','https://nbp.pl/polityka-pieniezna/decyzje-rpp/podstawowe-stopy-procentowe-nbp/','https://stats.bis.org/api/v1/data/BIS,WS_CBPOL,1.0/D.PL?lastNObservations=14']))
+          PY
